@@ -8,6 +8,8 @@ edition = "2018"
 
 [dependencies]
 anyhow = "1.0.33"
+crossbeam = "0.8.0"
+rayon = "1.0.1"
 lazy_static = "1.4.0"
 log = "0.4.1"
 log-once = "0.3.1"

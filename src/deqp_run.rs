@@ -7,7 +7,7 @@ use std::io::{BufReader, BufWriter};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub enum RunnerStatus {
     Pass,
     Fail,
@@ -18,7 +18,7 @@ pub enum RunnerStatus {
 }
 
 pub struct RunnerThreadState<'a> {
-    pub thread_id: u32,
+    pub caselist_id: u32,
     pub run_id: u32,
     pub options: &'a Run,
 }
@@ -50,7 +50,7 @@ pub fn thread_file_path(thread: &RunnerThreadState, suffix: &str) -> Result<Path
     // deqp must be run from its directory, so make sure all the filenames we pass in are absolute.
     let output_dir = thread.options.output_dir.canonicalize()?;
 
-    Ok(output_dir.join(format!("t{}.{}", thread.thread_id, suffix)))
+    Ok(output_dir.join(format!("c{}.{}", thread.caselist_id, suffix)))
 }
 
 // Does a single run of dEQP and returns results for the tests given
