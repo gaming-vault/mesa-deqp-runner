@@ -3,10 +3,14 @@ extern crate lazy_static;
 mod parse_deqp;
 
 use anyhow::{Context, Result};
+use rand::rngs::StdRng;
+use rand::seq::SliceRandom;
+use rand::SeedableRng;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use structopt::StructOpt;
+
 #[derive(Debug, StructOpt)]
 #[structopt(
     version = "0.1.0",
@@ -50,10 +54,14 @@ fn main() -> Result<()> {
 
     match &opts.subcmd {
         SubCommand::Run(run) => {
-            let test_names: Vec<String> = read_lines(&run.caselist)
+            // Load all the test names from the caselist file
+            let mut test_names: Vec<String> = read_lines(&run.caselist)
                 .context("reading caselist")?
                 .map(|x| x.context("reading line"))
                 .collect::<Result<Vec<String>>>()?;
+
+            // Shuffle the test groups using a deterministic RNG so that every run gets the same shuffle.
+            test_names.shuffle(&mut StdRng::from_seed([0x3bu8; 32]));
 
             println!("{:?}", test_names)
         }
