@@ -63,7 +63,17 @@ fn main() -> Result<()> {
             // Shuffle the test groups using a deterministic RNG so that every run gets the same shuffle.
             test_names.shuffle(&mut StdRng::from_seed([0x3bu8; 32]));
 
-            println!("{:?}", test_names)
+            // Make test groups of 128 tests, or 1/32nd of the remaining tests once we near completion.
+            let mut test_groups: Vec<Vec<String>> = Vec::new();
+            let mut remaining = test_names.len();
+            while remaining != 0 {
+                let group_len = usize::min(usize::max(remaining / 32, 1), 128);
+                remaining -= group_len;
+                test_groups.push(test_names.split_off(remaining));
+            }
+            for group in test_groups {
+                println!("group: {:?}", group)
+            }
         }
     }
 
