@@ -29,13 +29,13 @@ impl FromStr for DeqpStatus {
 }
 
 #[derive(Debug, PartialEq)]
-struct DeqpTestResult {
-    name: String,
-    status: DeqpStatus,
+pub struct DeqpTestResult {
+    pub name: String,
+    pub status: DeqpStatus,
 }
 
 #[allow(dead_code)]
-fn parse_deqp_results<B>(deqp_output: B) -> Result<Vec<DeqpTestResult>>
+pub fn parse_deqp_results<B>(deqp_output: B) -> Result<Vec<DeqpTestResult>>
 where
     B: BufRead,
 {
