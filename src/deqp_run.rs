@@ -92,6 +92,39 @@ impl RunnerResults {
 
 pub trait Deqp {
     fn run(&self, thread: &RunnerThreadState, tests: Vec<String>) -> Result<Vec<DeqpTestResult>>;
+    fn status_update(&self, results: &RunnerResults);
+
+    fn results_collection(
+        &self,
+        run_results: &mut RunnerResults,
+        receiver: Receiver<Result<Vec<DeqpTestResult>>>,
+    ) {
+        for group_results in receiver {
+            match group_results {
+                Ok(group_results) => {
+                    for result in group_results {
+                        assert!(!run_results.tests.contains_key(&result.name));
+
+                        let status = match result.status {
+                            DeqpStatus::Pass => RunnerStatus::Pass,
+                            DeqpStatus::Fail => RunnerStatus::Fail,
+                            DeqpStatus::NotSupported => RunnerStatus::Skip,
+                            DeqpStatus::Crash => RunnerStatus::Crash,
+                            DeqpStatus::CompatibilityWarning | DeqpStatus::QualityWarning => {
+                                RunnerStatus::Warn
+                            }
+                        };
+
+                        run_results.record_result(result.name, status);
+                    }
+                }
+                Err(e) => {
+                    println!("Error: {}", e);
+                }
+            }
+            self.status_update(run_results);
+        }
+    }
 }
 
 pub struct DeqpCommand {
@@ -205,37 +238,9 @@ impl Deqp for DeqpCommand {
 
         Ok(deqp_results)
     }
-}
 
-fn results_collection(
-    run_results: &mut RunnerResults,
-    receiver: Receiver<Result<Vec<DeqpTestResult>>>,
-) {
-    for group_results in receiver {
-        match group_results {
-            Ok(group_results) => {
-                for result in group_results {
-                    assert!(!run_results.tests.contains_key(&result.name));
-
-                    let status = match result.status {
-                        DeqpStatus::Pass => RunnerStatus::Pass,
-                        DeqpStatus::Fail => RunnerStatus::Fail,
-                        DeqpStatus::NotSupported => RunnerStatus::Skip,
-                        DeqpStatus::Crash => RunnerStatus::Crash,
-                        DeqpStatus::CompatibilityWarning | DeqpStatus::QualityWarning => {
-                            RunnerStatus::Warn
-                        }
-                    };
-
-                    run_results.record_result(result.name, status);
-                }
-            }
-            Err(e) => {
-                println!("Error: {}", e);
-            }
-        }
-
-        println!("{}", run_results.result_counts);
+    fn status_update(&self, results: &RunnerResults) {
+        println!("{}", results.result_counts);
     }
 }
 
@@ -256,7 +261,7 @@ where
 
     rayon::scope(|s| {
         // Spin up the thread collecting and displaying our results.
-        s.spawn(|_| results_collection(&mut run_results, receiver));
+        s.spawn(|_| deqp.results_collection(&mut run_results, receiver));
 
         // Rayon parallel iterator takes our vector and spawns threads processing the test groups in it.
         test_groups
@@ -301,6 +306,8 @@ impl Deqp for DeqpMock {
 
         parse_deqp::parse_deqp_results(output.as_bytes())
     }
+
+    fn status_update(&self, _results: &RunnerResults) {}
 }
 
 #[cfg(test)]
