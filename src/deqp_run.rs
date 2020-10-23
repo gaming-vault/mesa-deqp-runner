@@ -12,7 +12,7 @@ use std::io::{BufReader, BufWriter};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{channel, Receiver};
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum RunnerStatus {
     Pass,
     Fail,
@@ -275,4 +275,67 @@ where
     });
 
     Ok(run_results)
+}
+
+// Mock dEQP runner with behavior based on the test name.
+type DeqpMock = ();
+impl Deqp for DeqpMock {
+    fn run(&self, _thread: &RunnerThreadState, tests: Vec<String>) -> Result<Vec<DeqpTestResult>> {
+        // Sort the tests so we print results in order, same as real deqp.
+        let mut tests = tests.clone();
+        tests.sort();
+
+        let mut output = String::from("dEQP Mock starting\n");
+
+        for test in tests {
+            output = format!("{}Test case '{}'..\n", output, test);
+
+            if test.contains("dEQP-GLES2.test.p.") {
+                output += "  Pass (success case)\n";
+            } else if test.contains("dEQP-GLES2.test.f.") {
+                output += "  Fail (failure case)\n";
+            } else {
+                unimplemented!("unknown mock test name")
+            }
+        }
+
+        parse_deqp::parse_deqp_results(output.as_bytes())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mocked_parallel_deqp(tests: Vec<String>) -> RunnerResults {
+        let deqp: DeqpMock = ();
+        parallel_deqp(&deqp, tests).unwrap()
+    }
+
+    #[test]
+    fn many_passes() {
+        let mut tests = Vec::new();
+        for i in 0..1000 {
+            tests.push(format!("dEQP-GLES2.test.p.{}", i));
+        }
+
+        let results = mocked_parallel_deqp(tests);
+        assert_eq!(results.result_counts.pass, 1000);
+    }
+    #[test]
+    fn many_passes_and_a_fail() {
+        let mut tests = Vec::new();
+        for i in 0..1000 {
+            tests.push(format!("dEQP-GLES2.test.p.{}", i));
+        }
+        tests.push("dEQP-GLES2.test.f.foo".to_string());
+
+        let results = mocked_parallel_deqp(tests);
+        assert_eq!(results.result_counts.pass, 1000);
+        assert_eq!(results.result_counts.fail, 1);
+        assert_eq!(
+            *results.tests.get("dEQP-GLES2.test.f.foo").unwrap(),
+            RunnerStatus::Fail
+        );
+    }
 }
