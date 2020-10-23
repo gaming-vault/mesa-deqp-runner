@@ -4,8 +4,8 @@ mod deqp_run;
 mod parse_deqp;
 
 use anyhow::{Context, Result};
-use deqp_run::parallel_deqp;
-use parse_deqp::DeqpStatus;
+use deqp_run::{parallel_deqp, DeqpCommand};
+use parse_deqp::{DeqpStatus, DeqpTestResult};
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -55,7 +55,7 @@ where
 fn main() -> Result<()> {
     let opts = Opts::from_args();
 
-    match &opts.subcmd {
+    match opts.subcmd {
         SubCommand::Run(run) => {
             // Load all the test names from the caselist file
             let test_names: Vec<String> = read_lines(&run.caselist)
@@ -65,7 +65,12 @@ fn main() -> Result<()> {
 
             fs::create_dir_all(&run.output_dir).context("creating output directory")?;
 
-            parallel_deqp(run, test_names)?;
+            let deqp = DeqpCommand {
+                deqp: run.deqp,
+                args: run.deqp_args,
+                output_dir: run.output_dir,
+            };
+            parallel_deqp(&deqp, test_names)?;
         }
     }
 
