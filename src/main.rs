@@ -150,7 +150,12 @@ fn main() -> Result<()> {
             while remaining != 0 {
                 let group_len = usize::min(usize::max(remaining / 32, 1), 128);
                 remaining -= group_len;
-                test_groups.push((i, test_names.split_off(remaining)));
+                let mut group = test_names.split_off(remaining);
+                // Sort the caselists within test groups.  dEQP runs tests in sorted order, and when one
+                // is debugging a failure in one case in a caselist, it can be nice to be able to easily trim
+                // all of the caselist appearing after the failure, to reduce runtime.
+                group.sort();
+                test_groups.push((i, group));
                 i += 1;
             }
 
