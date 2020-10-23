@@ -27,7 +27,7 @@ pub struct RunnerThreadState {
     pub run_id: u32,
 }
 
-pub struct StatusCounts {
+pub struct ResultCounts {
     pass: u32,
     fail: u32,
     skip: u32,
@@ -35,9 +35,9 @@ pub struct StatusCounts {
     warn: u32,
     missing: u32,
 }
-impl StatusCounts {
-    pub fn new() -> StatusCounts {
-        StatusCounts {
+impl ResultCounts {
+    pub fn new() -> ResultCounts {
+        ResultCounts {
             pass: 0,
             fail: 0,
             skip: 0,
@@ -46,7 +46,7 @@ impl StatusCounts {
             missing: 0,
         }
     }
-    pub fn count(&mut self, s: RunnerStatus) {
+    pub fn increment(&mut self, s: RunnerStatus) {
         match s {
             RunnerStatus::Pass => self.pass += 1,
             RunnerStatus::Fail => self.fail += 1,
@@ -57,7 +57,7 @@ impl StatusCounts {
         }
     }
 }
-impl fmt::Display for StatusCounts {
+impl fmt::Display for ResultCounts {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         write!(
             f,
@@ -69,6 +69,24 @@ impl fmt::Display for StatusCounts {
             skip = self.skip,
             missing = self.missing,
         )
+    }
+}
+
+pub struct RunnerResults {
+    pub tests: HashMap<String, RunnerStatus>,
+    pub result_counts: ResultCounts,
+}
+
+impl RunnerResults {
+    pub fn new() -> RunnerResults {
+        RunnerResults {
+            tests: HashMap::new(),
+            result_counts: ResultCounts::new(),
+        }
+    }
+    pub fn record_result(&mut self, test: String, result: RunnerStatus) {
+        self.tests.insert(test, result);
+        self.result_counts.increment(result);
     }
 }
 
@@ -190,14 +208,14 @@ impl Deqp for DeqpCommand {
 }
 
 fn results_collection(
-    run_results: &mut HashMap<String, RunnerStatus>,
+    run_results: &mut RunnerResults,
     receiver: Receiver<Result<Vec<DeqpTestResult>>>,
 ) {
     for group_results in receiver {
         match group_results {
             Ok(group_results) => {
                 for result in group_results {
-                    assert!(!run_results.contains_key(&result.name));
+                    assert!(!run_results.tests.contains_key(&result.name));
 
                     let status = match result.status {
                         DeqpStatus::Pass => RunnerStatus::Pass,
@@ -209,7 +227,7 @@ fn results_collection(
                         }
                     };
 
-                    run_results.insert(result.name, status);
+                    run_results.record_result(result.name, status);
                 }
             }
             Err(e) => {
@@ -217,24 +235,20 @@ fn results_collection(
             }
         }
 
-        let counts = run_results.iter().fold(StatusCounts::new(), |mut s, x| {
-            s.count(*x.1);
-            s
-        });
-        println!("{}", counts);
+        println!("{}", run_results.result_counts);
     }
 }
 
 // Splits the list of tests to groups and parallelize them across all cores, collecting results in
 // a separate thread
-pub fn parallel_deqp<D>(deqp: &D, tests: Vec<String>) -> Result<HashMap<String, RunnerStatus>>
+pub fn parallel_deqp<D>(deqp: &D, tests: Vec<String>) -> Result<RunnerResults>
 where
     D: Deqp,
     D: Sync,
 {
     let test_groups = split_tests_to_groups(tests);
 
-    let mut run_results: HashMap<String, RunnerStatus> = HashMap::new();
+    let mut run_results = RunnerResults::new();
 
     // Make a channel for the parallel iterator to send results to, which is what will be
     // printing the console status output but also computing the run_results.
