@@ -4,11 +4,8 @@ mod deqp_run;
 mod parse_deqp;
 
 use anyhow::{Context, Result};
-use deqp_run::{deqp_run, RunnerStatus, RunnerThreadState};
+use deqp_run::{deqp_run, split_tests_to_groups, RunnerStatus, RunnerThreadState};
 use parse_deqp::DeqpStatus;
-use rand::rngs::StdRng;
-use rand::seq::SliceRandom;
-use rand::SeedableRng;
 use rayon::prelude::*;
 use std::collections::HashMap;
 use std::fmt;
@@ -135,31 +132,14 @@ fn main() -> Result<()> {
     match &opts.subcmd {
         SubCommand::Run(run) => {
             // Load all the test names from the caselist file
-            let mut test_names: Vec<String> = read_lines(&run.caselist)
+            let test_names: Vec<String> = read_lines(&run.caselist)
                 .context("reading caselist")?
                 .map(|x| x.context("reading line"))
                 .collect::<Result<Vec<String>>>()?;
 
-            // Shuffle the test groups using a deterministic RNG so that every run gets the same shuffle.
-            test_names.shuffle(&mut StdRng::from_seed([0x3bu8; 32]));
-
-            // Make test groups of 128 tests, or 1/32nd of the remaining tests once we near completion.
-            let mut test_groups: Vec<(u32, Vec<String>)> = Vec::new();
-            let mut remaining = test_names.len();
-            let mut i = 0u32;
-            while remaining != 0 {
-                let group_len = usize::min(usize::max(remaining / 32, 1), 128);
-                remaining -= group_len;
-                let mut group = test_names.split_off(remaining);
-                // Sort the caselists within test groups.  dEQP runs tests in sorted order, and when one
-                // is debugging a failure in one case in a caselist, it can be nice to be able to easily trim
-                // all of the caselist appearing after the failure, to reduce runtime.
-                group.sort();
-                test_groups.push((i, group));
-                i += 1;
-            }
-
             fs::create_dir_all(&run.output_dir).context("creating output directory")?;
+
+            let test_groups = split_tests_to_groups(test_names);
 
             let mut run_results: HashMap<String, RunnerStatus> = HashMap::new();
 

@@ -1,12 +1,14 @@
 use super::{parse_deqp, DeqpStatus, Run};
 use anyhow::{Context, Result};
+use rand::rngs::StdRng;
+use rand::seq::SliceRandom;
+use rand::SeedableRng;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::prelude::*;
 use std::io::{BufReader, BufWriter};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-
 #[derive(Debug, Clone, Copy)]
 pub enum RunnerStatus {
     Pass,
@@ -51,6 +53,29 @@ pub fn thread_file_path(thread: &RunnerThreadState, suffix: &str) -> Result<Path
     let output_dir = thread.options.output_dir.canonicalize()?;
 
     Ok(output_dir.join(format!("c{}.{}", thread.caselist_id, suffix)))
+}
+
+pub fn split_tests_to_groups(mut test_names: Vec<String>) -> Vec<(u32, Vec<String>)> {
+    // Shuffle the test groups using a deterministic RNG so that every run gets the same shuffle.
+    test_names.shuffle(&mut StdRng::from_seed([0x3bu8; 32]));
+
+    // Make test groups of 128 tests, or 1/32nd of the remaining tests once we near completion.
+    let mut test_groups: Vec<(u32, Vec<String>)> = Vec::new();
+    let mut remaining = test_names.len();
+    let mut i = 0u32;
+    while remaining != 0 {
+        let group_len = usize::min(usize::max(remaining / 32, 1), 128);
+        remaining -= group_len;
+        let mut group = test_names.split_off(remaining);
+        // Sort the caselists within test groups.  dEQP runs tests in sorted order, and when one
+        // is debugging a failure in one case in a caselist, it can be nice to be able to easily trim
+        // all of the caselist appearing after the failure, to reduce runtime.
+        group.sort();
+        test_groups.push((i, group));
+        i += 1;
+    }
+
+    test_groups
 }
 
 // Does a single run of dEQP and returns results for the tests given
