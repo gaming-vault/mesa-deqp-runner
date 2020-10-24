@@ -97,14 +97,69 @@ pub trait Deqp {
     fn results_collection(
         &self,
         run_results: &mut RunnerResults,
-        receiver: Receiver<Result<Vec<DeqpTestResult>>>,
+        receiver: Receiver<Result<HashMap<String, RunnerStatus>>>,
     ) {
         for group_results in receiver {
             match group_results {
                 Ok(group_results) => {
-                    for result in group_results {
-                        assert!(!run_results.tests.contains_key(&result.name));
+                    for (test, status) in group_results {
+                        assert!(!run_results.tests.contains_key(&test));
 
+                        run_results.record_result(test, status);
+                    }
+                }
+                Err(e) => {
+                    println!("Error: {}", e);
+                }
+            }
+            self.status_update(run_results);
+        }
+    }
+
+    fn process_caselist(
+        &self,
+        tests: Vec<String>,
+        caselist_id: u32,
+    ) -> Result<HashMap<String, RunnerStatus>> {
+        let mut caselist_results: HashMap<String, RunnerStatus> = tests
+            .iter()
+            .map(|x| (x.clone(), RunnerStatus::Missing))
+            .collect();
+
+        let mut thread_state = RunnerThreadState {
+            caselist_id,
+            run_id: 0,
+        };
+
+        loop {
+            let mut tests: Vec<String> = caselist_results
+                .iter()
+                .filter_map(|(k, v)| {
+                    if *v == RunnerStatus::Missing {
+                        Some(k.clone())
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+
+            if tests.is_empty() {
+                break;
+            }
+
+            // Sort the caselists within test groups.  dEQP runs tests in sorted order, and when one
+            // is debugging a failure in one case in a caselist, it can be nice to be able to easily trim
+            // all of the caselist appearing after the failure, to reduce runtime.
+            tests.sort();
+
+            match self.run(&thread_state, tests) {
+                Ok(results) => {
+                    // If we made no more progress on the whole caselist,
+                    // then dEQP doesn't know about some of our tests and they'll stay Missing.
+                    if results.is_empty() {
+                        break;
+                    }
+                    for result in results {
                         let status = match result.status {
                             DeqpStatus::Pass => RunnerStatus::Pass,
                             DeqpStatus::Fail => RunnerStatus::Fail,
@@ -115,15 +170,18 @@ pub trait Deqp {
                             }
                         };
 
-                        run_results.record_result(result.name, status);
+                        caselist_results.insert(result.name, status);
                     }
                 }
                 Err(e) => {
-                    println!("Error: {}", e);
+                    return Err(e);
                 }
             }
-            self.status_update(run_results);
+
+            thread_state.run_id += 1;
         }
+
+        Ok(caselist_results)
     }
 }
 
@@ -176,12 +234,8 @@ pub fn split_tests_to_groups(mut test_names: Vec<String>) -> Vec<(u32, Vec<Strin
     while remaining != 0 {
         let group_len = usize::min(usize::max(remaining / 32, 1), 128);
         remaining -= group_len;
-        let mut group = test_names.split_off(remaining);
-        // Sort the caselists within test groups.  dEQP runs tests in sorted order, and when one
-        // is debugging a failure in one case in a caselist, it can be nice to be able to easily trim
-        // all of the caselist appearing after the failure, to reduce runtime.
-        group.sort();
-        test_groups.push((i, group));
+
+        test_groups.push((i, test_names.split_off(remaining)));
         i += 1;
     }
 
@@ -257,7 +311,7 @@ where
 
     // Make a channel for the parallel iterator to send results to, which is what will be
     // printing the console status output but also computing the run_results.
-    let (sender, receiver) = channel::<Result<Vec<DeqpTestResult>>>();
+    let (sender, receiver) = channel::<Result<HashMap<String, RunnerStatus>>>();
 
     rayon::scope(|s| {
         // Spin up the thread collecting and displaying our results.
@@ -268,11 +322,7 @@ where
             .into_iter()
             .par_bridge()
             .try_for_each_with(sender, |sender, (i, tests)| {
-                let thread_state = RunnerThreadState {
-                    caselist_id: i,
-                    run_id: 0,
-                };
-                sender.send(deqp.run(&thread_state, tests))
+                sender.send(deqp.process_caselist(tests, i))
             })
             .unwrap();
 
@@ -293,12 +343,20 @@ impl Deqp for DeqpMock {
         let mut output = String::from("dEQP Mock starting\n");
 
         for test in tests {
+            // Missing tests won't appear in the output at all.
+            if test.contains("dEQP-GLES2.test.m.") {
+                continue;
+            }
+
             output = format!("{}Test case '{}'..\n", output, test);
 
             if test.contains("dEQP-GLES2.test.p.") {
                 output += "  Pass (success case)\n";
             } else if test.contains("dEQP-GLES2.test.f.") {
                 output += "  Fail (failure case)\n";
+            } else if test.contains("dEQP-GLES2.test.c.") {
+                // In a crash, the output just stops before we get a result.
+                break;
             } else {
                 unimplemented!("unknown mock test name")
             }
@@ -343,6 +401,39 @@ mod tests {
         assert_eq!(
             *results.tests.get("dEQP-GLES2.test.f.foo").unwrap(),
             RunnerStatus::Fail
+        );
+    }
+
+    #[test]
+    fn crash() {
+        let mut tests = Vec::new();
+        for i in 0..100 {
+            tests.push(format!("dEQP-GLES2.test.p.{}", i));
+        }
+        tests.push("dEQP-GLES2.test.c.foo".to_string());
+
+        let results = mocked_parallel_deqp(tests);
+        assert_eq!(results.result_counts.pass, 100);
+        assert_eq!(results.result_counts.crash, 1);
+        assert_eq!(
+            *results.tests.get("dEQP-GLES2.test.c.foo").unwrap(),
+            RunnerStatus::Crash
+        );
+    }
+    #[test]
+    fn missing() {
+        let mut tests = Vec::new();
+        for i in 0..100 {
+            tests.push(format!("dEQP-GLES2.test.p.{}", i));
+        }
+        tests.push("dEQP-GLES2.test.m.foo".to_string());
+
+        let results = mocked_parallel_deqp(tests);
+        assert_eq!(results.result_counts.pass, 100);
+        assert_eq!(results.result_counts.missing, 1);
+        assert_eq!(
+            *results.tests.get("dEQP-GLES2.test.m.foo").unwrap(),
+            RunnerStatus::Missing
         );
     }
 }
