@@ -32,12 +32,12 @@ pub struct RunnerThreadState {
 }
 
 pub struct ResultCounts {
-    pass: u32,
-    fail: u32,
-    skip: u32,
-    crash: u32,
-    warn: u32,
-    missing: u32,
+    pub pass: u32,
+    pub fail: u32,
+    pub skip: u32,
+    pub crash: u32,
+    pub warn: u32,
+    pub missing: u32,
 }
 impl ResultCounts {
     pub fn new() -> ResultCounts {
@@ -337,7 +337,14 @@ where
 }
 
 // Mock dEQP runner with behavior based on the test name.
-type DeqpMock = ();
+pub struct DeqpMock {}
+
+impl DeqpMock {
+    pub fn new() -> DeqpMock {
+        DeqpMock {}
+    }
+}
+
 impl Deqp for DeqpMock {
     fn run(&self, _thread: &RunnerThreadState, tests: Vec<String>) -> Result<Vec<DeqpTestResult>> {
         // Sort the tests so we print results in order, same as real deqp.
@@ -377,7 +384,7 @@ mod tests {
     use super::*;
 
     fn mocked_parallel_deqp(tests: Vec<String>) -> RunnerResults {
-        let deqp: DeqpMock = ();
+        let deqp = DeqpMock::new();
         parallel_deqp(&deqp, tests).unwrap()
     }
 
