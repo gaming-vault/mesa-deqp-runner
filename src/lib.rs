@@ -1,5 +1,9 @@
-use super::{parse_deqp, DeqpStatus, DeqpTestResult};
+#[macro_use]
+extern crate lazy_static;
+mod parse_deqp;
+
 use anyhow::{Context, Result};
+use parse_deqp::{DeqpStatus, DeqpTestResult};
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
 use rand::SeedableRng;

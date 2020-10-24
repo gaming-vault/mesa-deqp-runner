@@ -1,11 +1,5 @@
-#[macro_use]
-extern crate lazy_static;
-mod deqp_run;
-mod parse_deqp;
-
 use anyhow::{Context, Result};
-use deqp_run::{parallel_deqp, DeqpCommand};
-use parse_deqp::{DeqpStatus, DeqpTestResult};
+use deqp_runner::{parallel_deqp, DeqpCommand};
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
