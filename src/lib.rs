@@ -8,6 +8,7 @@ use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
 use rand::SeedableRng;
 use rayon::prelude::*;
+use regex::RegexSet;
 use std::collections::HashMap;
 use std::fmt;
 use std::fs::File;
@@ -95,6 +96,7 @@ impl RunnerResults {
 }
 
 pub trait Deqp {
+    fn skips(&self) -> Option<&RegexSet>;
     fn run(&self, thread: &RunnerThreadState, tests: Vec<String>) -> Result<Vec<DeqpTestResult>>;
     fn status_update(&self, results: &RunnerResults);
 
@@ -120,6 +122,14 @@ pub trait Deqp {
         }
     }
 
+    fn skip_test(&self, test: &str) -> bool {
+        if let Some(skips) = self.skips() {
+            skips.is_match(test)
+        } else {
+            false
+        }
+    }
+
     fn process_caselist(
         &self,
         tests: Vec<String>,
@@ -127,7 +137,16 @@ pub trait Deqp {
     ) -> Result<HashMap<String, RunnerStatus>> {
         let mut caselist_results: HashMap<String, RunnerStatus> = tests
             .iter()
-            .map(|x| (x.clone(), RunnerStatus::Missing))
+            .map(|x| {
+                (
+                    x.clone(),
+                    if self.skip_test(x) {
+                        RunnerStatus::Skip
+                    } else {
+                        RunnerStatus::Missing
+                    },
+                )
+            })
             .collect();
 
         let mut thread_state = RunnerThreadState {
@@ -193,6 +212,7 @@ pub struct DeqpCommand {
     pub deqp: PathBuf,
     pub args: Vec<String>,
     pub output_dir: PathBuf,
+    pub skips: Option<RegexSet>,
 }
 
 fn write_caselist_file(filename: &Path, tests: &Vec<String>) -> Result<()> {
@@ -300,6 +320,10 @@ impl Deqp for DeqpCommand {
     fn status_update(&self, results: &RunnerResults) {
         println!("{}", results.result_counts);
     }
+
+    fn skips(&self) -> Option<&RegexSet> {
+        self.skips.as_ref()
+    }
 }
 
 // Splits the list of tests to groups and parallelize them across all cores, collecting results in
@@ -336,12 +360,40 @@ where
     Ok(run_results)
 }
 
+// Parses a deqp-runner regex set list.  We ignore empty lines and lines starting with "#", so you can
+// leave notes in your skips/flakes lists about why.
+pub fn parse_regex_set<I, S>(exprs: I) -> Result<RegexSet>
+where
+    S: AsRef<str>,
+    I: IntoIterator<Item = S>,
+{
+    RegexSet::new(
+        exprs
+            .into_iter()
+            .filter(|x| !x.as_ref().is_empty() && !x.as_ref().starts_with('#')),
+    )
+    .context("Parsing regex set")
+}
+
 // Mock dEQP runner with behavior based on the test name.
-pub struct DeqpMock {}
+pub struct DeqpMock {
+    pub skips: Option<RegexSet>,
+}
 
 impl DeqpMock {
     pub fn new() -> DeqpMock {
-        DeqpMock {}
+        DeqpMock { skips: None }
+    }
+    pub fn skips(&self) -> Option<&RegexSet> {
+        self.skips.as_ref()
+    }
+
+    pub fn with_skips<S>(&mut self, skips: S) -> &mut DeqpMock
+    where
+        S: AsRef<str>,
+    {
+        self.skips = Some(parse_regex_set(skips.as_ref().lines()).unwrap());
+        self
     }
 }
 
@@ -377,6 +429,10 @@ impl Deqp for DeqpMock {
     }
 
     fn status_update(&self, _results: &RunnerResults) {}
+
+    fn skips(&self) -> Option<&RegexSet> {
+        self.skips.as_ref()
+    }
 }
 
 #[cfg(test)]
@@ -429,6 +485,36 @@ mod tests {
         assert_eq!(
             *results.tests.get("dEQP-GLES2.test.c.foo").unwrap(),
             RunnerStatus::Crash
+        );
+    }
+
+    // Tests a run with a skips list like we might actually write in Mesa CI
+    #[test]
+    fn skip_crash() {
+        let mut tests = Vec::new();
+        for i in 0..100 {
+            tests.push(format!("dEQP-GLES2.test.p.{}", i));
+        }
+        tests.push("dEQP-GLES2.test.c.foo".to_string());
+
+        let results = parallel_deqp(
+            DeqpMock::new().with_skips(
+                "
+# Skip all crashing tests
+
+dEQP-GLES2.test.c.*
+",
+            ),
+            tests,
+        )
+        .unwrap();
+
+        assert_eq!(results.result_counts.pass, 100);
+        assert_eq!(results.result_counts.crash, 0);
+        assert_eq!(results.result_counts.skip, 1);
+        assert_eq!(
+            *results.tests.get("dEQP-GLES2.test.c.foo").unwrap(),
+            RunnerStatus::Skip
         );
     }
     #[test]

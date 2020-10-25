@@ -33,6 +33,12 @@ pub struct Run {
     #[structopt(long = "output", help = "path to output directory")]
     output_dir: PathBuf,
 
+    #[structopt(
+        long = "skips",
+        help = "path to file of regexes of tests to skip running (for runtime or stability reasons)"
+    )]
+    skips: Option<PathBuf>,
+
     #[structopt(help = "arguments to deqp binary")]
     deqp_args: Vec<String>,
 }
@@ -59,10 +65,21 @@ fn main() -> Result<()> {
 
             fs::create_dir_all(&run.output_dir).context("creating output directory")?;
 
+            let skips = match run.skips {
+                Some(skips) => {
+                    let lines = read_lines(skips)?
+                        .map(|x| x.context("reading skips list"))
+                        .collect::<Result<Vec<String>>>()?;
+                    Some(deqp_runner::parse_regex_set(lines)?)
+                }
+                None => None,
+            };
+
             let deqp = DeqpCommand {
                 deqp: run.deqp,
                 args: run.deqp_args,
                 output_dir: run.output_dir,
+                skips,
             };
             parallel_deqp(&deqp, test_names)?;
         }
