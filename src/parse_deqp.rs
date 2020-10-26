@@ -13,7 +13,7 @@ pub enum DeqpStatus {
 }
 
 impl FromStr for DeqpStatus {
-    type Err = ();
+    type Err = anyhow::Error;
 
     // Parses the status name from dEQP's output.
     fn from_str(input: &str) -> Result<DeqpStatus, Self::Err> {
@@ -23,7 +23,7 @@ impl FromStr for DeqpStatus {
             "NotSupported" => Ok(DeqpStatus::NotSupported),
             "CompatibilityWarning" => Ok(DeqpStatus::CompatibilityWarning),
             "QualityWarning" => Ok(DeqpStatus::QualityWarning),
-            _ => Err(()),
+            _ => anyhow::bail!("unknown dEQP status '{}'", input),
         }
     }
 }
@@ -53,15 +53,13 @@ where
             Ok(line) => {
                 if let Some(ref name) = test_name {
                     if let Some(cap) = STATUS_RE.captures(&line) {
-                        let status = DeqpStatus::from_str(&cap[1]);
+                        let status = DeqpStatus::from_str(&cap[1])?;
 
-                        if let Ok(status) = status {
-                            results.push(DeqpTestResult {
-                                name: name.clone(),
-                                status,
-                            });
-                            test_name = None;
-                        }
+                        results.push(DeqpTestResult {
+                            name: name.clone(),
+                            status,
+                        });
+                        test_name = None;
                     }
                 } else if let Some(cap) = TEST_RE.captures(&line) {
                     test_name = Some(cap[1].to_string());
@@ -189,6 +187,22 @@ Test case 'dEQP-GLES2.test.c'..";
                 },
             ]
         );
+    }
+
+    #[test]
+    fn test_parse_deqp_results_parse_fail() {
+        let output = "
+Writing test log into /home/anholt/TestResults.qpa
+dEQP Core git-f442587f49bded2eec0c04fca6eb78d60ee83e8f (0xf442587f) starting..
+  target implementation = 'Surfaceless'
+
+Test case 'dEQP-GLES2.test.p'..
+  Pass (Supported)
+
+Test case 'dEQP-GLES2.test.parsefail'..
+  UnknownStatus (unknown)";
+
+        assert!(parse_deqp_results(&mut output.as_bytes()).is_err());
     }
 
     // TODO: Test timeouts
