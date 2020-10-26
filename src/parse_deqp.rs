@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use regex::Regex;
 use std::io::BufRead;
 use std::str::FromStr;
@@ -37,7 +37,7 @@ pub struct DeqpTestResult {
     pub duration: Duration,
 }
 
-// For comparing equality, we ignore the test runtime (particularly of use for the unit tests)
+// For comparing equality, we ignore the test runtime (particularly of use for the unit tests )
 impl PartialEq for DeqpTestResult {
     fn eq(&self, other: &Self) -> bool {
         self.name == other.name && self.status == other.status
@@ -59,24 +59,20 @@ where
     let mut results = Vec::new();
 
     for line in deqp_output.lines() {
-        match line {
-            Ok(line) => {
-                if let Some((ref name, time)) = current_test {
-                    if let Some(cap) = STATUS_RE.captures(&line) {
-                        let status = DeqpStatus::from_str(&cap[1])?;
+        let line = line.context("Reading dEQP output")?;
+        if let Some((ref name, time)) = current_test {
+            if let Some(cap) = STATUS_RE.captures(&line) {
+                let status = DeqpStatus::from_str(&cap[1])?;
 
-                        results.push(DeqpTestResult {
-                            name: name.to_string(),
-                            status,
-                            duration: time.elapsed(),
-                        });
-                        current_test = None;
-                    }
-                } else if let Some(cap) = TEST_RE.captures(&line) {
-                    current_test = Some((cap[1].to_string(), Instant::now()));
-                }
+                results.push(DeqpTestResult {
+                    name: name.to_string(),
+                    status,
+                    duration: time.elapsed(),
+                });
+                current_test = None;
             }
-            _ => {}
+        } else if let Some(cap) = TEST_RE.captures(&line) {
+            current_test = Some((cap[1].to_string(), Instant::now()));
         }
     }
     if let Some((ref name, time)) = current_test {
