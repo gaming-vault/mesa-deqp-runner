@@ -2,6 +2,8 @@ use anyhow::Result;
 use regex::Regex;
 use std::io::BufRead;
 use std::str::FromStr;
+use std::time::{Duration, Instant};
+
 #[derive(Debug, PartialEq)]
 pub enum DeqpStatus {
     Pass,
@@ -28,10 +30,18 @@ impl FromStr for DeqpStatus {
     }
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug)]
 pub struct DeqpTestResult {
     pub name: String,
     pub status: DeqpStatus,
+    pub duration: Duration,
+}
+
+// For comparing equality, we ignore the test runtime (particularly of use for the unit tests)
+impl PartialEq for DeqpTestResult {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name && self.status == other.status
+    }
 }
 
 #[allow(dead_code)]
@@ -40,7 +50,7 @@ where
     B: BufRead,
 {
     // TODO: Timeout handling around the BufRead
-    let mut test_name: Option<String> = None;
+    let mut current_test: Option<(String, Instant)> = None;
     lazy_static! {
         static ref TEST_RE: Regex = Regex::new("Test case '(.*)'..").unwrap();
         static ref STATUS_RE: Regex = Regex::new("  (.*) \\(.*\\)").unwrap();
@@ -51,27 +61,29 @@ where
     for line in deqp_output.lines() {
         match line {
             Ok(line) => {
-                if let Some(ref name) = test_name {
+                if let Some((ref name, time)) = current_test {
                     if let Some(cap) = STATUS_RE.captures(&line) {
                         let status = DeqpStatus::from_str(&cap[1])?;
 
                         results.push(DeqpTestResult {
-                            name: name.clone(),
+                            name: name.to_string(),
                             status,
+                            duration: time.elapsed(),
                         });
-                        test_name = None;
+                        current_test = None;
                     }
                 } else if let Some(cap) = TEST_RE.captures(&line) {
-                    test_name = Some(cap[1].to_string());
+                    current_test = Some((cap[1].to_string(), Instant::now()));
                 }
             }
             _ => {}
         }
     }
-    if let Some(ref name) = test_name {
+    if let Some((ref name, time)) = current_test {
         results.push(DeqpTestResult {
             name: name.clone(),
             status: DeqpStatus::Crash,
+            duration: time.elapsed(),
         });
     }
 
@@ -81,6 +93,14 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn result(name: &str, status: DeqpStatus) -> DeqpTestResult {
+        DeqpTestResult {
+            name: name.to_string(),
+            status,
+            duration: Duration::new(0, 0),
+        }
+    }
 
     #[test]
     fn test_parse_deqp_results_status() {
@@ -116,26 +136,11 @@ Test run totals:
         assert_eq!(
             parse_deqp_results(&mut output.as_bytes()).unwrap(),
             vec![
-                DeqpTestResult {
-                    name: "dEQP-GLES2.test.p".to_string(),
-                    status: DeqpStatus::Pass,
-                },
-                DeqpTestResult {
-                    name: "dEQP-GLES2.test.f".to_string(),
-                    status: DeqpStatus::Fail,
-                },
-                DeqpTestResult {
-                    name: "dEQP-GLES2.test.ns".to_string(),
-                    status: DeqpStatus::NotSupported,
-                },
-                DeqpTestResult {
-                    name: "dEQP-GLES2.test.q".to_string(),
-                    status: DeqpStatus::QualityWarning,
-                },
-                DeqpTestResult {
-                    name: "dEQP-GLES2.test.c".to_string(),
-                    status: DeqpStatus::CompatibilityWarning,
-                },
+                result("dEQP-GLES2.test.p", DeqpStatus::Pass),
+                result("dEQP-GLES2.test.f", DeqpStatus::Fail),
+                result("dEQP-GLES2.test.ns", DeqpStatus::NotSupported),
+                result("dEQP-GLES2.test.q", DeqpStatus::QualityWarning),
+                result("dEQP-GLES2.test.c", DeqpStatus::CompatibilityWarning),
             ]
         );
     }
@@ -177,14 +182,8 @@ Test case 'dEQP-GLES2.test.c'..";
         assert_eq!(
             parse_deqp_results(&mut output.as_bytes()).unwrap(),
             vec![
-                DeqpTestResult {
-                    name: "dEQP-GLES2.test.p".to_string(),
-                    status: DeqpStatus::Pass,
-                },
-                DeqpTestResult {
-                    name: "dEQP-GLES2.test.c".to_string(),
-                    status: DeqpStatus::Crash,
-                },
+                result("dEQP-GLES2.test.p", DeqpStatus::Pass),
+                result("dEQP-GLES2.test.c", DeqpStatus::Crash),
             ]
         );
     }
