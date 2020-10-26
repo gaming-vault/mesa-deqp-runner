@@ -207,7 +207,7 @@ pub struct DeqpCommand {
     pub skips: Option<RegexSet>,
 }
 
-fn write_caselist_file(filename: &Path, tests: &Vec<String>) -> Result<()> {
+fn write_caselist_file(filename: &Path, tests: Vec<String>) -> Result<()> {
     let file = File::create(filename)
         .with_context(|| format!("creating temp caselist file {}", filename.display()))?;
     let mut file = BufWriter::new(file);
@@ -266,7 +266,7 @@ impl Deqp for DeqpCommand {
             self.thread_file_path(&thread, format!("r{}.qpa", thread.run_id).as_str())?;
         let cache_path = self.thread_file_path(&thread, "shader_cache")?;
 
-        write_caselist_file(&caselist_path, &tests)?;
+        write_caselist_file(&caselist_path, tests)?;
 
         let mut args: Vec<String> = Vec::new();
 
