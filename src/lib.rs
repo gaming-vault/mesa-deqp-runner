@@ -393,7 +393,7 @@ impl DeqpMock {
 impl Deqp for DeqpMock {
     fn run(&self, _thread: &RunnerThreadState, tests: Vec<String>) -> Result<Vec<DeqpTestResult>> {
         // Sort the tests so we print results in order, same as real deqp.
-        let mut tests = tests.clone();
+        let mut tests = tests;
         tests.sort();
 
         let mut output = String::from("dEQP Mock starting\n");
