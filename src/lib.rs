@@ -32,6 +32,7 @@ pub struct RunnerThreadState {
     pub run_id: u32,
 }
 
+#[derive(Default)]
 pub struct ResultCounts {
     pub pass: u32,
     pub fail: u32,
@@ -42,14 +43,7 @@ pub struct ResultCounts {
 }
 impl ResultCounts {
     pub fn new() -> ResultCounts {
-        ResultCounts {
-            pass: 0,
-            fail: 0,
-            skip: 0,
-            crash: 0,
-            warn: 0,
-            missing: 0,
-        }
+        Default::default()
     }
     pub fn increment(&mut self, s: RunnerStatus) {
         match s {
@@ -77,6 +71,7 @@ impl fmt::Display for ResultCounts {
     }
 }
 
+#[derive(Default)]
 pub struct RunnerResults {
     pub tests: HashMap<String, RunnerStatus>,
     pub result_counts: ResultCounts,
@@ -84,10 +79,7 @@ pub struct RunnerResults {
 
 impl RunnerResults {
     pub fn new() -> RunnerResults {
-        RunnerResults {
-            tests: HashMap::new(),
-            result_counts: ResultCounts::new(),
-        }
+        Default::default()
     }
     pub fn record_result(&mut self, test: String, result: RunnerStatus) {
         self.tests.insert(test, result);
@@ -375,6 +367,7 @@ where
     .context("Parsing regex set")
 }
 
+#[derive(Default)]
 // Mock dEQP runner with behavior based on the test name.
 pub struct DeqpMock {
     pub skips: Option<RegexSet>,
@@ -382,7 +375,7 @@ pub struct DeqpMock {
 
 impl DeqpMock {
     pub fn new() -> DeqpMock {
-        DeqpMock { skips: None }
+        Default::default()
     }
     pub fn skips(&self) -> Option<&RegexSet> {
         self.skips.as_ref()
