@@ -288,7 +288,7 @@ impl Deqp for DeqpCommand {
         }
 
         let mut child = Command::new(&self.deqp)
-            .current_dir(self.deqp.parent().unwrap_or(Path::new("/")))
+            .current_dir(self.deqp.parent().unwrap_or_else(|| Path::new("/")))
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .stdin(Stdio::null())
