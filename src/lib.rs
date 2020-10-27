@@ -17,6 +17,8 @@ use std::io::{BufReader, BufWriter};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{channel, Receiver};
+use std::time::Duration;
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum RunnerStatus {
     Pass,
@@ -27,6 +29,18 @@ pub enum RunnerStatus {
     Missing,
 }
 
+#[derive(Debug)]
+pub struct RunnerResult {
+    pub status: RunnerStatus,
+    pub duration: Duration,
+}
+
+// For comparing equality, we ignore the test runtime (particularly of use for the unit tests )
+impl PartialEq for RunnerResult {
+    fn eq(&self, other: &Self) -> bool {
+        self.status == other.status
+    }
+}
 pub struct RunnerThreadState {
     pub caselist_id: u32,
     pub run_id: u32,
@@ -73,7 +87,7 @@ impl fmt::Display for ResultCounts {
 
 #[derive(Default)]
 pub struct RunnerResults {
-    pub tests: HashMap<String, RunnerStatus>,
+    pub tests: HashMap<String, RunnerResult>,
     pub result_counts: ResultCounts,
 }
 
@@ -81,9 +95,9 @@ impl RunnerResults {
     pub fn new() -> RunnerResults {
         Default::default()
     }
-    pub fn record_result(&mut self, test: String, result: RunnerStatus) {
+    pub fn record_result(&mut self, test: String, result: RunnerResult) {
+        self.result_counts.increment(result.status);
         self.tests.insert(test, result);
-        self.result_counts.increment(result);
     }
 }
 
@@ -95,7 +109,7 @@ pub trait Deqp {
     fn results_collection(
         &self,
         run_results: &mut RunnerResults,
-        receiver: Receiver<Result<HashMap<String, RunnerStatus>>>,
+        receiver: Receiver<Result<HashMap<String, RunnerResult>>>,
     ) {
         for group_results in receiver {
             match group_results {
@@ -126,16 +140,19 @@ pub trait Deqp {
         &self,
         tests: Vec<String>,
         caselist_id: u32,
-    ) -> Result<HashMap<String, RunnerStatus>> {
-        let mut caselist_results: HashMap<String, RunnerStatus> = tests
+    ) -> Result<HashMap<String, RunnerResult>> {
+        let mut caselist_results: HashMap<String, RunnerResult> = tests
             .iter()
             .map(|x| {
                 (
                     x.clone(),
-                    if self.skip_test(x) {
-                        RunnerStatus::Skip
-                    } else {
-                        RunnerStatus::Missing
+                    RunnerResult {
+                        status: if self.skip_test(x) {
+                            RunnerStatus::Skip
+                        } else {
+                            RunnerStatus::Missing
+                        },
+                        duration: Default::default(),
                     },
                 )
             })
@@ -150,7 +167,7 @@ pub trait Deqp {
             let mut tests: Vec<String> = caselist_results
                 .iter()
                 .filter_map(|(k, v)| {
-                    if *v == RunnerStatus::Missing {
+                    if v.status == RunnerStatus::Missing {
                         Some(k.clone())
                     } else {
                         None
@@ -184,8 +201,13 @@ pub trait Deqp {
                                 RunnerStatus::Warn
                             }
                         };
-
-                        caselist_results.insert(result.name, status);
+                        caselist_results.insert(
+                            result.name,
+                            RunnerResult {
+                                status,
+                                duration: result.duration,
+                            },
+                        );
                     }
                 }
                 Err(e) => {
@@ -331,7 +353,7 @@ where
 
     // Make a channel for the parallel iterator to send results to, which is what will be
     // printing the console status output but also computing the run_results.
-    let (sender, receiver) = channel::<Result<HashMap<String, RunnerStatus>>>();
+    let (sender, receiver) = channel::<Result<HashMap<String, RunnerResult>>>();
 
     rayon::scope(|s| {
         // Spin up the thread collecting and displaying our results.
@@ -460,7 +482,10 @@ mod tests {
         assert_eq!(results.result_counts.fail, 1);
         assert_eq!(
             *results.tests.get("dEQP-GLES2.test.f.foo").unwrap(),
-            RunnerStatus::Fail
+            RunnerResult {
+                status: RunnerStatus::Fail,
+                duration: Default::default()
+            }
         );
     }
 
@@ -477,7 +502,10 @@ mod tests {
         assert_eq!(results.result_counts.crash, 1);
         assert_eq!(
             *results.tests.get("dEQP-GLES2.test.c.foo").unwrap(),
-            RunnerStatus::Crash
+            RunnerResult {
+                status: RunnerStatus::Crash,
+                duration: Default::default()
+            }
         );
     }
 
@@ -507,7 +535,10 @@ dEQP-GLES2.test.c.*
         assert_eq!(results.result_counts.skip, 1);
         assert_eq!(
             *results.tests.get("dEQP-GLES2.test.c.foo").unwrap(),
-            RunnerStatus::Skip
+            RunnerResult {
+                status: RunnerStatus::Skip,
+                duration: Default::default()
+            }
         );
     }
     #[test]
@@ -523,7 +554,10 @@ dEQP-GLES2.test.c.*
         assert_eq!(results.result_counts.missing, 1);
         assert_eq!(
             *results.tests.get("dEQP-GLES2.test.m.foo").unwrap(),
-            RunnerStatus::Missing
+            RunnerResult {
+                status: RunnerStatus::Missing,
+                duration: Default::default()
+            }
         );
     }
 }
