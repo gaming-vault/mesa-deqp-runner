@@ -99,7 +99,7 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_deqp_results_status() {
+    fn parse_statuses() {
         let output = "
 Writing test log into /home/anholt/TestResults.qpa
 dEQP Core git-f442587f49bded2eec0c04fca6eb78d60ee83e8f (0xf442587f) starting..
@@ -144,7 +144,7 @@ Test run totals:
     #[test]
     /// Test parsing a run that didn't produce any results, common when doing something like
     /// using a test list for the wrong deqp binary.
-    fn test_parse_deqp_results_not_found() {
+    fn parse_all_missing() {
         let output = "
 dEQP Core git-f442587f49bded2eec0c04fca6eb78d60ee83e8f (0xf442587f) starting..
   target implementation = 'Surfaceless'
@@ -164,7 +164,7 @@ Test run totals:
         );
     }
     #[test]
-    fn test_parse_deqp_results_crash() {
+    fn parse_crash() {
         let output = "
 Writing test log into /home/anholt/TestResults.qpa
 dEQP Core git-f442587f49bded2eec0c04fca6eb78d60ee83e8f (0xf442587f) starting..
@@ -185,7 +185,7 @@ Test case 'dEQP-GLES2.test.c'..";
     }
 
     #[test]
-    fn test_parse_deqp_results_parse_fail() {
+    fn parse_failure() {
         let output = "
 Writing test log into /home/anholt/TestResults.qpa
 dEQP Core git-f442587f49bded2eec0c04fca6eb78d60ee83e8f (0xf442587f) starting..
