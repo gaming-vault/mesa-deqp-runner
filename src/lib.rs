@@ -54,6 +54,8 @@ pub enum RunnerStatus {
     Crash,
     Warn,
     Missing,
+    ExpectedFail,
+    UnexpectedPass,
 }
 
 impl FromStr for RunnerStatus {
@@ -68,6 +70,8 @@ impl FromStr for RunnerStatus {
             "Skip" => Ok(RunnerStatus::Skip),
             "Warn" => Ok(RunnerStatus::Warn),
             "Missing" => Ok(RunnerStatus::Missing),
+            "ExpectedFail" => Ok(RunnerStatus::ExpectedFail),
+            "UnexpectedPass" => Ok(RunnerStatus::UnexpectedPass),
             _ => anyhow::bail!("unknown runner status '{}'", input),
         }
     }
@@ -76,8 +80,65 @@ impl FromStr for RunnerStatus {
 impl RunnerStatus {
     pub fn is_success(&self) -> bool {
         match self {
-            RunnerStatus::Pass | RunnerStatus::Skip | RunnerStatus::Warn => true,
-            RunnerStatus::Fail | RunnerStatus::Crash | RunnerStatus::Missing => false,
+            RunnerStatus::Pass
+            | RunnerStatus::Skip
+            | RunnerStatus::Warn
+            | RunnerStatus::ExpectedFail => true,
+            RunnerStatus::Fail
+            | RunnerStatus::Crash
+            | RunnerStatus::Missing
+            | RunnerStatus::UnexpectedPass => false,
+        }
+    }
+
+    pub fn from_deqp(status: DeqpStatus) -> RunnerStatus {
+        match status {
+            DeqpStatus::Pass => RunnerStatus::Pass,
+            DeqpStatus::Fail => RunnerStatus::Fail,
+            DeqpStatus::Crash => RunnerStatus::Crash,
+            DeqpStatus::NotSupported => RunnerStatus::Skip,
+            DeqpStatus::CompatibilityWarning | DeqpStatus::QualityWarning => RunnerStatus::Warn,
+        }
+    }
+
+    pub fn with_baseline(self, baseline: Option<RunnerStatus>) -> RunnerStatus {
+        use RunnerStatus::*;
+
+        if let Some(baseline) = baseline {
+            match self {
+                Fail => match baseline {
+                    Fail | ExpectedFail => ExpectedFail,
+                    // This is a tricky one -- if you expected a crash and you got fail, that's
+                    // an improvement where we should want to record the change in expectation,
+                    // even though it's not properly a Pass.
+                    Crash => UnexpectedPass,
+                    _ => self,
+                },
+                Pass => match baseline {
+                    Fail | Crash => UnexpectedPass,
+                    _ => Pass,
+                },
+                Crash => match baseline {
+                    // If one is reusing a results.csv from a previous run with a baseline,
+                    // then ExpectedFail might have been from a crash, so keep it as xfail.
+                    Crash | ExpectedFail => ExpectedFail,
+                    _ => Crash,
+                },
+                Warn => match baseline {
+                    Fail | Crash => UnexpectedPass,
+                    _ => Warn,
+                },
+                Skip => {
+                    // Should we report some state about tests going from Skip to Pass
+                    // or vice versa?  The old runner didn't, so maintain that for now.
+                    self
+                }
+                Missing | ExpectedFail | UnexpectedPass => {
+                    unreachable!("can't appear from DeqpStatus")
+                }
+            }
+        } else {
+            self
         }
     }
 }
@@ -90,6 +151,8 @@ impl fmt::Display for RunnerStatus {
             RunnerStatus::Crash => "Crash",
             RunnerStatus::Warn => "Warn",
             RunnerStatus::Missing => "Missing",
+            RunnerStatus::ExpectedFail => "ExpectedFail",
+            RunnerStatus::UnexpectedPass => "UnexpectedPass",
         })
     }
 }
@@ -119,6 +182,8 @@ pub struct ResultCounts {
     pub crash: u32,
     pub warn: u32,
     pub missing: u32,
+    pub expected_fail: u32,
+    pub unexpected_pass: u32,
     pub total: u32,
 }
 impl ResultCounts {
@@ -133,6 +198,8 @@ impl ResultCounts {
             RunnerStatus::Crash => self.crash += 1,
             RunnerStatus::Warn => self.warn += 1,
             RunnerStatus::Missing => self.missing += 1,
+            RunnerStatus::ExpectedFail => self.expected_fail += 1,
+            RunnerStatus::UnexpectedPass => self.unexpected_pass += 1,
         }
         self.total += 1;
     }
@@ -141,13 +208,15 @@ impl fmt::Display for ResultCounts {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         write!(
             f,
-            "Pass: {pass} Fail: {fail}, Crash: {crash},  Warn: {warn}, Skip: {skip}, Missing: {missing}",
+            "Pass: {pass} Fail: {fail}, Crash: {crash},  UnexpectedPass: {unexpected_pass}, ExpectedFail: {expected_fail}, Warn: {warn}, Skip: {skip}, Missing: {missing}",
             pass = self.pass,
             fail = self.fail,
             crash = self.crash,
             warn = self.warn,
             skip = self.skip,
             missing = self.missing,
+            expected_fail = self.expected_fail,
+            unexpected_pass = self.unexpected_pass,
         )
     }
 }
@@ -246,6 +315,11 @@ pub trait Deqp {
     fn run(&self, thread: &RunnerThreadState, tests: Vec<String>) -> Result<Vec<DeqpTestResult>>;
     fn see_more(&self, thread: &RunnerThreadState) -> String;
     fn status_update(&self, results: &RunnerResults, total_tests: u32);
+    fn baseline(&self) -> &RunnerResults;
+
+    fn baseline_status<S: AsRef<str>>(&self, test: S) -> Option<RunnerStatus> {
+        self.baseline().tests.get(test.as_ref()).map(|x| x.status)
+    }
 
     fn results_collection(
         &self,
@@ -334,27 +408,21 @@ pub trait Deqp {
                 break;
             }
             for result in results {
-                let status = match result.status {
-                    DeqpStatus::Pass => RunnerStatus::Pass,
-                    DeqpStatus::Fail => RunnerStatus::Fail,
-                    DeqpStatus::NotSupported => RunnerStatus::Skip,
-                    DeqpStatus::Crash => RunnerStatus::Crash,
-                    DeqpStatus::CompatibilityWarning | DeqpStatus::QualityWarning => {
-                        RunnerStatus::Warn
-                    }
-                };
+                let test = result.name;
+                let status = RunnerStatus::from_deqp(result.status)
+                    .with_baseline(self.baseline_status(&test));
 
                 if !status.is_success() {
                     error!(
                         "Test {}: {}: {}",
-                        result.name,
+                        test,
                         status,
                         self.see_more(&thread_state)
                     );
                 }
 
                 caselist_results.insert(
-                    result.name,
+                    test,
                     RunnerResult {
                         status,
                         duration: result.duration,
@@ -374,6 +442,7 @@ pub struct DeqpCommand {
     pub args: Vec<String>,
     pub output_dir: PathBuf,
     pub skips: Option<RegexSet>,
+    pub baseline: RunnerResults,
 }
 
 fn write_caselist_file(filename: &Path, tests: Vec<String>) -> Result<()> {
@@ -515,6 +584,10 @@ impl Deqp for DeqpCommand {
     fn skips(&self) -> Option<&RegexSet> {
         self.skips.as_ref()
     }
+
+    fn baseline(&self) -> &RunnerResults {
+        &self.baseline
+    }
 }
 
 // Splits the list of tests to groups and parallelize them across all cores, collecting results in
@@ -571,6 +644,7 @@ where
 // Mock dEQP runner with behavior based on the test name.
 pub struct DeqpMock {
     pub skips: Option<RegexSet>,
+    pub baseline: RunnerResults,
 }
 
 impl DeqpMock {
@@ -586,6 +660,15 @@ impl DeqpMock {
         S: AsRef<str>,
     {
         self.skips = Some(parse_regex_set(skips.as_ref().lines()).unwrap());
+        self
+    }
+
+    pub fn with_baseline<S>(&mut self, baseline: S) -> &mut DeqpMock
+    where
+        S: AsRef<str>,
+    {
+        self.baseline =
+            RunnerResults::from_csv(&mut std::io::Cursor::new(baseline.as_ref())).unwrap();
         self
     }
 }
@@ -631,6 +714,10 @@ impl Deqp for DeqpMock {
 
     fn skips(&self) -> Option<&RegexSet> {
         self.skips.as_ref()
+    }
+
+    fn baseline(&self) -> &RunnerResults {
+        &self.baseline
     }
 }
 
@@ -720,6 +807,94 @@ dEQP-GLES2.test.c.*
             RunnerStatus::Skip
         );
     }
+
+    #[test]
+    fn status_map() {
+        use RunnerStatus::*;
+
+        // Absence of baseline should translate in a straightforward way.
+        assert_eq!(
+            Pass,
+            RunnerStatus::from_deqp(DeqpStatus::Pass).with_baseline(None)
+        );
+        assert_eq!(
+            Fail,
+            RunnerStatus::from_deqp(DeqpStatus::Fail).with_baseline(None)
+        );
+        assert_eq!(
+            Crash,
+            RunnerStatus::from_deqp(DeqpStatus::Crash).with_baseline(None)
+        );
+        assert_eq!(
+            Warn,
+            RunnerStatus::from_deqp(DeqpStatus::CompatibilityWarning).with_baseline(None)
+        );
+        assert_eq!(
+            Warn,
+            RunnerStatus::from_deqp(DeqpStatus::QualityWarning).with_baseline(None)
+        );
+
+        // Basic expected failures handling.
+        assert_eq!(
+            ExpectedFail,
+            RunnerStatus::from_deqp(DeqpStatus::Fail).with_baseline(Some(Fail))
+        );
+        assert_eq!(
+            ExpectedFail,
+            RunnerStatus::from_deqp(DeqpStatus::Crash).with_baseline(Some(Crash))
+        );
+        assert_eq!(
+            UnexpectedPass,
+            RunnerStatus::from_deqp(DeqpStatus::Pass).with_baseline(Some(Fail))
+        );
+
+        assert_eq!(
+            UnexpectedPass,
+            RunnerStatus::from_deqp(DeqpStatus::Fail).with_baseline(Some(Crash))
+        );
+
+        // Should be able to fee a run with a baseline as a new baseline (though you lose some Crash details)
+        assert_eq!(
+            ExpectedFail,
+            RunnerStatus::from_deqp(DeqpStatus::Fail).with_baseline(Some(ExpectedFail))
+        );
+        assert_eq!(
+            ExpectedFail,
+            RunnerStatus::from_deqp(DeqpStatus::Crash).with_baseline(Some(ExpectedFail))
+        );
+    }
+    #[test]
+    fn baseline() {
+        let mut tests = Vec::new();
+        for i in 0..10 {
+            tests.push(format!("dEQP-GLES2.test.p.{}", i));
+        }
+        for i in 0..4 {
+            tests.push(format!("dEQP-GLES2.test.f.{}", i));
+        }
+        for i in 0..2 {
+            tests.push(format!("dEQP-GLES2.test.c.{}", i));
+        }
+
+        let results = parallel_deqp(
+            DeqpMock::new().with_baseline(
+                "
+dEQP-GLES2.test.p.1,Fail
+dEQP-GLES2.test.f.2,Fail
+dEQP-GLES2.test.f.3,Fail
+dEQP-GLES2.test.c.1,Crash",
+            ),
+            tests,
+        )
+        .unwrap();
+
+        assert_eq!(results.result_counts.pass, 9);
+        assert_eq!(results.result_counts.unexpected_pass, 1);
+        assert_eq!(results.result_counts.crash, 1);
+        assert_eq!(results.result_counts.fail, 2);
+        assert_eq!(results.result_counts.expected_fail, 3);
+    }
+
     #[test]
     fn missing() {
         let mut tests = Vec::new();

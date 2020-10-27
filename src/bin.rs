@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use deqp_runner::{parallel_deqp, DeqpCommand};
+use deqp_runner::{parallel_deqp, DeqpCommand, RunnerResults};
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -32,6 +32,12 @@ pub struct Run {
 
     #[structopt(long = "output", help = "path to output directory")]
     output_dir: PathBuf,
+
+    #[structopt(
+        long,
+        help = "path to baseline results (such as output/failures.csv from another run)"
+    )]
+    baseline: Option<PathBuf>,
 
     #[structopt(
         long = "skips",
@@ -77,11 +83,20 @@ fn main() -> Result<()> {
                 None => None,
             };
 
+            let baseline = match run.baseline {
+                Some(path) => {
+                    let mut file = File::open(path).context("Reading baseline")?;
+                    RunnerResults::from_csv(&mut file)?
+                }
+                None => RunnerResults::new(),
+            };
+
             let deqp = DeqpCommand {
                 deqp: run.deqp,
                 args: run.deqp_args,
                 output_dir: run.output_dir.clone(),
                 skips,
+                baseline,
             };
             let results = parallel_deqp(&deqp, test_names)?;
             results.write_results(&mut File::create(&run.output_dir.join("results.csv"))?)?;
