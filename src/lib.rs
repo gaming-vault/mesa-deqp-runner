@@ -156,17 +156,14 @@ impl RunnerResults {
             .all(|(_, result)| result.status.is_success())
     }
 
-    pub fn write_results<W>(&self, file: W) -> Result<()>
-    where
-        W: Write,
-    {
+    pub fn write_results<W: Write>(&self, writer: &mut W) -> Result<()> {
         let mut sorted: Vec<_> = self.tests.iter().collect();
         sorted.sort_by(|x, y| (*x).0.cmp((*y).0));
 
-        let mut file = BufWriter::new(file);
+        let mut writer = BufWriter::new(writer);
         for (test, result) in sorted {
             writeln!(
-                file,
+                writer,
                 "{},{},{}",
                 test,
                 result.status,
@@ -176,17 +173,17 @@ impl RunnerResults {
         Ok(())
     }
 
-    pub fn write_failures<W>(&self, file: W) -> Result<()>
+    pub fn write_failures<W>(&self, writer: &mut W) -> Result<()>
     where
         W: Write,
     {
         let mut sorted: Vec<_> = self.tests.iter().collect();
         sorted.sort_by(|x, y| (*x).0.cmp((*y).0));
 
-        let mut file = BufWriter::new(file);
+        let mut writer = BufWriter::new(writer);
         for (test, result) in sorted {
             if !result.status.is_success() {
-                writeln!(file, "{},{}", test, result.status,)?;
+                writeln!(writer, "{},{}", test, result.status,)?;
             }
         }
         Ok(())

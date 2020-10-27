@@ -84,8 +84,8 @@ fn main() -> Result<()> {
                 skips,
             };
             let results = parallel_deqp(&deqp, test_names)?;
-            results.write_results(File::create(&run.output_dir.join("results.csv"))?)?;
-            results.write_failures(File::create(&run.output_dir.join("failures.csv"))?)?;
+            results.write_results(&mut File::create(&run.output_dir.join("results.csv"))?)?;
+            results.write_failures(&mut File::create(&run.output_dir.join("failures.csv"))?)?;
 
             if !results.is_success() {
                 std::process::exit(1);
