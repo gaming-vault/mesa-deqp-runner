@@ -20,6 +20,7 @@ harness = false
 
 [dependencies]
 anyhow = "1.0.33"
+csv = "1.0.7"
 crossbeam = "0.8.0"
 rayon = "1.0.1"
 lazy_static = "1.4.0"

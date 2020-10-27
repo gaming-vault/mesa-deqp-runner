@@ -262,6 +262,7 @@ dependencies = [
  "anyhow",
  "criterion",
  "crossbeam",
+ "csv",
  "lazy_static 1.4.0",
  "log",
  "rand",

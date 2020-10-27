@@ -17,6 +17,7 @@ use std::io::prelude::*;
 use std::io::{BufReader, BufWriter};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::str::FromStr;
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
 
@@ -53,6 +54,23 @@ pub enum RunnerStatus {
     Crash,
     Warn,
     Missing,
+}
+
+impl FromStr for RunnerStatus {
+    type Err = anyhow::Error;
+
+    // Parses the status name from dEQP's output.
+    fn from_str(input: &str) -> Result<RunnerStatus, Self::Err> {
+        match input {
+            "Pass" => Ok(RunnerStatus::Pass),
+            "Fail" => Ok(RunnerStatus::Fail),
+            "Crash" => Ok(RunnerStatus::Crash),
+            "Skip" => Ok(RunnerStatus::Skip),
+            "Warn" => Ok(RunnerStatus::Warn),
+            "Missing" => Ok(RunnerStatus::Missing),
+            _ => anyhow::bail!("unknown runner status '{}'", input),
+        }
+    }
 }
 
 impl RunnerStatus {
@@ -93,7 +111,7 @@ pub struct RunnerThreadState {
     pub run_id: u32,
 }
 
-#[derive(Default)]
+#[derive(Default, PartialEq, Debug)]
 pub struct ResultCounts {
     pub pass: u32,
     pub fail: u32,
@@ -187,6 +205,31 @@ impl RunnerResults {
             }
         }
         Ok(())
+    }
+
+    pub fn from_csv<R: Read>(r: &mut R) -> Result<RunnerResults>
+    where
+        R: Read,
+    {
+        let mut rdr = csv::ReaderBuilder::new().has_headers(false).from_reader(r);
+
+        let mut results = RunnerResults::new();
+        for record in rdr.records() {
+            let record = record?;
+
+            let duration = if record.len() >= 3 {
+                record[2].parse()?
+            } else {
+                0.0
+            };
+
+            let result = RunnerResult {
+                status: record[1].parse()?,
+                duration: Duration::from_secs_f32(duration),
+            };
+            results.record_result(record[0].to_string(), result);
+        }
+        Ok(results)
     }
 }
 impl Default for RunnerResults {
@@ -567,11 +610,13 @@ impl Deqp for DeqpMock {
                 output += "  Pass (success case)\n";
             } else if test.contains("dEQP-GLES2.test.f.") {
                 output += "  Fail (failure case)\n";
+            } else if test.contains("dEQP-GLES2.test.s.") {
+                output += "  NotSupported (skip case)\n";
             } else if test.contains("dEQP-GLES2.test.c.") {
                 // In a crash, the output just stops before we get a result.
                 break;
             } else {
-                unimplemented!("unknown mock test name")
+                unimplemented!("unknown mock test name {}", test)
             }
         }
 
@@ -761,6 +806,46 @@ dEQP-GLES2.test.c.*
                 }
             ),
             "1:02:15"
+        );
+    }
+
+    // Tests round-tripping some results through csv formatting.
+    #[test]
+    fn results_serialization() {
+        let mut tests = Vec::new();
+        for i in 0..50 {
+            tests.push(format!("dEQP-GLES2.test.p.{}", i));
+        }
+        for i in 0..30 {
+            tests.push(format!("dEQP-GLES2.test.f.{}", i));
+        }
+        for i in 0..20 {
+            tests.push(format!("dEQP-GLES2.test.s.{}", i));
+        }
+        for i in 0..10 {
+            tests.push(format!("dEQP-GLES2.test.m.{}", i));
+        }
+        tests.push("dEQP-GLES2.test.c.foo".to_string());
+        let results = mocked_parallel_deqp(tests);
+
+        use std::io::Cursor;
+
+        let mut results_file = Cursor::new(Vec::new());
+        results.write_results(&mut results_file).unwrap();
+        results_file.set_position(0);
+        let read_results = RunnerResults::from_csv(&mut results_file).unwrap();
+        assert_eq!(results.result_counts, read_results.result_counts);
+
+        let mut results_file = Cursor::new(Vec::new());
+        results.write_failures(&mut results_file).unwrap();
+        results_file.set_position(0);
+        let read_results = RunnerResults::from_csv(&mut results_file).unwrap();
+        assert_eq!(0, read_results.result_counts.pass);
+        assert_eq!(0, read_results.result_counts.skip);
+        assert_eq!(results.result_counts.fail, read_results.result_counts.fail);
+        assert_eq!(
+            results.result_counts.crash,
+            read_results.result_counts.crash
         );
     }
 }
