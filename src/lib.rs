@@ -29,6 +29,19 @@ pub enum RunnerStatus {
     Missing,
 }
 
+impl fmt::Display for RunnerStatus {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(match self {
+            RunnerStatus::Pass => "Pass",
+            RunnerStatus::Fail => "Fail",
+            RunnerStatus::Skip => "Skip",
+            RunnerStatus::Crash => "Crash",
+            RunnerStatus::Warn => "Warn",
+            RunnerStatus::Missing => "Missing",
+        })
+    }
+}
+
 #[derive(Debug)]
 pub struct RunnerResult {
     pub status: RunnerStatus,
@@ -95,9 +108,30 @@ impl RunnerResults {
     pub fn new() -> RunnerResults {
         Default::default()
     }
+
     pub fn record_result(&mut self, test: String, result: RunnerResult) {
         self.result_counts.increment(result.status);
         self.tests.insert(test, result);
+    }
+
+    pub fn write_to<W>(&self, file: W) -> Result<()>
+    where
+        W: Write,
+    {
+        let mut sorted: Vec<_> = self.tests.iter().collect();
+        sorted.sort_by(|x, y| (*x).0.cmp((*y).0));
+
+        let mut file = BufWriter::new(file);
+        for (test, result) in sorted {
+            writeln!(
+                file,
+                "{},{},{}",
+                test,
+                result.status,
+                result.duration.as_secs_f32()
+            )?;
+        }
+        Ok(())
     }
 }
 

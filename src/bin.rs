@@ -78,10 +78,11 @@ fn main() -> Result<()> {
             let deqp = DeqpCommand {
                 deqp: run.deqp,
                 args: run.deqp_args,
-                output_dir: run.output_dir,
+                output_dir: run.output_dir.clone(),
                 skips,
             };
-            parallel_deqp(&deqp, test_names)?;
+            let results = parallel_deqp(&deqp, test_names)?;
+            results.write_to(File::create(&run.output_dir.join("results.csv"))?)?;
         }
     }
 
