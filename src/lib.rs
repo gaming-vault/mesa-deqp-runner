@@ -29,6 +29,14 @@ pub enum RunnerStatus {
     Missing,
 }
 
+impl RunnerStatus {
+    pub fn is_success(&self) -> bool {
+        match self {
+            RunnerStatus::Pass | RunnerStatus::Skip | RunnerStatus::Warn => true,
+            RunnerStatus::Fail | RunnerStatus::Crash | RunnerStatus::Missing => false,
+        }
+    }
+}
 impl fmt::Display for RunnerStatus {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.write_str(match self {
@@ -114,6 +122,11 @@ impl RunnerResults {
         self.tests.insert(test, result);
     }
 
+    pub fn is_success(&self) -> bool {
+        self.tests
+            .iter()
+            .all(|(_, result)| result.status.is_success())
+    }
     pub fn write_to<W>(&self, file: W) -> Result<()>
     where
         W: Write,
@@ -593,5 +606,29 @@ dEQP-GLES2.test.c.*
                 duration: Default::default()
             }
         );
+    }
+
+    fn add_result(results: &mut RunnerResults, test: &str, status: RunnerStatus) {
+        results.record_result(
+            test.to_string(),
+            RunnerResult {
+                status,
+                duration: Duration::new(0, 0),
+            },
+        );
+    }
+
+    #[test]
+    fn results_is_success() {
+        let mut results = RunnerResults::new();
+
+        add_result(&mut results, "pass1", RunnerStatus::Pass);
+        add_result(&mut results, "pass2", RunnerStatus::Pass);
+
+        assert_eq!(results.is_success(), true);
+
+        add_result(&mut results, "Crash", RunnerStatus::Crash);
+
+        assert_eq!(results.is_success(), false);
     }
 }
