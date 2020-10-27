@@ -643,6 +643,10 @@ mod tests {
         parallel_deqp(&deqp, tests).unwrap()
     }
 
+    fn result_status<S: AsRef<str>>(results: &RunnerResults, test: S) -> RunnerStatus {
+        results.tests.get(test.as_ref()).unwrap().status
+    }
+
     #[test]
     fn many_passes() {
         let mut tests = Vec::new();
@@ -665,11 +669,8 @@ mod tests {
         assert_eq!(results.result_counts.pass, 1000);
         assert_eq!(results.result_counts.fail, 1);
         assert_eq!(
-            *results.tests.get("dEQP-GLES2.test.f.foo").unwrap(),
-            RunnerResult {
-                status: RunnerStatus::Fail,
-                duration: Default::default()
-            }
+            result_status(&results, "dEQP-GLES2.test.f.foo"),
+            RunnerStatus::Fail
         );
     }
 
@@ -685,11 +686,8 @@ mod tests {
         assert_eq!(results.result_counts.pass, 100);
         assert_eq!(results.result_counts.crash, 1);
         assert_eq!(
-            *results.tests.get("dEQP-GLES2.test.c.foo").unwrap(),
-            RunnerResult {
-                status: RunnerStatus::Crash,
-                duration: Default::default()
-            }
+            result_status(&results, "dEQP-GLES2.test.c.foo"),
+            RunnerStatus::Crash
         );
     }
 
@@ -718,11 +716,8 @@ dEQP-GLES2.test.c.*
         assert_eq!(results.result_counts.crash, 0);
         assert_eq!(results.result_counts.skip, 1);
         assert_eq!(
-            *results.tests.get("dEQP-GLES2.test.c.foo").unwrap(),
-            RunnerResult {
-                status: RunnerStatus::Skip,
-                duration: Default::default()
-            }
+            result_status(&results, "dEQP-GLES2.test.c.foo"),
+            RunnerStatus::Skip
         );
     }
     #[test]
@@ -737,11 +732,8 @@ dEQP-GLES2.test.c.*
         assert_eq!(results.result_counts.pass, 100);
         assert_eq!(results.result_counts.missing, 1);
         assert_eq!(
-            *results.tests.get("dEQP-GLES2.test.m.foo").unwrap(),
-            RunnerResult {
-                status: RunnerStatus::Missing,
-                duration: Default::default()
-            }
+            result_status(&results, "dEQP-GLES2.test.m.foo"),
+            RunnerStatus::Missing
         );
     }
 
