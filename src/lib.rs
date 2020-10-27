@@ -17,7 +17,32 @@ use std::io::{BufReader, BufWriter};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{channel, Receiver};
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+// Wrapper for displaying a duration in h:m:s (integer seconds, rounded down)
+struct HMSDuration {
+    duration: Duration,
+}
+impl fmt::Display for HMSDuration {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let mut secs = self.duration.as_secs();
+        let mut has_hours = false;
+        if secs >= 3600 {
+            write!(f, "{}:", secs / 3600)?;
+            secs %= 3600;
+            has_hours = true;
+        }
+        if secs >= 60 {
+            if has_hours {
+                write!(f, "{:02}:", secs / 60)?;
+            } else {
+                write!(f, "{}:", secs / 60)?;
+            }
+            secs %= 60;
+        }
+        write!(f, "{}", secs)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum RunnerStatus {
@@ -75,6 +100,7 @@ pub struct ResultCounts {
     pub crash: u32,
     pub warn: u32,
     pub missing: u32,
+    pub total: u32,
 }
 impl ResultCounts {
     pub fn new() -> ResultCounts {
@@ -89,6 +115,7 @@ impl ResultCounts {
             RunnerStatus::Warn => self.warn += 1,
             RunnerStatus::Missing => self.missing += 1,
         }
+        self.total += 1;
     }
 }
 impl fmt::Display for ResultCounts {
@@ -106,10 +133,10 @@ impl fmt::Display for ResultCounts {
     }
 }
 
-#[derive(Default)]
 pub struct RunnerResults {
     pub tests: HashMap<String, RunnerResult>,
     pub result_counts: ResultCounts,
+    pub time: Instant,
 }
 
 impl RunnerResults {
@@ -147,17 +174,27 @@ impl RunnerResults {
         Ok(())
     }
 }
-
+impl Default for RunnerResults {
+    fn default() -> RunnerResults {
+        RunnerResults {
+            tests: Default::default(),
+            result_counts: Default::default(),
+            time: Instant::now(),
+        }
+    }
+}
 pub trait Deqp {
     fn skips(&self) -> Option<&RegexSet>;
     fn run(&self, thread: &RunnerThreadState, tests: Vec<String>) -> Result<Vec<DeqpTestResult>>;
-    fn status_update(&self, results: &RunnerResults);
+    fn status_update(&self, results: &RunnerResults, total_tests: u32);
 
     fn results_collection(
         &self,
         run_results: &mut RunnerResults,
+        total_tests: u32,
         receiver: Receiver<Result<HashMap<String, RunnerResult>>>,
     ) {
+        self.status_update(run_results, total_tests);
         for group_results in receiver {
             match group_results {
                 Ok(group_results) => {
@@ -171,7 +208,7 @@ pub trait Deqp {
                     println!("Error: {}", e);
                 }
             }
-            self.status_update(run_results);
+            self.status_update(run_results, total_tests);
         }
     }
 
@@ -378,8 +415,30 @@ impl Deqp for DeqpCommand {
         Ok(deqp_results)
     }
 
-    fn status_update(&self, results: &RunnerResults) {
-        println!("{}", results.result_counts);
+    fn status_update(&self, results: &RunnerResults, total_tests: u32) {
+        let duration = results.time.elapsed();
+
+        print!(
+            "{}, Duration: {duration}",
+            results.result_counts,
+            duration = HMSDuration { duration },
+        );
+
+        // If we have some tests completed, use that to estimate remaining runtime.
+        let duration = duration.as_secs_f32();
+        if results.result_counts.total != 0 {
+            let average_test_time = duration / results.result_counts.total as f32;
+            let remaining = average_test_time * (total_tests - results.result_counts.total) as f32;
+
+            print!(
+                ", Remaining: {}",
+                HMSDuration {
+                    duration: Duration::from_secs_f32(remaining),
+                }
+            );
+        }
+
+        println!();
     }
 
     fn skips(&self) -> Option<&RegexSet> {
@@ -394,6 +453,7 @@ where
     D: Deqp,
     D: Sync,
 {
+    let test_count = tests.len();
     let test_groups = split_tests_to_groups(tests);
 
     let mut run_results = RunnerResults::new();
@@ -404,7 +464,7 @@ where
 
     rayon::scope(|s| {
         // Spin up the thread collecting and displaying our results.
-        s.spawn(|_| deqp.results_collection(&mut run_results, receiver));
+        s.spawn(|_| deqp.results_collection(&mut run_results, test_count as u32, receiver));
 
         // Rayon parallel iterator takes our vector and spawns threads processing the test groups in it.
         test_groups
@@ -490,7 +550,7 @@ impl Deqp for DeqpMock {
         parse_deqp::parse_deqp_results(output.as_bytes())
     }
 
-    fn status_update(&self, _results: &RunnerResults) {}
+    fn status_update(&self, _results: &RunnerResults, _total_tests: u32) {}
 
     fn skips(&self) -> Option<&RegexSet> {
         self.skips.as_ref()
@@ -630,5 +690,45 @@ dEQP-GLES2.test.c.*
         add_result(&mut results, "Crash", RunnerStatus::Crash);
 
         assert_eq!(results.is_success(), false);
+    }
+
+    #[test]
+    fn hms_display() {
+        assert_eq!(
+            format!(
+                "{}",
+                HMSDuration {
+                    duration: Duration::new(15, 20)
+                }
+            ),
+            "15"
+        );
+        assert_eq!(
+            format!(
+                "{}",
+                HMSDuration {
+                    duration: Duration::new(0, 20)
+                }
+            ),
+            "0"
+        );
+        assert_eq!(
+            format!(
+                "{}",
+                HMSDuration {
+                    duration: Duration::new(70, 20)
+                }
+            ),
+            "1:10"
+        );
+        assert_eq!(
+            format!(
+                "{}",
+                HMSDuration {
+                    duration: Duration::new(3735, 20)
+                }
+            ),
+            "1:02:15"
+        );
     }
 }
