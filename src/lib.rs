@@ -3,6 +3,7 @@ extern crate lazy_static;
 mod parse_deqp;
 
 use anyhow::{Context, Result};
+use log::*;
 use parse_deqp::{DeqpStatus, DeqpTestResult};
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
@@ -186,6 +187,7 @@ impl Default for RunnerResults {
 pub trait Deqp {
     fn skips(&self) -> Option<&RegexSet>;
     fn run(&self, thread: &RunnerThreadState, tests: Vec<String>) -> Result<Vec<DeqpTestResult>>;
+    fn see_more(&self, thread: &RunnerThreadState) -> String;
     fn status_update(&self, results: &RunnerResults, total_tests: u32);
 
     fn results_collection(
@@ -284,6 +286,16 @@ pub trait Deqp {
                         RunnerStatus::Warn
                     }
                 };
+
+                if !status.is_success() {
+                    error!(
+                        "Test {}: {}: {}",
+                        result.name,
+                        status,
+                        self.see_more(&thread_state)
+                    );
+                }
+
                 caselist_results.insert(
                     result.name,
                     RunnerResult {
@@ -407,6 +419,14 @@ impl Deqp for DeqpCommand {
         }
 
         Ok(deqp_results)
+    }
+
+    fn see_more(&self, thread: &RunnerThreadState) -> String {
+        // This is the same as run() did, so we should be safe to unwrap.
+        let qpa_path = self
+            .output_dir
+            .join(format!("c{}.r{}.qpa", thread.caselist_id, thread.run_id).as_str());
+        format!("See {:?}", qpa_path)
     }
 
     fn status_update(&self, results: &RunnerResults, total_tests: u32) {
@@ -542,6 +562,10 @@ impl Deqp for DeqpMock {
         }
 
         parse_deqp::parse_deqp_results(output.as_bytes())
+    }
+
+    fn see_more(&self, _thread: &RunnerThreadState) -> String {
+        "".to_string()
     }
 
     fn status_update(&self, _results: &RunnerResults, _total_tests: u32) {}

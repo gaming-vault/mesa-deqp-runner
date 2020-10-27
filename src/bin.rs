@@ -53,6 +53,8 @@ where
 }
 
 fn main() -> Result<()> {
+    stderrlog::new().module(module_path!()).init().unwrap();
+
     let opts = Opts::from_args();
 
     match opts.subcmd {
