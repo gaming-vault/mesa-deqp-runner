@@ -268,35 +268,29 @@ pub trait Deqp {
             // all of the caselist appearing after the failure, to reduce runtime.
             tests.sort();
 
-            match self.run(&thread_state, tests) {
-                Ok(results) => {
-                    // If we made no more progress on the whole caselist,
-                    // then dEQP doesn't know about some of our tests and they'll stay Missing.
-                    if results.is_empty() {
-                        break;
+            let results = self.run(&thread_state, tests)?;
+            // If we made no more progress on the whole caselist,
+            // then dEQP doesn't know about some of our tests and they'll stay Missing.
+            if results.is_empty() {
+                break;
+            }
+            for result in results {
+                let status = match result.status {
+                    DeqpStatus::Pass => RunnerStatus::Pass,
+                    DeqpStatus::Fail => RunnerStatus::Fail,
+                    DeqpStatus::NotSupported => RunnerStatus::Skip,
+                    DeqpStatus::Crash => RunnerStatus::Crash,
+                    DeqpStatus::CompatibilityWarning | DeqpStatus::QualityWarning => {
+                        RunnerStatus::Warn
                     }
-                    for result in results {
-                        let status = match result.status {
-                            DeqpStatus::Pass => RunnerStatus::Pass,
-                            DeqpStatus::Fail => RunnerStatus::Fail,
-                            DeqpStatus::NotSupported => RunnerStatus::Skip,
-                            DeqpStatus::Crash => RunnerStatus::Crash,
-                            DeqpStatus::CompatibilityWarning | DeqpStatus::QualityWarning => {
-                                RunnerStatus::Warn
-                            }
-                        };
-                        caselist_results.insert(
-                            result.name,
-                            RunnerResult {
-                                status,
-                                duration: result.duration,
-                            },
-                        );
-                    }
-                }
-                Err(e) => {
-                    return Err(e);
-                }
+                };
+                caselist_results.insert(
+                    result.name,
+                    RunnerResult {
+                        status,
+                        duration: result.duration,
+                    },
+                );
             }
 
             thread_state.run_id += 1;
