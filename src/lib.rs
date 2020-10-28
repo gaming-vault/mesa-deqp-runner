@@ -329,7 +329,7 @@ pub trait Deqp {
         &self,
         run_results: &mut RunnerResults,
         total_tests: u32,
-        receiver: Receiver<Result<HashMap<String, RunnerResult>>>,
+        receiver: Receiver<Result<Vec<(String, RunnerResult)>>>,
     ) {
         self.status_update(run_results, total_tests);
         for group_results in receiver {
@@ -361,54 +361,48 @@ pub trait Deqp {
         &self,
         tests: I,
         caselist_id: u32,
-    ) -> Result<HashMap<String, RunnerResult>> {
-        let mut caselist_results: HashMap<String, RunnerResult> = tests
-            .into_iter()
-            .map(|x| {
-                (
-                    x.as_ref().to_string(),
+    ) -> Result<Vec<(String, RunnerResult)>> {
+        let mut caselist_results: Vec<(String, RunnerResult)> = Vec::new();
+        let mut remaining_tests = Vec::new();
+        for test in tests {
+            let test = test.as_ref().to_string();
+            if self.skip_test(&test) {
+                caselist_results.push((
+                    test,
                     RunnerResult {
-                        status: if self.skip_test(x.as_ref()) {
-                            RunnerStatus::Skip
-                        } else {
-                            RunnerStatus::Missing
-                        },
+                        status: RunnerStatus::Skip,
                         duration: Default::default(),
                     },
-                )
-            })
-            .collect();
+                ));
+            } else {
+                remaining_tests.push(test);
+            }
+        }
 
         let mut thread_state = RunnerThreadState {
             caselist_id,
             run_id: 0,
         };
 
-        loop {
-            let mut tests: Vec<String> = caselist_results
-                .iter()
-                .filter_map(|(k, v)| {
-                    if v.status == RunnerStatus::Missing {
-                        Some(k.clone())
-                    } else {
-                        None
-                    }
-                })
-                .collect();
-
-            if tests.is_empty() {
-                break;
-            }
-
+        while !remaining_tests.is_empty() {
             // Sort the caselists within test groups.  dEQP runs tests in sorted order, and when one
             // is debugging a failure in one case in a caselist, it can be nice to be able to easily trim
             // all of the caselist appearing after the failure, to reduce runtime.
-            tests.sort();
+            remaining_tests.sort();
 
-            let results = self.run(&thread_state, tests)?;
+            let results = self.run(&thread_state, &remaining_tests)?;
             // If we made no more progress on the whole caselist,
-            // then dEQP doesn't know about some of our tests and they'll stay Missing.
+            // then dEQP doesn't know about some of our tests and they'll report Missing.
             if results.is_empty() {
+                for test in remaining_tests {
+                    caselist_results.push((
+                        test,
+                        RunnerResult {
+                            status: RunnerStatus::Missing,
+                            duration: Default::default(),
+                        },
+                    ));
+                }
                 break;
             }
             for result in results {
@@ -425,13 +419,19 @@ pub trait Deqp {
                     );
                 }
 
-                caselist_results.insert(
+                remaining_tests.swap_remove(
+                    remaining_tests
+                        .iter()
+                        .position(|x| x == &test)
+                        .context("Finding deqp test name in test list")?,
+                );
+                caselist_results.push((
                     test,
                     RunnerResult {
                         status,
                         duration: result.duration,
                     },
-                );
+                ));
             }
 
             thread_state.run_id += 1;
@@ -615,7 +615,7 @@ where
 
     // Make a channel for the parallel iterator to send results to, which is what will be
     // printing the console status output but also computing the run_results.
-    let (sender, receiver) = channel::<Result<HashMap<String, RunnerResult>>>();
+    let (sender, receiver) = channel::<Result<Vec<(String, RunnerResult)>>>();
 
     rayon::scope(|s| {
         // Spin up the thread collecting and displaying our results.
