@@ -327,13 +327,44 @@ pub trait Deqp {
         &self,
         thread: &RunnerThreadState,
         tests: I,
-    ) -> Result<Vec<DeqpTestResult>>;
+    ) -> Result<Vec<RunnerResult>>;
     fn see_more(&self, thread: &RunnerThreadState) -> String;
     fn status_update(&self, results: &RunnerResults, total_tests: u32);
     fn baseline(&self) -> &RunnerResults;
 
     fn baseline_status<S: AsRef<str>>(&self, test: S) -> Option<RunnerStatus> {
         self.baseline().tests.get(test.as_ref()).map(|x| x.status)
+    }
+
+    fn translate_result(
+        &self,
+        result: DeqpTestResult,
+        thread_state: &RunnerThreadState,
+    ) -> RunnerResult {
+        let test = result.name;
+        let mut status =
+            RunnerStatus::from_deqp(result.status).with_baseline(self.baseline_status(&test));
+
+        if let Some(flakes) = self.flakes() {
+            if !status.is_success() && flakes.is_match(&test) {
+                status = RunnerStatus::Flake;
+            }
+        }
+
+        if !status.is_success() || status == RunnerStatus::Flake {
+            error!(
+                "Test {}: {}: {}",
+                test,
+                status,
+                self.see_more(&thread_state)
+            );
+        }
+
+        RunnerResult {
+            test,
+            status,
+            duration: result.duration,
+        }
     }
 
     fn results_collection(
@@ -413,36 +444,13 @@ pub trait Deqp {
                 break;
             }
             for result in results {
-                let test = result.name;
-                let mut status = RunnerStatus::from_deqp(result.status)
-                    .with_baseline(self.baseline_status(&test));
-
-                if let Some(flakes) = self.flakes() {
-                    if !status.is_success() && flakes.is_match(&test) {
-                        status = RunnerStatus::Flake;
-                    }
-                }
-
-                if !status.is_success() || status == RunnerStatus::Flake {
-                    error!(
-                        "Test {}: {}: {}",
-                        test,
-                        status,
-                        self.see_more(&thread_state)
-                    );
-                }
-
                 remaining_tests.swap_remove(
                     remaining_tests
                         .iter()
-                        .position(|x| x == &test)
+                        .position(|x| *x == result.test)
                         .context("Finding deqp test name in test list")?,
                 );
-                caselist_results.push(RunnerResult {
-                    test,
-                    status,
-                    duration: result.duration,
-                });
+                caselist_results.push(result);
             }
 
             thread_state.run_id += 1;
@@ -520,7 +528,7 @@ impl Deqp for DeqpCommand {
         &self,
         thread: &RunnerThreadState,
         tests: I,
-    ) -> Result<Vec<DeqpTestResult>> {
+    ) -> Result<Vec<RunnerResult>> {
         let caselist_path =
             self.thread_file_path(&thread, format!("r{}.caselist.txt", thread.run_id).as_str())?;
         let qpa_path =
@@ -567,7 +575,20 @@ impl Deqp for DeqpCommand {
             println!("dEQP error: {}", line?);
         }
 
-        Ok(deqp_results)
+        let results: Vec<RunnerResult> = deqp_results
+            .into_iter()
+            .map(|x| self.translate_result(x, &thread))
+            .collect();
+
+        if results
+            .iter()
+            .all(|x| x.status.is_success() && x.status != RunnerStatus::Flake)
+        {
+            std::fs::remove_file(caselist_path)?;
+            std::fs::remove_file(qpa_path)?;
+        }
+
+        Ok(results)
     }
 
     fn see_more(&self, thread: &RunnerThreadState) -> String {
@@ -717,7 +738,7 @@ impl Deqp for DeqpMock {
         &self,
         _thread: &RunnerThreadState,
         tests: I,
-    ) -> Result<Vec<DeqpTestResult>> {
+    ) -> Result<Vec<RunnerResult>> {
         // Sort the tests so we print results in order, same as real deqp.
         let mut tests: Vec<String> = tests.into_iter().map(|x| x.as_ref().to_string()).collect();
         tests.sort();
@@ -752,7 +773,16 @@ impl Deqp for DeqpMock {
             }
         }
 
-        parse_deqp::parse_deqp_results(output.as_bytes())
+        let deqp_results = parse_deqp::parse_deqp_results(output.as_bytes())?;
+
+        let thread_state = RunnerThreadState {
+            caselist_id: 0,
+            run_id: 0,
+        };
+        Ok(deqp_results
+            .into_iter()
+            .map(|x| self.translate_result(x, &thread_state))
+            .collect())
     }
 
     fn see_more(&self, _thread: &RunnerThreadState) -> String {
