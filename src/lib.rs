@@ -159,6 +159,7 @@ impl fmt::Display for RunnerStatus {
 
 #[derive(Debug)]
 pub struct RunnerResult {
+    pub test: String,
     pub status: RunnerStatus,
     pub duration: Duration,
 }
@@ -232,9 +233,9 @@ impl RunnerResults {
         Default::default()
     }
 
-    pub fn record_result(&mut self, test: String, result: RunnerResult) {
+    pub fn record_result(&mut self, result: RunnerResult) {
         self.result_counts.increment(result.status);
-        self.tests.insert(test, result);
+        self.tests.insert(result.test.clone(), result);
     }
 
     pub fn is_success(&self) -> bool {
@@ -293,10 +294,11 @@ impl RunnerResults {
             };
 
             let result = RunnerResult {
+                test: record[0].to_string(),
                 status: record[1].parse()?,
                 duration: Duration::from_secs_f32(duration),
             };
-            results.record_result(record[0].to_string(), result);
+            results.record_result(result);
         }
         Ok(results)
     }
@@ -329,16 +331,16 @@ pub trait Deqp {
         &self,
         run_results: &mut RunnerResults,
         total_tests: u32,
-        receiver: Receiver<Result<Vec<(String, RunnerResult)>>>,
+        receiver: Receiver<Result<Vec<RunnerResult>>>,
     ) {
         self.status_update(run_results, total_tests);
         for group_results in receiver {
             match group_results {
                 Ok(group_results) => {
-                    for (test, status) in group_results {
-                        assert!(!run_results.tests.contains_key(&test));
+                    for result in group_results {
+                        assert!(!run_results.tests.contains_key(&result.test));
 
-                        run_results.record_result(test, status);
+                        run_results.record_result(result);
                     }
                 }
                 Err(e) => {
@@ -361,19 +363,17 @@ pub trait Deqp {
         &self,
         tests: I,
         caselist_id: u32,
-    ) -> Result<Vec<(String, RunnerResult)>> {
-        let mut caselist_results: Vec<(String, RunnerResult)> = Vec::new();
+    ) -> Result<Vec<RunnerResult>> {
+        let mut caselist_results: Vec<RunnerResult> = Vec::new();
         let mut remaining_tests = Vec::new();
         for test in tests {
             let test = test.as_ref().to_string();
             if self.skip_test(&test) {
-                caselist_results.push((
+                caselist_results.push(RunnerResult {
                     test,
-                    RunnerResult {
-                        status: RunnerStatus::Skip,
-                        duration: Default::default(),
-                    },
-                ));
+                    status: RunnerStatus::Skip,
+                    duration: Default::default(),
+                });
             } else {
                 remaining_tests.push(test);
             }
@@ -395,13 +395,11 @@ pub trait Deqp {
             // then dEQP doesn't know about some of our tests and they'll report Missing.
             if results.is_empty() {
                 for test in remaining_tests {
-                    caselist_results.push((
+                    caselist_results.push(RunnerResult {
                         test,
-                        RunnerResult {
-                            status: RunnerStatus::Missing,
-                            duration: Default::default(),
-                        },
-                    ));
+                        status: RunnerStatus::Missing,
+                        duration: Default::default(),
+                    });
                 }
                 break;
             }
@@ -425,13 +423,11 @@ pub trait Deqp {
                         .position(|x| x == &test)
                         .context("Finding deqp test name in test list")?,
                 );
-                caselist_results.push((
+                caselist_results.push(RunnerResult {
                     test,
-                    RunnerResult {
-                        status,
-                        duration: result.duration,
-                    },
-                ));
+                    status,
+                    duration: result.duration,
+                });
             }
 
             thread_state.run_id += 1;
@@ -615,7 +611,7 @@ where
 
     // Make a channel for the parallel iterator to send results to, which is what will be
     // printing the console status output but also computing the run_results.
-    let (sender, receiver) = channel::<Result<Vec<(String, RunnerResult)>>>();
+    let (sender, receiver) = channel::<Result<Vec<RunnerResult>>>();
 
     rayon::scope(|s| {
         // Spin up the thread collecting and displaying our results.
@@ -928,13 +924,11 @@ dEQP-GLES2.test.c.1,Crash",
     }
 
     fn add_result(results: &mut RunnerResults, test: &str, status: RunnerStatus) {
-        results.record_result(
-            test.to_string(),
-            RunnerResult {
-                status,
-                duration: Duration::new(0, 0),
-            },
-        );
+        results.record_result(RunnerResult {
+            test: test.to_string(),
+            status,
+            duration: Duration::new(0, 0),
+        });
     }
 
     #[test]
