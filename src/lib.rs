@@ -312,7 +312,11 @@ impl Default for RunnerResults {
 }
 pub trait Deqp {
     fn skips(&self) -> Option<&RegexSet>;
-    fn run(&self, thread: &RunnerThreadState, tests: Vec<String>) -> Result<Vec<DeqpTestResult>>;
+    fn run<S: AsRef<str>, I: IntoIterator<Item = S>>(
+        &self,
+        thread: &RunnerThreadState,
+        tests: I,
+    ) -> Result<Vec<DeqpTestResult>>;
     fn see_more(&self, thread: &RunnerThreadState) -> String;
     fn status_update(&self, results: &RunnerResults, total_tests: u32);
     fn baseline(&self) -> &RunnerResults;
@@ -353,18 +357,18 @@ pub trait Deqp {
         }
     }
 
-    fn process_caselist(
+    fn process_caselist<S: AsRef<str>, I: IntoIterator<Item = S>>(
         &self,
-        tests: Vec<String>,
+        tests: I,
         caselist_id: u32,
     ) -> Result<HashMap<String, RunnerResult>> {
         let mut caselist_results: HashMap<String, RunnerResult> = tests
-            .iter()
+            .into_iter()
             .map(|x| {
                 (
-                    x.clone(),
+                    x.as_ref().to_string(),
                     RunnerResult {
-                        status: if self.skip_test(x) {
+                        status: if self.skip_test(x.as_ref()) {
                             RunnerStatus::Skip
                         } else {
                             RunnerStatus::Missing
@@ -445,13 +449,16 @@ pub struct DeqpCommand {
     pub baseline: RunnerResults,
 }
 
-fn write_caselist_file(filename: &Path, tests: Vec<String>) -> Result<()> {
+fn write_caselist_file<S: AsRef<str>, I: IntoIterator<Item = S>>(
+    filename: &Path,
+    tests: I,
+) -> Result<()> {
     let file = File::create(filename)
         .with_context(|| format!("creating temp caselist file {}", filename.display()))?;
     let mut file = BufWriter::new(file);
 
     for test in tests {
-        file.write(test.as_bytes())
+        file.write(test.as_ref().as_bytes())
             .context("writing temp caselist")?;
         file.write(b"\n").context("writing temp caselist")?;
     }
@@ -497,7 +504,11 @@ pub fn split_tests_to_groups(mut test_names: Vec<String>) -> Vec<(u32, Vec<Strin
 }
 
 impl Deqp for DeqpCommand {
-    fn run(&self, thread: &RunnerThreadState, tests: Vec<String>) -> Result<Vec<DeqpTestResult>> {
+    fn run<S: AsRef<str>, I: IntoIterator<Item = S>>(
+        &self,
+        thread: &RunnerThreadState,
+        tests: I,
+    ) -> Result<Vec<DeqpTestResult>> {
         let caselist_path =
             self.thread_file_path(&thread, format!("r{}.caselist.txt", thread.run_id).as_str())?;
         let qpa_path =
@@ -674,9 +685,13 @@ impl DeqpMock {
 }
 
 impl Deqp for DeqpMock {
-    fn run(&self, _thread: &RunnerThreadState, tests: Vec<String>) -> Result<Vec<DeqpTestResult>> {
+    fn run<S: AsRef<str>, I: IntoIterator<Item = S>>(
+        &self,
+        _thread: &RunnerThreadState,
+        tests: I,
+    ) -> Result<Vec<DeqpTestResult>> {
         // Sort the tests so we print results in order, same as real deqp.
-        let mut tests = tests;
+        let mut tests: Vec<String> = tests.into_iter().map(|x| x.as_ref().to_string()).collect();
         tests.sort();
 
         let mut output = String::from("dEQP Mock starting\n");
