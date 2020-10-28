@@ -57,6 +57,7 @@ pub enum RunnerStatus {
     Missing,
     ExpectedFail,
     UnexpectedPass,
+    Timeout,
 }
 
 impl FromStr for RunnerStatus {
@@ -74,6 +75,7 @@ impl FromStr for RunnerStatus {
             "Missing" => Ok(RunnerStatus::Missing),
             "ExpectedFail" => Ok(RunnerStatus::ExpectedFail),
             "UnexpectedPass" => Ok(RunnerStatus::UnexpectedPass),
+            "Timeout" => Ok(RunnerStatus::Timeout),
             _ => anyhow::bail!("unknown runner status '{}'", input),
         }
     }
@@ -90,7 +92,8 @@ impl RunnerStatus {
             RunnerStatus::Fail
             | RunnerStatus::Crash
             | RunnerStatus::Missing
-            | RunnerStatus::UnexpectedPass => false,
+            | RunnerStatus::UnexpectedPass
+            | RunnerStatus::Timeout => false,
         }
     }
 
@@ -101,6 +104,7 @@ impl RunnerStatus {
             DeqpStatus::Crash => RunnerStatus::Crash,
             DeqpStatus::NotSupported => RunnerStatus::Skip,
             DeqpStatus::CompatibilityWarning | DeqpStatus::QualityWarning => RunnerStatus::Warn,
+            DeqpStatus::Timeout => RunnerStatus::Timeout,
         }
     }
 
@@ -137,6 +141,7 @@ impl RunnerStatus {
                     self
                 }
                 Flake => Flake,
+                Timeout => Timeout,
                 Missing | ExpectedFail | UnexpectedPass => {
                     unreachable!("can't appear from DeqpStatus")
                 }
@@ -158,6 +163,7 @@ impl fmt::Display for RunnerStatus {
             RunnerStatus::Missing => "Missing",
             RunnerStatus::ExpectedFail => "ExpectedFail",
             RunnerStatus::UnexpectedPass => "UnexpectedPass",
+            RunnerStatus::Timeout => "Timeout",
         })
     }
 }
@@ -191,6 +197,7 @@ pub struct ResultCounts {
     pub missing: u32,
     pub expected_fail: u32,
     pub unexpected_pass: u32,
+    pub timeout: u32,
     pub total: u32,
 }
 impl ResultCounts {
@@ -208,6 +215,7 @@ impl ResultCounts {
             RunnerStatus::Missing => self.missing += 1,
             RunnerStatus::ExpectedFail => self.expected_fail += 1,
             RunnerStatus::UnexpectedPass => self.unexpected_pass += 1,
+            RunnerStatus::Timeout => self.timeout += 1,
         }
         self.total += 1;
     }
@@ -216,7 +224,7 @@ impl fmt::Display for ResultCounts {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         write!(
             f,
-            "Pass: {pass} Fail: {fail}, Crash: {crash},  UnexpectedPass: {unexpected_pass}, ExpectedFail: {expected_fail}, Warn: {warn}, Skip: {skip}, Missing: {missing}, Flake: {flake}",
+            "Pass: {pass} Fail: {fail}, Crash: {crash},  UnexpectedPass: {unexpected_pass}, ExpectedFail: {expected_fail}, Warn: {warn}, Skip: {skip}, Timeout: {timeout}, Missing: {missing}, Flake: {flake}",
             pass = self.pass,
             fail = self.fail,
             crash = self.crash,
@@ -226,6 +234,7 @@ impl fmt::Display for ResultCounts {
             missing = self.missing,
             expected_fail = self.expected_fail,
             unexpected_pass = self.unexpected_pass,
+            timeout = self.timeout,
         )
     }
 }
@@ -467,6 +476,7 @@ pub struct DeqpCommand {
     pub skips: Option<RegexSet>,
     pub flakes: Option<RegexSet>,
     pub baseline: RunnerResults,
+    pub timeout: Duration,
 }
 
 fn write_caselist_file<S: AsRef<str>, I: IntoIterator<Item = S>>(
@@ -570,10 +580,13 @@ impl Deqp for DeqpCommand {
             .spawn()
             .with_context(|| format!("Failed to spawn {}", &self.deqp.display()))?;
 
-        let stdout = BufReader::new(child.stdout.as_mut().context("opening stdout")?);
-        let deqp_results = parse_deqp::parse_deqp_results(stdout).context("parsing results")?;
+        let stdout = child.stdout.take().context("opening stdout")?;
+        let deqp_results = parse_deqp::parse_deqp_results_with_timeout(stdout, self.timeout)
+            .context("parsing results")?;
 
-        child.wait().context("Waiting for process to terminate")?;
+        // The child should have run to completion based on parse_deqp_results() consuming its output,
+        // but if we had a timeout then we want to kill this run.
+        let _ = child.kill();
 
         let stderr = BufReader::new(child.stderr.as_mut().context("opening stderr")?);
         for line in stderr.lines() {

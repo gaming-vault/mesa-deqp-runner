@@ -3,6 +3,7 @@ use deqp_runner::{parallel_deqp, DeqpCommand, RunnerResults};
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use structopt::StructOpt;
 
 #[derive(Debug, StructOpt)]
@@ -50,6 +51,13 @@ pub struct Run {
         help = "path to file of regexes of tests to assume any failures in those tests are flaky results (but still run them, for long-term status tracking)"
     )]
     flakes: Option<PathBuf>,
+
+    #[structopt(
+        long,
+        default_value = "15.0",
+        help = "per-test timeout in floating point seconds"
+    )]
+    timeout: f32,
 
     #[structopt(help = "arguments to deqp binary")]
     deqp_args: Vec<String>,
@@ -114,6 +122,7 @@ fn main() -> Result<()> {
                 skips,
                 flakes,
                 baseline,
+                timeout: Duration::from_secs_f32(run.timeout),
             };
             let results = parallel_deqp(&deqp, test_names)?;
             results.write_results(&mut File::create(&run.output_dir.join("results.csv"))?)?;

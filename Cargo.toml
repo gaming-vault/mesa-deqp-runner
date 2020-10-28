@@ -30,6 +30,7 @@ rand = "0.7.3"
 regex = "1"
 structopt = "0.3.12"
 thread-id = "3.3.0"
+timeout-readwrite = "0.3.1"
 
 [dev-dependencies]
 criterion = "0.3.0"

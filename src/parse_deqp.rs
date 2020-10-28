@@ -1,8 +1,10 @@
 use anyhow::{Context, Result};
 use regex::Regex;
-use std::io::BufRead;
+use std::io::prelude::*;
+use std::io::{BufRead, BufReader};
 use std::str::FromStr;
 use std::time::{Duration, Instant};
+use timeout_readwrite::TimeoutReader;
 
 #[derive(Debug, PartialEq)]
 pub enum DeqpStatus {
@@ -12,6 +14,7 @@ pub enum DeqpStatus {
     CompatibilityWarning,
     QualityWarning,
     Crash,
+    Timeout,
 }
 
 impl FromStr for DeqpStatus {
@@ -47,8 +50,9 @@ impl PartialEq for DeqpTestResult {
 #[allow(dead_code)]
 pub fn parse_deqp_results<B>(deqp_output: B) -> Result<Vec<DeqpTestResult>>
 where
-    B: BufRead,
+    B: Read,
 {
+    let deqp_output = BufReader::new(deqp_output);
     // TODO: Timeout handling around the BufRead
     let mut current_test: Option<(String, Instant)> = None;
     lazy_static! {
@@ -59,7 +63,24 @@ where
     let mut results = Vec::new();
 
     for line in deqp_output.lines() {
-        let line = line.context("Reading dEQP output")?;
+        let line = match line {
+            Ok(line) => line,
+            Err(e) => {
+                if let std::io::ErrorKind::TimedOut = e.kind() {
+                    if let Some((ref name, time)) = current_test {
+                        results.push(DeqpTestResult {
+                            name: name.to_string(),
+                            status: DeqpStatus::Timeout,
+                            duration: time.elapsed(),
+                        });
+                        return Ok(results);
+                    }
+                }
+
+                return Err(e).context("Reading from dEQP");
+            }
+        };
+
         if let Some((ref name, time)) = current_test {
             if let Some(cap) = STATUS_RE.captures(&line) {
                 let status = DeqpStatus::from_str(&cap[1])?;
@@ -86,9 +107,20 @@ where
     Ok(results)
 }
 
+pub fn parse_deqp_results_with_timeout<B>(
+    deqp_output: B,
+    timeout: Duration,
+) -> Result<Vec<DeqpTestResult>>
+where
+    B: Read + std::os::unix::io::AsRawFd,
+{
+    parse_deqp_results(TimeoutReader::new(deqp_output, timeout))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::process::{Command, Stdio};
 
     fn result(name: &str, status: DeqpStatus) -> DeqpTestResult {
         DeqpTestResult {
@@ -198,6 +230,50 @@ Test case 'dEQP-GLES2.test.parsefail'..
   UnknownStatus (unknown)";
 
         assert!(parse_deqp_results(&mut output.as_bytes()).is_err());
+    }
+
+    #[test]
+    fn parse_timeout() -> Result<()> {
+        // The spawning here mimics DeqpCommand's, since we want to make sure that it
+        // will handle timeouts well, but we don't really want all of its deqp temp files
+        // handling for this test.
+        let mut child = Command::new("cat")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+
+        let mut stdin = std::io::BufWriter::new(child.stdin.take().unwrap());
+
+        stdin
+            .write_all(
+                "
+dEQP Core git-f442587f49bded2eec0c04fca6eb78d60ee83e8f (0xf442587f) starting..
+    target implementation = 'Surfaceless'
+Test case 'dEQP-GLES2.test.p'..
+  Pass (Supported)
+
+Test case 'dEQP-GLES2.test.t'..
+"
+                .as_bytes(),
+            )
+            .unwrap();
+        stdin.flush().unwrap();
+
+        let stdout = child.stdout.take().context("opening stdout")?;
+
+        assert_eq!(
+            parse_deqp_results_with_timeout(stdout, Duration::new(1, 0))
+                .context("parsing results")
+                .unwrap(),
+            vec![
+                result("dEQP-GLES2.test.p", DeqpStatus::Pass),
+                result("dEQP-GLES2.test.t", DeqpStatus::Timeout),
+            ]
+        );
+
+        child.kill().context("killing cat")
     }
 
     // TODO: Test timeouts
