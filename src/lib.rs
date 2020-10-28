@@ -175,7 +175,7 @@ impl PartialEq for RunnerResult {
         self.status == other.status
     }
 }
-pub struct RunnerThreadState {
+pub struct CaselistState {
     pub caselist_id: u32,
     pub run_id: u32,
 }
@@ -325,10 +325,10 @@ pub trait Deqp {
     fn flakes(&self) -> Option<&RegexSet>;
     fn run<S: AsRef<str>, I: IntoIterator<Item = S>>(
         &self,
-        thread: &RunnerThreadState,
+        caselist_state: &CaselistState,
         tests: I,
     ) -> Result<Vec<RunnerResult>>;
-    fn see_more(&self, thread: &RunnerThreadState) -> String;
+    fn see_more(&self, caselist_state: &CaselistState) -> String;
     fn status_update(&self, results: &RunnerResults, total_tests: u32);
     fn baseline(&self) -> &RunnerResults;
 
@@ -339,7 +339,7 @@ pub trait Deqp {
     fn translate_result(
         &self,
         result: DeqpTestResult,
-        thread_state: &RunnerThreadState,
+        caselist_state: &CaselistState,
     ) -> RunnerResult {
         let test = result.name;
         let mut status =
@@ -356,7 +356,7 @@ pub trait Deqp {
                 "Test {}: {}: {}",
                 test,
                 status,
-                self.see_more(&thread_state)
+                self.see_more(&caselist_state)
             );
         }
 
@@ -419,7 +419,7 @@ pub trait Deqp {
             }
         }
 
-        let mut thread_state = RunnerThreadState {
+        let mut caselist_state = CaselistState {
             caselist_id,
             run_id: 0,
         };
@@ -430,7 +430,7 @@ pub trait Deqp {
             // all of the caselist appearing after the failure, to reduce runtime.
             remaining_tests.sort();
 
-            let results = self.run(&thread_state, &remaining_tests)?;
+            let results = self.run(&caselist_state, &remaining_tests)?;
             // If we made no more progress on the whole caselist,
             // then dEQP doesn't know about some of our tests and they'll report Missing.
             if results.is_empty() {
@@ -453,7 +453,7 @@ pub trait Deqp {
                 caselist_results.push(result);
             }
 
-            thread_state.run_id += 1;
+            caselist_state.run_id += 1;
         }
 
         Ok(caselist_results)
@@ -496,7 +496,7 @@ fn add_filename_arg(args: &mut Vec<String>, arg: &str, path: &Path) -> Result<()
 }
 
 impl DeqpCommand {
-    fn thread_file_path(&self, thread: &RunnerThreadState, suffix: &str) -> Result<PathBuf> {
+    fn caselist_file_path(&self, thread: &CaselistState, suffix: &str) -> Result<PathBuf> {
         // deqp must be run from its directory, so make sure all the filenames we pass in are absolute.
         let output_dir = self.output_dir.canonicalize()?;
 
@@ -526,14 +526,14 @@ pub fn split_tests_to_groups(mut test_names: Vec<String>) -> Vec<(u32, Vec<Strin
 impl Deqp for DeqpCommand {
     fn run<S: AsRef<str>, I: IntoIterator<Item = S>>(
         &self,
-        thread: &RunnerThreadState,
+        thread: &CaselistState,
         tests: I,
     ) -> Result<Vec<RunnerResult>> {
         let caselist_path =
-            self.thread_file_path(&thread, format!("r{}.caselist.txt", thread.run_id).as_str())?;
+            self.caselist_file_path(&thread, format!("r{}.caselist.txt", thread.run_id).as_str())?;
         let qpa_path =
-            self.thread_file_path(&thread, format!("r{}.qpa", thread.run_id).as_str())?;
-        let cache_path = self.thread_file_path(&thread, "shader_cache")?;
+            self.caselist_file_path(&thread, format!("r{}.qpa", thread.run_id).as_str())?;
+        let cache_path = self.caselist_file_path(&thread, "shader_cache")?;
 
         write_caselist_file(&caselist_path, tests)?;
 
@@ -591,7 +591,7 @@ impl Deqp for DeqpCommand {
         Ok(results)
     }
 
-    fn see_more(&self, thread: &RunnerThreadState) -> String {
+    fn see_more(&self, thread: &CaselistState) -> String {
         // This is the same as run() did, so we should be safe to unwrap.
         let qpa_path = self
             .output_dir
@@ -736,7 +736,7 @@ impl DeqpMock {
 impl Deqp for DeqpMock {
     fn run<S: AsRef<str>, I: IntoIterator<Item = S>>(
         &self,
-        _thread: &RunnerThreadState,
+        _thread: &CaselistState,
         tests: I,
     ) -> Result<Vec<RunnerResult>> {
         // Sort the tests so we print results in order, same as real deqp.
@@ -775,17 +775,17 @@ impl Deqp for DeqpMock {
 
         let deqp_results = parse_deqp::parse_deqp_results(output.as_bytes())?;
 
-        let thread_state = RunnerThreadState {
+        let caselist_state = CaselistState {
             caselist_id: 0,
             run_id: 0,
         };
         Ok(deqp_results
             .into_iter()
-            .map(|x| self.translate_result(x, &thread_state))
+            .map(|x| self.translate_result(x, &caselist_state))
             .collect())
     }
 
-    fn see_more(&self, _thread: &RunnerThreadState) -> String {
+    fn see_more(&self, _thread: &CaselistState) -> String {
         "".to_string()
     }
 
