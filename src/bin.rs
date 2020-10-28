@@ -40,10 +40,16 @@ pub struct Run {
     baseline: Option<PathBuf>,
 
     #[structopt(
-        long = "skips",
+        long,
         help = "path to file of regexes of tests to skip running (for runtime or stability reasons)"
     )]
     skips: Option<PathBuf>,
+
+    #[structopt(
+        long,
+        help = "path to file of regexes of tests to assume any failures in those tests are flaky results (but still run them, for long-term status tracking)"
+    )]
+    flakes: Option<PathBuf>,
 
     #[structopt(help = "arguments to deqp binary")]
     deqp_args: Vec<String>,
@@ -83,6 +89,16 @@ fn main() -> Result<()> {
                 None => None,
             };
 
+            let flakes = match run.flakes {
+                Some(flakes) => {
+                    let lines = read_lines(flakes)?
+                        .map(|x| x.context("reading flakes list"))
+                        .collect::<Result<Vec<String>>>()?;
+                    Some(deqp_runner::parse_regex_set(lines)?)
+                }
+                None => None,
+            };
+
             let baseline = match run.baseline {
                 Some(path) => {
                     let mut file = File::open(path).context("Reading baseline")?;
@@ -96,6 +112,7 @@ fn main() -> Result<()> {
                 args: run.deqp_args,
                 output_dir: run.output_dir.clone(),
                 skips,
+                flakes,
                 baseline,
             };
             let results = parallel_deqp(&deqp, test_names)?;

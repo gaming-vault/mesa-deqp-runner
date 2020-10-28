@@ -7,7 +7,7 @@ use log::*;
 use parse_deqp::{DeqpStatus, DeqpTestResult};
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
-use rand::SeedableRng;
+use rand::{Rng, SeedableRng};
 use rayon::prelude::*;
 use regex::RegexSet;
 use std::collections::HashMap;
@@ -52,6 +52,7 @@ pub enum RunnerStatus {
     Fail,
     Skip,
     Crash,
+    Flake,
     Warn,
     Missing,
     ExpectedFail,
@@ -68,6 +69,7 @@ impl FromStr for RunnerStatus {
             "Fail" => Ok(RunnerStatus::Fail),
             "Crash" => Ok(RunnerStatus::Crash),
             "Skip" => Ok(RunnerStatus::Skip),
+            "Flake" => Ok(RunnerStatus::Flake),
             "Warn" => Ok(RunnerStatus::Warn),
             "Missing" => Ok(RunnerStatus::Missing),
             "ExpectedFail" => Ok(RunnerStatus::ExpectedFail),
@@ -83,6 +85,7 @@ impl RunnerStatus {
             RunnerStatus::Pass
             | RunnerStatus::Skip
             | RunnerStatus::Warn
+            | RunnerStatus::Flake
             | RunnerStatus::ExpectedFail => true,
             RunnerStatus::Fail
             | RunnerStatus::Crash
@@ -133,6 +136,7 @@ impl RunnerStatus {
                     // or vice versa?  The old runner didn't, so maintain that for now.
                     self
                 }
+                Flake => Flake,
                 Missing | ExpectedFail | UnexpectedPass => {
                     unreachable!("can't appear from DeqpStatus")
                 }
@@ -150,6 +154,7 @@ impl fmt::Display for RunnerStatus {
             RunnerStatus::Skip => "Skip",
             RunnerStatus::Crash => "Crash",
             RunnerStatus::Warn => "Warn",
+            RunnerStatus::Flake => "Flake",
             RunnerStatus::Missing => "Missing",
             RunnerStatus::ExpectedFail => "ExpectedFail",
             RunnerStatus::UnexpectedPass => "UnexpectedPass",
@@ -182,6 +187,7 @@ pub struct ResultCounts {
     pub skip: u32,
     pub crash: u32,
     pub warn: u32,
+    pub flake: u32,
     pub missing: u32,
     pub expected_fail: u32,
     pub unexpected_pass: u32,
@@ -198,6 +204,7 @@ impl ResultCounts {
             RunnerStatus::Skip => self.skip += 1,
             RunnerStatus::Crash => self.crash += 1,
             RunnerStatus::Warn => self.warn += 1,
+            RunnerStatus::Flake => self.flake += 1,
             RunnerStatus::Missing => self.missing += 1,
             RunnerStatus::ExpectedFail => self.expected_fail += 1,
             RunnerStatus::UnexpectedPass => self.unexpected_pass += 1,
@@ -209,11 +216,12 @@ impl fmt::Display for ResultCounts {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         write!(
             f,
-            "Pass: {pass} Fail: {fail}, Crash: {crash},  UnexpectedPass: {unexpected_pass}, ExpectedFail: {expected_fail}, Warn: {warn}, Skip: {skip}, Missing: {missing}",
+            "Pass: {pass} Fail: {fail}, Crash: {crash},  UnexpectedPass: {unexpected_pass}, ExpectedFail: {expected_fail}, Warn: {warn}, Skip: {skip}, Missing: {missing}, Flake: {flake}",
             pass = self.pass,
             fail = self.fail,
             crash = self.crash,
             warn = self.warn,
+            flake = self.flake,
             skip = self.skip,
             missing = self.missing,
             expected_fail = self.expected_fail,
@@ -314,6 +322,7 @@ impl Default for RunnerResults {
 }
 pub trait Deqp {
     fn skips(&self) -> Option<&RegexSet>;
+    fn flakes(&self) -> Option<&RegexSet>;
     fn run<S: AsRef<str>, I: IntoIterator<Item = S>>(
         &self,
         thread: &RunnerThreadState,
@@ -405,10 +414,16 @@ pub trait Deqp {
             }
             for result in results {
                 let test = result.name;
-                let status = RunnerStatus::from_deqp(result.status)
+                let mut status = RunnerStatus::from_deqp(result.status)
                     .with_baseline(self.baseline_status(&test));
 
-                if !status.is_success() {
+                if let Some(flakes) = self.flakes() {
+                    if !status.is_success() && flakes.is_match(&test) {
+                        status = RunnerStatus::Flake;
+                    }
+                }
+
+                if !status.is_success() || status == RunnerStatus::Flake {
                     error!(
                         "Test {}: {}: {}",
                         test,
@@ -442,6 +457,7 @@ pub struct DeqpCommand {
     pub args: Vec<String>,
     pub output_dir: PathBuf,
     pub skips: Option<RegexSet>,
+    pub flakes: Option<RegexSet>,
     pub baseline: RunnerResults,
 }
 
@@ -592,6 +608,10 @@ impl Deqp for DeqpCommand {
         self.skips.as_ref()
     }
 
+    fn flakes(&self) -> Option<&RegexSet> {
+        self.flakes.as_ref()
+    }
+
     fn baseline(&self) -> &RunnerResults {
         &self.baseline
     }
@@ -651,6 +671,7 @@ where
 // Mock dEQP runner with behavior based on the test name.
 pub struct DeqpMock {
     pub skips: Option<RegexSet>,
+    pub flakes: Option<RegexSet>,
     pub baseline: RunnerResults,
 }
 
@@ -661,12 +682,23 @@ impl DeqpMock {
     pub fn skips(&self) -> Option<&RegexSet> {
         self.skips.as_ref()
     }
+    pub fn flakes(&self) -> Option<&RegexSet> {
+        self.flakes.as_ref()
+    }
 
     pub fn with_skips<S>(&mut self, skips: S) -> &mut DeqpMock
     where
         S: AsRef<str>,
     {
         self.skips = Some(parse_regex_set(skips.as_ref().lines()).unwrap());
+        self
+    }
+
+    pub fn with_flakes<S>(&mut self, flakes: S) -> &mut DeqpMock
+    where
+        S: AsRef<str>,
+    {
+        self.flakes = Some(parse_regex_set(flakes.as_ref().lines()).unwrap());
         self
     }
 
@@ -704,6 +736,12 @@ impl Deqp for DeqpMock {
                 output += "  Pass (success case)\n";
             } else if test.contains("dEQP-GLES2.test.f.") {
                 output += "  Fail (failure case)\n";
+            } else if test.contains("dEQP-GLES2.test.flaky.") {
+                if rand::thread_rng().gen::<bool>() {
+                    output += "  Fail (failure case)\n";
+                } else {
+                    output += "  Pass (success)\n";
+                }
             } else if test.contains("dEQP-GLES2.test.s.") {
                 output += "  NotSupported (skip case)\n";
             } else if test.contains("dEQP-GLES2.test.c.") {
@@ -725,6 +763,10 @@ impl Deqp for DeqpMock {
 
     fn skips(&self) -> Option<&RegexSet> {
         self.skips.as_ref()
+    }
+
+    fn flakes(&self) -> Option<&RegexSet> {
+        self.flakes.as_ref()
     }
 
     fn baseline(&self) -> &RunnerResults {
@@ -817,6 +859,66 @@ dEQP-GLES2.test.c.*
             result_status(&results, "dEQP-GLES2.test.c.foo"),
             RunnerStatus::Skip
         );
+    }
+
+    // Tests a run with a flakes list like we might actually write in Mesa CI
+    #[test]
+    fn flake_handling() {
+        let mut tests = Vec::new();
+        for i in 0..100 {
+            tests.push(format!("dEQP-GLES2.test.p.{}", i));
+        }
+        for i in 0..2 {
+            tests.push(format!("dEQP-GLES2.test.flaky.{}", i));
+        }
+
+        {
+            // Verify that our mocked flaky test actually flakes!
+            let mut found_fail = false;
+            let mut found_pass = false;
+            while !(found_fail && found_pass) {
+                let results = mocked_parallel_deqp(tests.clone());
+                match result_status(&results, "dEQP-GLES2.test.flaky.0") {
+                    RunnerStatus::Pass => found_pass = true,
+                    RunnerStatus::Fail => found_fail = true,
+                    _ => unreachable!("bad test result"),
+                }
+            }
+        }
+
+        {
+            // Verify that we can handle known flakes
+            let mut found_flake = false;
+            let mut found_pass = false;
+            let mut found_xfail = false;
+            while !(found_flake && found_pass && found_xfail) {
+                let results = parallel_deqp(
+                    DeqpMock::new()
+                        .with_flakes("dEQP-GLES2.test.flaky.*\n")
+                        .with_baseline("dEQP-GLES2.test.flaky.1,Fail"),
+                    tests.clone(),
+                )
+                .unwrap();
+
+                match result_status(&results, "dEQP-GLES2.test.flaky.0") {
+                    RunnerStatus::Pass => found_pass = true,
+                    RunnerStatus::Flake => {
+                        found_flake = true;
+                        assert!(results.result_counts.flake >= 1);
+                    }
+                    _ => unreachable!("bad test result"),
+                }
+
+                match result_status(&results, "dEQP-GLES2.test.flaky.1") {
+                    RunnerStatus::ExpectedFail => found_xfail = true,
+                    RunnerStatus::Flake => {
+                        found_flake = true;
+                        assert!(results.result_counts.flake >= 1);
+                    }
+                    _ => unreachable!("bad test result"),
+                }
+            }
+        }
     }
 
     #[test]
