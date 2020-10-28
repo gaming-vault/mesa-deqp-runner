@@ -505,12 +505,68 @@ fn add_filename_arg(args: &mut Vec<String>, arg: &str, path: &Path) -> Result<()
     Ok(())
 }
 
+fn filter_qpa<R: Read, S: AsRef<str>>(reader: R, test: S) -> Result<String> {
+    let lines = BufReader::new(reader).lines();
+
+    let start = format!("#beginTestCaseResult {}", test.as_ref());
+
+    let mut found_case = false;
+    let mut including = true;
+    let mut output = String::new();
+    for line in lines {
+        let line = line.context("reading QPA")?;
+        if line == start {
+            found_case = true;
+            including = true;
+        }
+
+        if including {
+            output.push_str(&line);
+            output.push('\n');
+        }
+
+        if line == "#beginSession" {
+            including = false;
+        }
+
+        if including && line == "#endTestCaseResult" {
+            break;
+        }
+    }
+
+    if !found_case {
+        anyhow::bail!("Failed to find {} in QPA", test.as_ref());
+    }
+
+    Ok(output)
+}
+
 impl DeqpCommand {
     fn caselist_file_path(&self, thread: &CaselistState, suffix: &str) -> Result<PathBuf> {
         // deqp must be run from its directory, so make sure all the filenames we pass in are absolute.
         let output_dir = self.output_dir.canonicalize()?;
 
         Ok(output_dir.join(format!("c{}.{}", thread.caselist_id, suffix)))
+    }
+
+    fn try_extract_qpa<S: AsRef<str>, P: AsRef<Path>>(&self, test: S, qpa_path: P) -> Result<()> {
+        let qpa_path = qpa_path.as_ref();
+        let test = test.as_ref();
+        let output = filter_qpa(
+            File::open(qpa_path).with_context(|| format!("Opening {}", qpa_path.display()))?,
+            test,
+        )?;
+
+        if !output.is_empty() {
+            let out_path = qpa_path.parent().unwrap().join(format!("{}.qpa", test));
+            let mut out_qpa =
+                BufWriter::new(File::create(out_path).with_context(|| {
+                    format!("Opening output QPA file {:?}", qpa_path.display())
+                })?);
+            out_qpa.write_all(output.as_bytes())?;
+        }
+
+        Ok(())
     }
 }
 
@@ -593,10 +649,17 @@ impl Deqp for DeqpCommand {
             println!("dEQP error: {}", line?);
         }
 
-        let results: Vec<RunnerResult> = deqp_results
-            .into_iter()
-            .map(|x| self.translate_result(x, &thread))
-            .collect();
+        let mut results: Vec<RunnerResult> = Vec::new();
+        for result in deqp_results {
+            let result = self.translate_result(result, &thread);
+
+            if !result.status.is_success() {
+                if let Err(e) = self.try_extract_qpa(&result.test, &qpa_path) {
+                    warn!("Failed to extract QPA resuls: {}", e)
+                }
+            }
+            results.push(result);
+        }
 
         if results
             .iter()
@@ -825,6 +888,7 @@ impl Deqp for DeqpMock {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Cursor;
 
     fn mocked_parallel_deqp(tests: Vec<String>) -> RunnerResults {
         let deqp = DeqpMock::new();
@@ -1154,8 +1218,6 @@ dEQP-GLES2.test.c.1,Crash",
         tests.push("dEQP-GLES2.test.c.foo".to_string());
         let results = mocked_parallel_deqp(tests);
 
-        use std::io::Cursor;
-
         let mut results_file = Cursor::new(Vec::new());
         results.write_results(&mut results_file).unwrap();
         results_file.set_position(0);
@@ -1173,5 +1235,26 @@ dEQP-GLES2.test.c.1,Crash",
             results.result_counts.crash,
             read_results.result_counts.crash
         );
+    }
+
+    #[test]
+    fn filter_qpa_success() {
+        assert_eq!(
+            include_str!("test_data/deqp-gles2-renderer.qpa"),
+            filter_qpa(
+                Cursor::new(include_str!("test_data/deqp-gles2-info.qpa")),
+                "dEQP-GLES2.info.renderer"
+            )
+            .unwrap(),
+        );
+    }
+
+    #[test]
+    fn filter_qpa_no_results() {
+        assert!(filter_qpa(
+            Cursor::new(include_str!("test_data/deqp-empty.qpa")),
+            "dEQP-GLES2.info.version"
+        )
+        .is_err());
     }
 }
