@@ -59,6 +59,13 @@ pub struct Run {
     )]
     timeout: f32,
 
+    #[structopt(
+        long,
+        default_value = "0",
+        help = "Number of dEQP processes to invoke in parallel (default 0 = number of CPUs in system)"
+    )]
+    jobs: usize,
+
     #[structopt(help = "arguments to deqp binary")]
     deqp_args: Vec<String>,
 }
@@ -79,6 +86,14 @@ fn main() -> Result<()> {
 
     match opts.subcmd {
         SubCommand::Run(run) => {
+            if run.jobs > 0 {
+                // Add an extra job because we always spawn the results collection thread first
+                rayon::ThreadPoolBuilder::new()
+                    .num_threads(run.jobs + 1)
+                    .build_global()
+                    .unwrap();
+            }
+
             // Load all the test names from the caselist file
             let test_names: Vec<String> = read_lines(&run.caselist)
                 .context("reading caselist")?
