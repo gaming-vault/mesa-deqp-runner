@@ -533,7 +533,12 @@ impl Deqp for DeqpCommand {
             self.caselist_file_path(&thread, format!("r{}.caselist.txt", thread.run_id).as_str())?;
         let qpa_path =
             self.caselist_file_path(&thread, format!("r{}.qpa", thread.run_id).as_str())?;
-        let cache_path = self.caselist_file_path(&thread, "shader_cache")?;
+        let cache_path = self
+            .output_dir
+            .canonicalize()?
+            .join(format!("t{}.shader_cache", thread_id::get()));
+
+        self.caselist_file_path(&thread, "shader_cache")?;
 
         write_caselist_file(&caselist_path, tests)?;
 
