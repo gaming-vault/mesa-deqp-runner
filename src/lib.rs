@@ -217,23 +217,46 @@ impl ResultCounts {
         }
         self.total += 1;
     }
+
+    pub fn get_count(&self, status: RunnerStatus) -> u32 {
+        use RunnerStatus::*;
+
+        match status {
+            Pass => self.pass,
+            Fail => self.fail,
+            Skip => self.skip,
+            Crash => self.crash,
+            Warn => self.warn,
+            Flake => self.flake,
+            Missing => self.missing,
+            ExpectedFail => self.expected_fail,
+            UnexpectedPass => self.unexpected_pass,
+            Timeout => self.timeout,
+        }
+    }
 }
 impl fmt::Display for ResultCounts {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(
-            f,
-            "Pass: {pass} Fail: {fail}, Crash: {crash},  UnexpectedPass: {unexpected_pass}, ExpectedFail: {expected_fail}, Warn: {warn}, Skip: {skip}, Timeout: {timeout}, Missing: {missing}, Flake: {flake}",
-            pass = self.pass,
-            fail = self.fail,
-            crash = self.crash,
-            warn = self.warn,
-            flake = self.flake,
-            skip = self.skip,
-            missing = self.missing,
-            expected_fail = self.expected_fail,
-            unexpected_pass = self.unexpected_pass,
-            timeout = self.timeout,
-        )
+        use RunnerStatus::*;
+
+        write!(f, "Pass: {}", self.pass)?;
+        for status in &[
+            Fail,
+            Crash,
+            UnexpectedPass,
+            ExpectedFail,
+            Warn,
+            Skip,
+            Timeout,
+            Missing,
+            Flake,
+        ] {
+            let count = self.get_count(*status);
+            if count != 0 {
+                write!(f, ", {}: {}", status, count)?;
+            }
+        }
+        Ok(())
     }
 }
 
