@@ -22,12 +22,10 @@ use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
 
 // Wrapper for displaying a duration in h:m:s (integer seconds, rounded down)
-struct HMSDuration {
-    duration: Duration,
-}
+struct HMSDuration(Duration);
 impl fmt::Display for HMSDuration {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        let mut secs = self.duration.as_secs();
+        let mut secs = self.0.as_secs();
         let mut has_hours = false;
         if secs >= 3600 {
             write!(f, "{}:", secs / 3600)?;
@@ -686,7 +684,7 @@ impl Deqp for DeqpCommand {
         print!(
             "{}, Duration: {duration}",
             results.result_counts,
-            duration = HMSDuration { duration },
+            duration = HMSDuration(duration),
         );
 
         // If we have some tests completed, use that to estimate remaining runtime.
@@ -697,9 +695,7 @@ impl Deqp for DeqpCommand {
 
             print!(
                 ", Remaining: {}",
-                HMSDuration {
-                    duration: Duration::from_secs_f32(remaining),
-                }
+                HMSDuration(Duration::from_secs_f32(remaining))
             );
         }
 
@@ -1161,40 +1157,11 @@ dEQP-GLES2.test.c.1,Crash",
 
     #[test]
     fn hms_display() {
+        assert_eq!(format!("{}", HMSDuration(Duration::new(15, 20))), "15");
+        assert_eq!(format!("{}", HMSDuration(Duration::new(0, 20))), "0");
+        assert_eq!(format!("{}", HMSDuration(Duration::new(70, 20))), "1:10");
         assert_eq!(
-            format!(
-                "{}",
-                HMSDuration {
-                    duration: Duration::new(15, 20)
-                }
-            ),
-            "15"
-        );
-        assert_eq!(
-            format!(
-                "{}",
-                HMSDuration {
-                    duration: Duration::new(0, 20)
-                }
-            ),
-            "0"
-        );
-        assert_eq!(
-            format!(
-                "{}",
-                HMSDuration {
-                    duration: Duration::new(70, 20)
-                }
-            ),
-            "1:10"
-        );
-        assert_eq!(
-            format!(
-                "{}",
-                HMSDuration {
-                    duration: Duration::new(3735, 20)
-                }
-            ),
+            format!("{}", HMSDuration(Duration::new(3735, 20))),
             "1:02:15"
         );
     }
