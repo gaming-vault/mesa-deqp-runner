@@ -460,7 +460,7 @@ pub trait Deqp {
             // all of the caselist appearing after the failure, to reduce runtime.
             remaining_tests.sort();
 
-            let results = self.run(&caselist_state, &remaining_tests)?;
+            let mut results = self.run(&caselist_state, &remaining_tests)?;
             // If we made no more progress on the whole caselist,
             // then dEQP doesn't know about some of our tests and they'll report Missing.
             if results.is_empty() {
@@ -472,6 +472,18 @@ pub trait Deqp {
                     });
                 }
                 break;
+            }
+
+            // If any results came back with an unexpected failure, run the caselist again
+            // to see if we get the same results, and mark any changing results as flaky tests.
+            if results.iter().any(|x| !x.status.is_success()) {
+                caselist_state.run_id += 1;
+                let retest_results = self.run(&caselist_state, &remaining_tests)?;
+                for pair in results.iter_mut().zip(retest_results.iter()) {
+                    if pair.0.status != pair.1.status {
+                        pair.0.status = RunnerStatus::Flake;
+                    }
+                }
             }
             for result in results {
                 remaining_tests.swap_remove(
@@ -1004,14 +1016,17 @@ dEQP-GLES2.test.c.*
         }
 
         {
-            // Verify that our mocked flaky test actually flakes!
-            let mut found_fail = false;
+            // Verify that our mocked flaky test actually flakes, and that
+            // the default flake handling detects it!
             let mut found_pass = false;
-            while !(found_fail && found_pass) {
+            let mut found_fail = false;
+            let mut found_flake = false;
+            while !(found_fail && found_pass && found_flake) {
                 let results = mocked_parallel_deqp(tests.clone());
                 match result_status(&results, "dEQP-GLES2.test.flaky.0") {
                     RunnerStatus::Pass => found_pass = true,
                     RunnerStatus::Fail => found_fail = true,
+                    RunnerStatus::Flake => found_flake = true,
                     _ => unreachable!("bad test result"),
                 }
             }
