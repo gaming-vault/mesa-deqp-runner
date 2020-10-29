@@ -54,7 +54,7 @@ pub struct Run {
 
     #[structopt(
         long,
-        default_value = "15.0",
+        default_value = "60.0",
         help = "per-test timeout in floating point seconds"
     )]
     timeout: f32,
