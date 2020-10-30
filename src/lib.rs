@@ -679,7 +679,7 @@ impl Deqp for DeqpCommand {
 
         let stderr = BufReader::new(child.stderr.as_mut().context("opening stderr")?);
         for line in stderr.lines() {
-            println!("dEQP error: {}", line?);
+            error!("dEQP error: {}", line?);
         }
 
         let mut results: Vec<RunnerResult> = Vec::new();
