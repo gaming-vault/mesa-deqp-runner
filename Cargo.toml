@@ -24,16 +24,16 @@ name = "overhead"
 harness = false
 
 [dependencies]
-anyhow = "1.0.33"
-csv = "1.0.7"
-rayon = "1.0.1"
-lazy_static = "1.4.0"
-log = "0.4.1"
-stderrlog = "0.4.3"
-rand = "0.7.3"
+anyhow = "1"
+csv = "1"
+rayon = "1"
+lazy_static = "1.4"
+log = "0.4"
+stderrlog = "0.4"
+rand = ">= 0.6, <= 0.7"
 regex = "1"
-structopt = "0.3.12"
-thread-id = "3.3.0"
+structopt = "0.3"
+thread-id = "3.3"
 timeout-readwrite = "0.3.1"
 
 [dev-dependencies]
