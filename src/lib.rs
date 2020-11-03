@@ -325,16 +325,10 @@ impl RunnerResults {
         for record in rdr.records() {
             let record = record?;
 
-            let duration = if record.len() >= 3 {
-                record[2].parse()?
-            } else {
-                0.0
-            };
-
             let result = RunnerResult {
                 test: record[0].to_string(),
                 status: record[1].parse()?,
-                duration: Duration::from_secs_f32(duration),
+                duration: Duration::default(),
             };
             results.record_result(result);
         }
