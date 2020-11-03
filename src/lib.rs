@@ -339,6 +339,66 @@ impl RunnerResults {
         }
         Ok(results)
     }
+
+    pub fn print_summary(&self, summary_limit: usize) {
+        if self.tests.is_empty() {
+            return;
+        }
+
+        let mut slowest: Vec<_> = self
+            .tests
+            .iter()
+            .map(|(test, result)| (test, result.duration))
+            .collect();
+        // Sorting on duration and reversing because you can't negate a duration and you can't easily
+        // sort on a f32.
+        slowest.sort_by_key(|x| x.1);
+        slowest.reverse();
+
+        println!();
+        println!("Slowest tests:");
+        for test in slowest.iter().take(5) {
+            println!("  {} ({:.02}s)", test.0, test.1.as_secs_f32());
+        }
+
+        let mut flakes: Vec<_> = self
+            .tests
+            .iter()
+            .map(|(name, result)| (name, result.status))
+            .filter(|(_, status)| *status == RunnerStatus::Flake)
+            .collect();
+        if !flakes.is_empty() {
+            flakes.sort_by_key(|x| x.0);
+            println!();
+            println!("Some flaky tests found:");
+
+            for test in flakes.iter().take(summary_limit) {
+                println!("  {}", test.0)
+            }
+            if flakes.len() > summary_limit {
+                println!("  ... and more (see results.csv)");
+            }
+        }
+
+        let mut fails: Vec<_> = self
+            .tests
+            .iter()
+            .map(|(name, result)| (name, result.status))
+            .filter(|(_, status)| !status.is_success())
+            .collect();
+        if !fails.is_empty() {
+            fails.sort_by_key(|x| x.0);
+            println!();
+            println!("Some failures found:");
+
+            for test in fails.iter().take(summary_limit) {
+                println!("  {},{}", test.0, test.1)
+            }
+            if fails.len() > summary_limit {
+                println!("  ... and more (see failures.csv)");
+            }
+        }
+    }
 }
 impl Default for RunnerResults {
     fn default() -> RunnerResults {

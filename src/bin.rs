@@ -66,6 +66,13 @@ pub struct Run {
     )]
     jobs: usize,
 
+    #[structopt(
+        long,
+        default_value = "25",
+        help = "Number of fails or flakes to print in the summary line (0 = no limit)"
+    )]
+    summary_limit: usize,
+
     #[structopt(help = "arguments to deqp binary")]
     deqp_args: Vec<String>,
 }
@@ -142,6 +149,12 @@ fn main() -> Result<()> {
             let results = parallel_deqp(&deqp, test_names)?;
             results.write_results(&mut File::create(&run.output_dir.join("results.csv"))?)?;
             results.write_failures(&mut File::create(&run.output_dir.join("failures.csv"))?)?;
+
+            results.print_summary(if run.summary_limit == 0 {
+                std::usize::MAX
+            } else {
+                run.summary_limit
+            });
 
             if !results.is_success() {
                 std::process::exit(1);
