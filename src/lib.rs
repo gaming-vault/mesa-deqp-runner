@@ -736,6 +736,9 @@ impl Deqp for DeqpCommand {
         // but if we had a timeout then we want to kill this run.
         let _ = child.kill();
 
+        // Make sure we reap the child process.
+        child.wait()?;
+
         let stderr = BufReader::new(child.stderr.as_mut().context("opening stderr")?);
         for line in stderr.lines() {
             error!("dEQP error: {}", line?);
