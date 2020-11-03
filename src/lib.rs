@@ -9,6 +9,7 @@ use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
 use rand::{Rng, SeedableRng};
 use rayon::prelude::*;
+use regex::Regex;
 use regex::RegexSet;
 use std::collections::HashMap;
 use std::fmt;
@@ -319,18 +320,22 @@ impl RunnerResults {
     where
         R: Read,
     {
-        let mut rdr = csv::ReaderBuilder::new().has_headers(false).from_reader(r);
+        lazy_static! {
+            static ref CSV_RE: Regex = Regex::new("^([^,]+),([^,]+)(|,([^,]+))").unwrap();
+        }
 
         let mut results = RunnerResults::new();
-        for record in rdr.records() {
-            let record = record?;
-
-            let result = RunnerResult {
-                test: record[0].to_string(),
-                status: record[1].parse()?,
-                duration: Duration::default(),
-            };
-            results.record_result(result);
+        let r = BufReader::new(r);
+        for line in r.lines() {
+            let line = line.context("Reading CSV")?;
+            if let Some(cap) = CSV_RE.captures(&line) {
+                let result = RunnerResult {
+                    test: cap[1].to_string(),
+                    status: cap[2].parse()?,
+                    duration: Duration::default(),
+                };
+                results.record_result(result);
+            }
         }
         Ok(results)
     }

@@ -243,7 +243,6 @@ version = "0.1.4"
 dependencies = [
  "anyhow",
  "criterion",
- "csv",
  "lazy_static 1.4.0",
  "log",
  "rand",
