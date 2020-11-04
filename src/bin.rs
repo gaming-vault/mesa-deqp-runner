@@ -60,6 +60,7 @@ pub struct Run {
     timeout: f32,
 
     #[structopt(
+        short = "j",
         long,
         default_value = "0",
         help = "Number of dEQP processes to invoke in parallel (default 0 = number of CPUs in system)"
