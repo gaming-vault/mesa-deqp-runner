@@ -40,8 +40,10 @@ impl fmt::Display for HMSDuration {
                 write!(f, "{}:", secs / 60)?;
             }
             secs %= 60;
+            write!(f, "{:02}", secs)
+        } else {
+            write!(f, "{}", secs)
         }
-        write!(f, "{}", secs)
     }
 }
 
@@ -1260,6 +1262,7 @@ dEQP-GLES2.test.c.1,Crash",
         assert_eq!(format!("{}", HMSDuration(Duration::new(15, 20))), "15");
         assert_eq!(format!("{}", HMSDuration(Duration::new(0, 20))), "0");
         assert_eq!(format!("{}", HMSDuration(Duration::new(70, 20))), "1:10");
+        assert_eq!(format!("{}", HMSDuration(Duration::new(69, 20))), "1:09");
         assert_eq!(
             format!("{}", HMSDuration(Duration::new(3735, 20))),
             "1:02:15"
