@@ -8,7 +8,7 @@ use structopt::StructOpt;
 
 #[derive(Debug, StructOpt)]
 #[structopt(
-    version = "0.1.5",
+    version = "0.1.6",
     author = "Eric Anholt <eric@anholt.net>",
     about = "Runs dEQP in parallel"
 )]
