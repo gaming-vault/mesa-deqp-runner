@@ -323,7 +323,7 @@ impl RunnerResults {
         R: Read,
     {
         lazy_static! {
-            static ref CSV_RE: Regex = Regex::new("^([^,]+),([^,]+)(|,([^,]+))").unwrap();
+            static ref CSV_RE: Regex = Regex::new("^([^,]+),([^,]+)").unwrap();
         }
 
         let mut results = RunnerResults::new();
