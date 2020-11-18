@@ -74,6 +74,16 @@ pub struct Run {
     )]
     summary_limit: usize,
 
+    #[structopt(long, default_value = "1", help = "Runs 1 out of every N tests.")]
+    fraction: usize,
+
+    #[structopt(
+        long,
+        default_value = "1",
+        help = "Skips the first N-1 tests in the test list before applying --fraction (useful for running N/M fraciton of the test list across multiple devices)."
+    )]
+    fraction_start: usize,
+
     #[structopt(help = "arguments to deqp binary")]
     deqp_args: Vec<String>,
 }
@@ -103,9 +113,19 @@ fn main() -> Result<()> {
             }
 
             // Load all the test names from the caselist file
+            if run.fraction < 1 {
+                eprintln!("--fraction must be >= 1.");
+                std::process::exit(1);
+            }
+            if run.fraction_start < 1 {
+                eprintln!("--fraction_start must be >= 1.");
+                std::process::exit(1);
+            }
             let test_names: Vec<String> = read_lines(&run.caselist)
                 .context("reading caselist")?
                 .map(|x| x.context("reading line"))
+                .skip(run.fraction_start - 1)
+                .step_by(run.fraction)
                 .collect::<Result<Vec<String>>>()?;
 
             fs::create_dir_all(&run.output_dir).context("creating output directory")?;
