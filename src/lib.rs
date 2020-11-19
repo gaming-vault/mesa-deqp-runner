@@ -561,6 +561,25 @@ pub trait Deqp {
 
         Ok(caselist_results)
     }
+
+    fn split_tests_to_groups(&self, mut test_names: Vec<String>) -> Vec<(u32, Vec<String>)> {
+        // Shuffle the test groups using a deterministic RNG so that every run gets the same shuffle.
+        test_names.shuffle(&mut StdRng::from_seed([0x3bu8; 32]));
+
+        // Make test groups of 128 tests, or 1/32nd of the remaining tests once we near completion.
+        let mut test_groups: Vec<(u32, Vec<String>)> = Vec::new();
+        let mut remaining = test_names.len();
+        let mut i = 0u32;
+        while remaining != 0 {
+            let group_len = usize::min(usize::max(remaining / 32, 1), 128);
+            remaining -= group_len;
+
+            test_groups.push((i, test_names.split_off(remaining)));
+            i += 1;
+        }
+
+        test_groups
+    }
 }
 
 pub struct DeqpCommand {
@@ -662,25 +681,6 @@ impl DeqpCommand {
 
         Ok(())
     }
-}
-
-pub fn split_tests_to_groups(mut test_names: Vec<String>) -> Vec<(u32, Vec<String>)> {
-    // Shuffle the test groups using a deterministic RNG so that every run gets the same shuffle.
-    test_names.shuffle(&mut StdRng::from_seed([0x3bu8; 32]));
-
-    // Make test groups of 128 tests, or 1/32nd of the remaining tests once we near completion.
-    let mut test_groups: Vec<(u32, Vec<String>)> = Vec::new();
-    let mut remaining = test_names.len();
-    let mut i = 0u32;
-    while remaining != 0 {
-        let group_len = usize::min(usize::max(remaining / 32, 1), 128);
-        remaining -= group_len;
-
-        test_groups.push((i, test_names.split_off(remaining)));
-        i += 1;
-    }
-
-    test_groups
 }
 
 impl Deqp for DeqpCommand {
@@ -822,7 +822,7 @@ where
     D: Sync,
 {
     let test_count = tests.len();
-    let test_groups = split_tests_to_groups(tests);
+    let test_groups = deqp.split_tests_to_groups(tests);
 
     let mut run_results = RunnerResults::new();
 
