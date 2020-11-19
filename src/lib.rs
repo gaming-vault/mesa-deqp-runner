@@ -428,6 +428,10 @@ pub trait Deqp {
 
     fn baseline(&self) -> &RunnerResults;
 
+    fn min_tests_per_group(&self) -> usize {
+        1
+    }
+
     fn baseline_status<S: AsRef<str>>(&self, test: S) -> Option<RunnerStatus> {
         self.baseline().tests.get(test.as_ref()).map(|x| x.status)
     }
@@ -576,7 +580,9 @@ pub trait Deqp {
         let mut remaining = test_names.len();
         let mut i = 0u32;
         while remaining != 0 {
-            let group_len = usize::min(usize::max(remaining / 32, 1), 128);
+            //
+            let min = usize::min(self.min_tests_per_group(), remaining);
+            let group_len = usize::min(usize::max(remaining / 32, min), 128);
             remaining -= group_len;
 
             test_groups.push((i, test_names.split_off(remaining)));
@@ -595,6 +601,7 @@ pub struct DeqpCommand {
     pub flakes: Option<RegexSet>,
     pub baseline: RunnerResults,
     pub timeout: Duration,
+    pub min_tests_per_group: usize,
 }
 
 fn write_caselist_file<S: AsRef<str>, I: IntoIterator<Item = S>>(
@@ -816,6 +823,10 @@ impl Deqp for DeqpCommand {
 
     fn baseline(&self) -> &RunnerResults {
         &self.baseline
+    }
+
+    fn min_tests_per_group(&self) -> usize {
+        self.min_tests_per_group
     }
 }
 

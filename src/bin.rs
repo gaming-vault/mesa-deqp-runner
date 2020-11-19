@@ -84,6 +84,12 @@ pub struct Run {
     )]
     fraction_start: usize,
 
+    #[structopt(
+        long,
+        help = "Keeps at least N cases in each caselist as we near the end of the run."
+    )]
+    min_tests_per_group: Option<usize>,
+
     #[structopt(help = "arguments to deqp binary")]
     deqp_args: Vec<String>,
 }
@@ -166,6 +172,22 @@ fn main() -> Result<()> {
                 flakes,
                 baseline,
                 timeout: Duration::from_secs_f32(run.timeout),
+                min_tests_per_group: if let Some(min_tests_per_group) = run.min_tests_per_group {
+                    if min_tests_per_group == 0 {
+                        eprintln!("--min_tests_per_group must be >= 1.");
+                        std::process::exit(1);
+                    }
+                    min_tests_per_group
+                } else if std::env::var("LD_PRELOAD")
+                    .unwrap_or_else(|_| "".to_string())
+                    .contains("libasan.so")
+                {
+                    // Keep the default minimum group size large when we detect ASan is present, because there's a huge fixed overhead per process
+                    // and it's not worth splitting groups down to 1 testcase to try to match up thread end times.
+                    16
+                } else {
+                    1
+                },
             };
             let results = parallel_deqp(&deqp, test_names)?;
             results.write_results(&mut File::create(&run.output_dir.join("results.csv"))?)?;
