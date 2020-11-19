@@ -419,8 +419,13 @@ pub trait Deqp {
         caselist_state: &CaselistState,
         tests: I,
     ) -> Result<Vec<RunnerResult>>;
-    fn see_more(&self, caselist_state: &CaselistState) -> String;
-    fn status_update(&self, results: &RunnerResults, total_tests: u32);
+
+    fn see_more(&self, _caselist_state: &CaselistState) -> String {
+        "".to_string()
+    }
+
+    fn status_update(&self, _results: &RunnerResults, _total_tests: u32) {}
+
     fn baseline(&self) -> &RunnerResults;
 
     fn baseline_status<S: AsRef<str>>(&self, test: S) -> Option<RunnerStatus> {
@@ -960,12 +965,6 @@ impl Deqp for DeqpMock {
             .map(|x| self.translate_result(x, &caselist_state))
             .collect())
     }
-
-    fn see_more(&self, _thread: &CaselistState) -> String {
-        "".to_string()
-    }
-
-    fn status_update(&self, _results: &RunnerResults, _total_tests: u32) {}
 
     fn skips(&self) -> Option<&RegexSet> {
         self.skips.as_ref()
