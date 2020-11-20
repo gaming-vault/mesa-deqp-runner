@@ -499,6 +499,40 @@ pub trait Deqp {
         }
     }
 
+    fn run_caselist_and_flake_detect(
+        &self,
+        caselist: &[String],
+        caselist_state: &mut CaselistState,
+    ) -> Result<Vec<RunnerResult>> {
+        // Sort the caselists within test groups.  dEQP runs tests in sorted order, and when one
+        // is debugging a failure in one case in a caselist, it can be nice to be able to easily trim
+        // all of the caselist appearing after the failure, to reduce runtime.
+        let mut caselist: Vec<_> = caselist.iter().collect();
+        caselist.sort();
+
+        caselist_state.run_id += 1;
+        let mut results = self.run(&caselist_state, &caselist)?;
+        // If we made no more progress on the whole caselist,
+        // then dEQP doesn't know about some of our tests and they'll report Missing.
+        if results.is_empty() {
+            anyhow::bail!("No results parsed");
+        }
+
+        // If any results came back with an unexpected failure, run the caselist again
+        // to see if we get the same results, and mark any changing results as flaky tests.
+        if results.iter().any(|x| !x.status.is_success()) {
+            caselist_state.run_id += 1;
+            let retest_results = self.run(&caselist_state, &caselist)?;
+            for pair in results.iter_mut().zip(retest_results.iter()) {
+                if pair.0.status != pair.1.status {
+                    pair.0.status = RunnerStatus::Flake;
+                }
+            }
+        }
+
+        Ok(results)
+    }
+
     fn process_caselist<S: AsRef<str>, I: IntoIterator<Item = S>>(
         &self,
         tests: I,
@@ -525,47 +559,39 @@ pub trait Deqp {
         };
 
         while !remaining_tests.is_empty() {
-            // Sort the caselists within test groups.  dEQP runs tests in sorted order, and when one
-            // is debugging a failure in one case in a caselist, it can be nice to be able to easily trim
-            // all of the caselist appearing after the failure, to reduce runtime.
-            remaining_tests.sort();
+            let results = self.run_caselist_and_flake_detect(&remaining_tests, &mut caselist_state);
 
-            let mut results = self.run(&caselist_state, &remaining_tests)?;
-            // If we made no more progress on the whole caselist,
-            // then dEQP doesn't know about some of our tests and they'll report Missing.
-            if results.is_empty() {
-                for test in remaining_tests {
-                    caselist_results.push(RunnerResult {
-                        test,
-                        status: RunnerStatus::Missing,
-                        duration: Default::default(),
-                    });
-                }
-                break;
-            }
-
-            // If any results came back with an unexpected failure, run the caselist again
-            // to see if we get the same results, and mark any changing results as flaky tests.
-            if results.iter().any(|x| !x.status.is_success()) {
-                caselist_state.run_id += 1;
-                let retest_results = self.run(&caselist_state, &remaining_tests)?;
-                for pair in results.iter_mut().zip(retest_results.iter()) {
-                    if pair.0.status != pair.1.status {
-                        pair.0.status = RunnerStatus::Flake;
+            match results {
+                Ok(results) => {
+                    for result in results {
+                        remaining_tests.swap_remove(
+                            remaining_tests
+                                .iter()
+                                .position(|x| *x == result.test)
+                                .context("Finding deqp test name in test list")?,
+                        );
+                        caselist_results.push(result);
                     }
                 }
-            }
-            for result in results {
-                remaining_tests.swap_remove(
-                    remaining_tests
-                        .iter()
-                        .position(|x| *x == result.test)
-                        .context("Finding deqp test name in test list")?,
-                );
-                caselist_results.push(result);
+                Err(e) => {
+                    error!(
+                        "Failure getting dEQP run results: {:#} ({})",
+                        e,
+                        self.see_more(&caselist_state)
+                    );
+
+                    for test in remaining_tests {
+                        caselist_results.push(RunnerResult {
+                            test,
+                            status: RunnerStatus::Missing,
+                            duration: Default::default(),
+                        });
+                    }
+                    break;
+                }
             }
 
-            caselist_state.run_id += 1;
+            caselist_state.caselist_id += 1;
         }
 
         Ok(caselist_results)
