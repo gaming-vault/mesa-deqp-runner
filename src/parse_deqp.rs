@@ -56,7 +56,7 @@ where
     let mut current_test: Option<(String, Instant)> = None;
     lazy_static! {
         static ref TEST_RE: Regex = Regex::new("Test case '(.*)'..").unwrap();
-        static ref STATUS_RE: Regex = Regex::new("  (.*) \\(.*\\)").unwrap();
+        static ref STATUS_RE: Regex = Regex::new("^  (\\S*) \\(.*\\)").unwrap();
     }
 
     let mut results = Vec::new();
@@ -229,6 +229,22 @@ Test case 'dEQP-GLES2.test.parsefail'..
   UnknownStatus (unknown)";
 
         assert!(parse_deqp_results(&mut output.as_bytes()).is_err());
+    }
+
+    #[test]
+    fn parse_parens_in_detail() {
+        let output = "
+Writing test log into /home/anholt/TestResults.qpa
+dEQP Core git-f442587f49bded2eec0c04fca6eb78d60ee83e8f (0xf442587f) starting..
+  target implementation = 'Surfaceless'
+
+Test case 'dEQP-GLES2.test.parens'..
+  NotSupported (Test requires GL_MAX_VERTEX_SHADER_STORAGE_BLOCKS (0) >= 0)'..";
+
+        assert_eq!(
+            parse_deqp_results(&mut output.as_bytes()).unwrap(),
+            vec![result("dEQP-GLES2.test.parens", DeqpStatus::NotSupported),]
+        );
     }
 
     #[test]
