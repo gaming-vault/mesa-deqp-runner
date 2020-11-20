@@ -769,7 +769,7 @@ impl Deqp for DeqpCommand {
             .with_context(|| format!("Failed to spawn {}", &self.deqp.display()))?;
 
         let stdout = child.stdout.take().context("opening stdout")?;
-        let deqp_results = parse_deqp::parse_deqp_results_with_timeout(stdout, self.timeout)
+        let mut deqp_results = parse_deqp::parse_deqp_results_with_timeout(stdout, self.timeout)
             .context("parsing results")?;
 
         // The child should have run to completion based on parse_deqp_results() consuming its output,
@@ -781,7 +781,17 @@ impl Deqp for DeqpCommand {
 
         let stderr = BufReader::new(child.stderr.as_mut().context("opening stderr")?);
         for line in stderr.lines() {
-            error!("dEQP error: {}", line?);
+            if let Ok(line) = line {
+                // If the driver has ASan enabled and it detected leaks, then mark
+                // all the tests in the caselist as failed (since we don't know who
+                // to assign the failure to).
+                if line.contains("ERROR: LeakSanitizer: detected memory leaks") {
+                    for result in deqp_results.iter_mut() {
+                        result.status = DeqpStatus::Fail;
+                    }
+                }
+                error!("dEQP error: {}", line);
+            }
         }
 
         let mut results: Vec<RunnerResult> = Vec::new();
