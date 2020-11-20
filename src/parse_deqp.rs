@@ -274,6 +274,4 @@ Test case 'dEQP-GLES2.test.t'..
 
         child.kill().context("killing cat")
     }
-
-    // TODO: Test timeouts
 }
