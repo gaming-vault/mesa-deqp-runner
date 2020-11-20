@@ -47,7 +47,6 @@ impl PartialEq for DeqpTestResult {
     }
 }
 
-#[allow(dead_code)]
 pub fn parse_deqp_results<B>(deqp_output: B) -> Result<Vec<DeqpTestResult>>
 where
     B: Read,
