@@ -693,11 +693,11 @@ fn filter_qpa<R: Read, S: AsRef<str>>(reader: R, test: S) -> Result<String> {
 }
 
 impl DeqpCommand {
-    fn caselist_file_path(&self, thread: &CaselistState, suffix: &str) -> Result<PathBuf> {
+    fn caselist_file_path(&self, caselist_state: &CaselistState, suffix: &str) -> Result<PathBuf> {
         // deqp must be run from its directory, so make sure all the filenames we pass in are absolute.
         let output_dir = self.output_dir.canonicalize()?;
 
-        Ok(output_dir.join(format!("c{}.{}", thread.caselist_id, suffix)))
+        Ok(output_dir.join(format!("c{}.{}", caselist_state.caselist_id, suffix)))
     }
 
     fn try_extract_qpa<S: AsRef<str>, P: AsRef<Path>>(&self, test: S, qpa_path: P) -> Result<()> {
@@ -724,19 +724,23 @@ impl DeqpCommand {
 impl Deqp for DeqpCommand {
     fn run<S: AsRef<str>, I: IntoIterator<Item = S>>(
         &self,
-        thread: &CaselistState,
+        caselist_state: &CaselistState,
         tests: I,
     ) -> Result<Vec<RunnerResult>> {
-        let caselist_path =
-            self.caselist_file_path(&thread, format!("r{}.caselist.txt", thread.run_id).as_str())?;
-        let qpa_path =
-            self.caselist_file_path(&thread, format!("r{}.qpa", thread.run_id).as_str())?;
+        let caselist_path = self.caselist_file_path(
+            &caselist_state,
+            format!("r{}.caselist.txt", caselist_state.run_id).as_str(),
+        )?;
+        let qpa_path = self.caselist_file_path(
+            &caselist_state,
+            format!("r{}.qpa", caselist_state.run_id).as_str(),
+        )?;
         let cache_path = self
             .output_dir
             .canonicalize()?
             .join(format!("t{}.shader_cache", thread_id::get()));
 
-        self.caselist_file_path(&thread, "shader_cache")?;
+        self.caselist_file_path(&caselist_state, "shader_cache")?;
 
         write_caselist_file(&caselist_path, tests)?;
 
@@ -747,7 +751,7 @@ impl Deqp for DeqpCommand {
         args.push("--deqp-log-flush=disable".to_string());
 
         // The shader cache is not multiprocess safe, use one per
-        // thread.  However, since we're spawning lots of separate dEQP
+        // caselist_state.  However, since we're spawning lots of separate dEQP
         // runs, disable truncation (which would otherwise mean we only
         // get caching within a single run_block(), which is pretty
         // small).
@@ -788,7 +792,7 @@ impl Deqp for DeqpCommand {
                 if line.contains("ERROR: LeakSanitizer: detected memory leaks") {
                     error!(
                         "deqp-runner: Leak detected, marking caselist as failed ({})",
-                        self.see_more(thread)
+                        self.see_more(caselist_state)
                     );
                     for result in deqp_results.iter_mut() {
                         result.status = DeqpStatus::Fail;
@@ -800,7 +804,7 @@ impl Deqp for DeqpCommand {
 
         let mut results: Vec<RunnerResult> = Vec::new();
         for result in deqp_results {
-            let result = self.translate_result(result, &thread);
+            let result = self.translate_result(result, &caselist_state);
 
             if !result.status.is_success() {
                 if let Err(e) = self.try_extract_qpa(&result.test, &qpa_path) {
@@ -821,11 +825,15 @@ impl Deqp for DeqpCommand {
         Ok(results)
     }
 
-    fn see_more(&self, thread: &CaselistState) -> String {
+    fn see_more(&self, caselist_state: &CaselistState) -> String {
         // This is the same as run() did, so we should be safe to unwrap.
-        let qpa_path = self
-            .output_dir
-            .join(format!("c{}.r{}.qpa", thread.caselist_id, thread.run_id).as_str());
+        let qpa_path = self.output_dir.join(
+            format!(
+                "c{}.r{}.qpa",
+                caselist_state.caselist_id, caselist_state.run_id
+            )
+            .as_str(),
+        );
         format!("See {:?}", qpa_path)
     }
 
@@ -968,7 +976,7 @@ impl DeqpMock {
 impl Deqp for DeqpMock {
     fn run<S: AsRef<str>, I: IntoIterator<Item = S>>(
         &self,
-        _thread: &CaselistState,
+        _caselist_state: &CaselistState,
         tests: I,
     ) -> Result<Vec<RunnerResult>> {
         // Sort the tests so we print results in order, same as real deqp.
