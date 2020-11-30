@@ -786,6 +786,10 @@ impl Deqp for DeqpCommand {
                 // all the tests in the caselist as failed (since we don't know who
                 // to assign the failure to).
                 if line.contains("ERROR: LeakSanitizer: detected memory leaks") {
+                    error!(
+                        "deqp-runner: Leak detected, marking caselist as failed ({})",
+                        self.see_more(thread)
+                    );
                     for result in deqp_results.iter_mut() {
                         result.status = DeqpStatus::Fail;
                     }
