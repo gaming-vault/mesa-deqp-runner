@@ -101,10 +101,15 @@ impl RunnerStatus {
     pub fn from_deqp(status: DeqpStatus) -> RunnerStatus {
         match status {
             DeqpStatus::Pass => RunnerStatus::Pass,
-            DeqpStatus::Fail => RunnerStatus::Fail,
+            DeqpStatus::Fail
+            | DeqpStatus::ResourceError
+            | DeqpStatus::InternalError
+            | DeqpStatus::Pending => RunnerStatus::Fail,
             DeqpStatus::Crash => RunnerStatus::Crash,
             DeqpStatus::NotSupported => RunnerStatus::Skip,
-            DeqpStatus::CompatibilityWarning | DeqpStatus::QualityWarning => RunnerStatus::Warn,
+            DeqpStatus::CompatibilityWarning | DeqpStatus::QualityWarning | DeqpStatus::Waiver => {
+                RunnerStatus::Warn
+            }
             DeqpStatus::Timeout => RunnerStatus::Timeout,
         }
     }

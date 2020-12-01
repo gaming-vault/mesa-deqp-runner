@@ -6,15 +6,20 @@ use std::str::FromStr;
 use std::time::{Duration, Instant};
 use timeout_readwrite::TimeoutReader;
 
+// See s_qpTestResultMap in qpTestLog.c
 #[derive(Debug, PartialEq)]
 pub enum DeqpStatus {
     Pass,
     Fail,
-    NotSupported,
-    CompatibilityWarning,
     QualityWarning,
+    CompatibilityWarning,
+    Pending,
+    NotSupported,
+    ResourceError,
+    InternalError,
     Crash,
     Timeout,
+    Waiver,
 }
 
 impl FromStr for DeqpStatus {
@@ -25,9 +30,15 @@ impl FromStr for DeqpStatus {
         match input {
             "Pass" => Ok(DeqpStatus::Pass),
             "Fail" => Ok(DeqpStatus::Fail),
-            "NotSupported" => Ok(DeqpStatus::NotSupported),
-            "CompatibilityWarning" => Ok(DeqpStatus::CompatibilityWarning),
             "QualityWarning" => Ok(DeqpStatus::QualityWarning),
+            "CompatibilityWarning" => Ok(DeqpStatus::CompatibilityWarning),
+            "Pending" => Ok(DeqpStatus::Pending),
+            "NotSupported" => Ok(DeqpStatus::NotSupported),
+            "ResourceError" => Ok(DeqpStatus::ResourceError),
+            "InternalError" => Ok(DeqpStatus::InternalError),
+            "Crash" => Ok(DeqpStatus::Crash),
+            "Timeout" => Ok(DeqpStatus::Timeout),
+            "Waiver" => Ok(DeqpStatus::Waiver),
             _ => anyhow::bail!("unknown dEQP status '{}'", input),
         }
     }
@@ -142,14 +153,32 @@ Test case 'dEQP-GLES2.test.p'..
 Test case 'dEQP-GLES2.test.f'..
   Fail (Found invalid pixel values)
 
-Test case 'dEQP-GLES2.test.ns'..
-  NotSupported (GL_EXT_tessellation_shader is not supported)
-
 Test case 'dEQP-GLES2.test.q'..
   QualityWarning (not so hot)
 
 Test case 'dEQP-GLES2.test.c'..
   CompatibilityWarning (some bug)
+
+Test case 'dEQP-GLES2.test.pend'..
+  Pending (is there even a test that emits this)
+
+Test case 'dEQP-GLES2.test.ns'..
+  NotSupported (GL_EXT_tessellation_shader is not supported)
+
+Test case 'dEQP-GLES2.test.re'..
+  ResourceError (something missing)
+
+Test case 'dEQP-GLES2.test.ie'..
+  InternalError (whoops)
+
+Test case 'dEQP-GLES2.test.cr'..
+  Crash (boom)
+
+Test case 'dEQP-GLES2.test.time'..
+  Timeout (deqp watchdog)
+
+Test case 'dEQP-GLES2.test.waive'..
+  Waiver (it's fine)
 
 DONE!
 
@@ -165,9 +194,15 @@ Test run totals:
             vec![
                 result("dEQP-GLES2.test.p", DeqpStatus::Pass),
                 result("dEQP-GLES2.test.f", DeqpStatus::Fail),
-                result("dEQP-GLES2.test.ns", DeqpStatus::NotSupported),
                 result("dEQP-GLES2.test.q", DeqpStatus::QualityWarning),
                 result("dEQP-GLES2.test.c", DeqpStatus::CompatibilityWarning),
+                result("dEQP-GLES2.test.pend", DeqpStatus::Pending),
+                result("dEQP-GLES2.test.ns", DeqpStatus::NotSupported),
+                result("dEQP-GLES2.test.re", DeqpStatus::ResourceError),
+                result("dEQP-GLES2.test.ie", DeqpStatus::InternalError),
+                result("dEQP-GLES2.test.cr", DeqpStatus::Crash),
+                result("dEQP-GLES2.test.time", DeqpStatus::Timeout),
+                result("dEQP-GLES2.test.waive", DeqpStatus::Waiver),
             ]
         );
     }
