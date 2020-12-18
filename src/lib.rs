@@ -611,7 +611,6 @@ pub trait Deqp {
         let mut remaining = test_names.len();
         let mut i = 0u32;
         while remaining != 0 {
-            //
             let min = usize::min(self.min_tests_per_group(), remaining);
             let group_len = usize::min(usize::max(remaining / 32, min), 128);
             remaining -= group_len;
