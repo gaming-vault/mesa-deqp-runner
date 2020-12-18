@@ -852,8 +852,8 @@ impl Deqp for DeqpCommand {
             .all(|x| x.status.is_success() && x.status != RunnerStatus::Flake)
         {
             std::fs::remove_file(caselist_path)?;
-            std::fs::remove_file(qpa_path)?;
         }
+        std::fs::remove_file(qpa_path)?;
 
         Ok(results)
     }
@@ -862,7 +862,7 @@ impl Deqp for DeqpCommand {
         // This is the same as run() did, so we should be safe to unwrap.
         let qpa_path = self.output_dir.join(
             format!(
-                "c{}.r{}.qpa",
+                "c{}.r{}.caselist.txt",
                 caselist_state.caselist_id, caselist_state.run_id
             )
             .as_str(),
