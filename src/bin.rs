@@ -90,6 +90,12 @@ pub struct Run {
     )]
     min_tests_per_group: Option<usize>,
 
+    #[structopt(
+        long,
+        help = "Optional path to executor/testlog-to-xml, for converting QPA files to usable XML"
+    )]
+    testlog_to_xml: Option<PathBuf>,
+
     #[structopt(help = "arguments to deqp binary")]
     deqp_args: Vec<String>,
 }
@@ -172,6 +178,7 @@ fn main() -> Result<()> {
                 flakes,
                 baseline,
                 timeout: Duration::from_secs_f32(run.timeout),
+                qpa_to_xml: run.testlog_to_xml,
                 min_tests_per_group: if let Some(min_tests_per_group) = run.min_tests_per_group {
                     if min_tests_per_group == 0 {
                         eprintln!("--min_tests_per_group must be >= 1.");

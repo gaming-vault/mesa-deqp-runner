@@ -437,6 +437,10 @@ pub trait Deqp {
         1
     }
 
+    fn qpa_to_xml(&self) -> Option<&PathBuf> {
+        None
+    }
+
     fn baseline_status<S: AsRef<str>>(&self, test: S) -> Option<RunnerStatus> {
         self.baseline().tests.get(test.as_ref()).map(|x| x.status)
     }
@@ -629,6 +633,7 @@ pub struct DeqpCommand {
     pub output_dir: PathBuf,
     pub skips: Option<RegexSet>,
     pub flakes: Option<RegexSet>,
+    pub qpa_to_xml: Option<PathBuf>,
     pub baseline: RunnerResults,
     pub timeout: Duration,
     pub min_tests_per_group: usize,
@@ -714,11 +719,35 @@ impl DeqpCommand {
 
         if !output.is_empty() {
             let out_path = qpa_path.parent().unwrap().join(format!("{}.qpa", test));
-            let mut out_qpa =
-                BufWriter::new(File::create(out_path).with_context(|| {
+            // Write the extracted QPA contents to an individual file.
+            {
+                let mut out_qpa = BufWriter::new(File::create(&out_path).with_context(|| {
                     format!("Opening output QPA file {:?}", qpa_path.display())
                 })?);
-            out_qpa.write_all(output.as_bytes())?;
+                out_qpa.write_all(output.as_bytes())?;
+            }
+
+            // Now that the QPA file is written (and flushed, note the separate
+            // block!), call out to testlog-to-xml to convert it to an XML file
+            // for display.
+            if let Some(qpa_to_xml) = self.qpa_to_xml() {
+                let xml_path = out_path.with_extension("xml");
+                let convert_output = Command::new(qpa_to_xml)
+                    .current_dir(self.deqp.parent().unwrap_or_else(|| Path::new("/")))
+                    .arg(&out_path)
+                    .arg(xml_path)
+                    .output()
+                    .with_context(|| format!("Failed to spawn {}", qpa_to_xml.display()))?;
+                if !convert_output.status.success() {
+                    anyhow::bail!(
+                        "Failed to run {}: {}",
+                        qpa_to_xml.display(),
+                        String::from_utf8_lossy(&convert_output.stderr)
+                    );
+                } else {
+                    std::fs::remove_file(&out_path).context("removing converted QPA")?;
+                }
+            }
         }
 
         Ok(())
@@ -879,6 +908,10 @@ impl Deqp for DeqpCommand {
 
     fn min_tests_per_group(&self) -> usize {
         self.min_tests_per_group
+    }
+
+    fn qpa_to_xml(&self) -> Option<&PathBuf> {
+        self.qpa_to_xml.as_ref()
     }
 }
 
