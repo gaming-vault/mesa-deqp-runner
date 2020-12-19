@@ -7,6 +7,7 @@ use std::io::prelude::*;
 use std::io::{BufReader, BufWriter};
 use std::str::FromStr;
 use std::time::{Duration, Instant};
+use structopt::StructOpt;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum RunnerStatus {
@@ -284,6 +285,46 @@ impl RunnerResults {
         Ok(())
     }
 
+    pub fn write_junit_failures<W>(
+        &self,
+        writer: &mut W,
+        options: &JunitGeneratorOptions,
+    ) -> Result<()>
+    where
+        W: Write,
+    {
+        use junit_report::*;
+        let mut sorted: Vec<_> = self.tests.iter().collect();
+        sorted.sort_by(|x, y| (*x).0.cmp((*y).0));
+
+        let limit = if options.limit == 0 {
+            std::usize::MAX
+        } else {
+            options.limit
+        };
+
+        let mut testcases = Vec::new();
+        for (test, result) in sorted.iter().take(limit) {
+            let tc = if !result.status.is_success() {
+                let message = options.template.replace("{{testcase}}", test);
+
+                let type_ = format!("{}", result.status);
+
+                junit_report::TestCase::failure(test, Duration::seconds(0), &type_, &message)
+            } else {
+                junit_report::TestCase::success(test, Duration::seconds(0))
+            };
+            testcases.push(tc);
+        }
+
+        let ts = junit_report::TestSuite::new(&options.testsuite).add_testcases(testcases);
+
+        junit_report::Report::new()
+            .add_testsuite(ts)
+            .write_xml(BufWriter::new(writer))
+            .context("writing XML output")
+    }
+
     pub fn from_csv<R: Read>(r: &mut R) -> Result<RunnerResults>
     where
         R: Read,
@@ -437,4 +478,24 @@ mod tests {
             RunnerStatus::from_deqp(DeqpStatus::Crash).with_baseline(Some(ExpectedFail))
         );
     }
+}
+
+#[derive(Debug, StructOpt)]
+pub struct JunitGeneratorOptions {
+    #[structopt(long, help = "Testsuite name for junit")]
+    testsuite: String,
+
+    #[structopt(
+        long,
+        default_value = "",
+        help = "Failure message template (with {{testcase}} replaced with the test name)"
+    )]
+    template: String,
+
+    #[structopt(
+        long,
+        default_value = "0",
+        help = "Number of junit cases to list (or 0 for unlimited)"
+    )]
+    limit: usize,
 }

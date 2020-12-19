@@ -858,61 +858,6 @@ dEQP-GLES2.test.c.*
     }
 
     #[test]
-    fn status_map() {
-        use RunnerStatus::*;
-
-        // Absence of baseline should translate in a straightforward way.
-        assert_eq!(
-            Pass,
-            RunnerStatus::from_deqp(DeqpStatus::Pass).with_baseline(None)
-        );
-        assert_eq!(
-            Fail,
-            RunnerStatus::from_deqp(DeqpStatus::Fail).with_baseline(None)
-        );
-        assert_eq!(
-            Crash,
-            RunnerStatus::from_deqp(DeqpStatus::Crash).with_baseline(None)
-        );
-        assert_eq!(
-            Warn,
-            RunnerStatus::from_deqp(DeqpStatus::CompatibilityWarning).with_baseline(None)
-        );
-        assert_eq!(
-            Warn,
-            RunnerStatus::from_deqp(DeqpStatus::QualityWarning).with_baseline(None)
-        );
-
-        // Basic expected failures handling.
-        assert_eq!(
-            ExpectedFail,
-            RunnerStatus::from_deqp(DeqpStatus::Fail).with_baseline(Some(Fail))
-        );
-        assert_eq!(
-            ExpectedFail,
-            RunnerStatus::from_deqp(DeqpStatus::Crash).with_baseline(Some(Crash))
-        );
-        assert_eq!(
-            UnexpectedPass,
-            RunnerStatus::from_deqp(DeqpStatus::Pass).with_baseline(Some(Fail))
-        );
-
-        assert_eq!(
-            UnexpectedPass,
-            RunnerStatus::from_deqp(DeqpStatus::Fail).with_baseline(Some(Crash))
-        );
-
-        // Should be able to fee a run with a baseline as a new baseline (though you lose some Crash details)
-        assert_eq!(
-            ExpectedFail,
-            RunnerStatus::from_deqp(DeqpStatus::Fail).with_baseline(Some(ExpectedFail))
-        );
-        assert_eq!(
-            ExpectedFail,
-            RunnerStatus::from_deqp(DeqpStatus::Crash).with_baseline(Some(ExpectedFail))
-        );
-    }
-    #[test]
     fn baseline() {
         let mut tests = Vec::new();
         for i in 0..10 {

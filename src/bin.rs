@@ -1,4 +1,5 @@
 use anyhow::{Context, Result};
+use deqp_runner::JunitGeneratorOptions;
 use deqp_runner::{parallel_deqp, DeqpCommand, RunnerResults};
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader};
@@ -21,6 +22,9 @@ struct Opts {
 enum SubCommand {
     #[structopt(name = "run")]
     Run(Run),
+
+    #[structopt(name = "junit")]
+    Junit(Junit),
 }
 
 #[derive(Debug, StructOpt)]
@@ -98,6 +102,18 @@ pub struct Run {
 
     #[structopt(help = "arguments to deqp binary")]
     deqp_args: Vec<String>,
+}
+
+#[derive(Debug, StructOpt)]
+pub struct Junit {
+    #[structopt(long, help = "Path to source results.csv or failures.csv")]
+    results: PathBuf,
+
+    #[structopt(long, short = "o", help = "Path to write junit XML to")]
+    output: PathBuf,
+
+    #[structopt(flatten)]
+    junit_generator_options: JunitGeneratorOptions,
 }
 
 fn read_lines<P>(filename: P) -> Result<io::Lines<io::BufReader<File>>>
@@ -209,6 +225,16 @@ fn main() -> Result<()> {
             if !results.is_success() {
                 std::process::exit(1);
             }
+        }
+
+        SubCommand::Junit(junit) => {
+            let results = RunnerResults::from_csv(&mut File::open(&junit.results)?)
+                .context("Reading in results csv")?;
+
+            results.write_junit_failures(
+                &mut File::create(&junit.output)?,
+                &junit.junit_generator_options,
+            )?;
         }
     }
 
