@@ -67,6 +67,9 @@ pub trait Deqp {
     fn min_tests_per_group(&self) -> usize {
         1
     }
+    fn tests_per_group(&self) -> usize {
+        500
+    }
 
     fn qpa_to_xml(&self) -> Option<&PathBuf> {
         None
@@ -241,13 +244,15 @@ pub trait Deqp {
         // Shuffle the test groups using a deterministic RNG so that every run gets the same shuffle.
         test_names.shuffle(&mut StdRng::from_seed([0x3bu8; 32]));
 
-        // Make test groups of 128 tests, or 1/32nd of the remaining tests once we near completion.
+        // Make test groups of tests_per_group() (512) tests, or if
+        // min_tests_per_group() is lower than that, then 1/32nd of the
+        // remaining tests down to that limit.
         let mut test_groups: Vec<(u32, Vec<String>)> = Vec::new();
         let mut remaining = test_names.len();
         let mut i = 0u32;
         while remaining != 0 {
             let min = usize::min(self.min_tests_per_group(), remaining);
-            let group_len = usize::min(usize::max(remaining / 32, min), 128);
+            let group_len = usize::min(usize::max(remaining / 32, min), self.tests_per_group());
             remaining -= group_len;
 
             test_groups.push((i, test_names.split_off(remaining)));
@@ -267,6 +272,7 @@ pub struct DeqpCommand {
     pub qpa_to_xml: Option<PathBuf>,
     pub baseline: RunnerResults,
     pub timeout: Duration,
+    pub tests_per_group: usize,
     pub min_tests_per_group: usize,
 }
 
@@ -535,6 +541,10 @@ impl Deqp for DeqpCommand {
 
     fn baseline(&self) -> &RunnerResults {
         &self.baseline
+    }
+
+    fn tests_per_group(&self) -> usize {
+        self.tests_per_group
     }
 
     fn min_tests_per_group(&self) -> usize {

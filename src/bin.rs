@@ -90,7 +90,14 @@ pub struct Run {
 
     #[structopt(
         long,
-        help = "Keeps at least N cases in each caselist as we near the end of the run."
+        default_value = "500",
+        help = "Starting number of tests to include in each deqp invocation (mitigates deqp startup overhead)"
+    )]
+    tests_per_group: usize,
+
+    #[structopt(
+        long,
+        help = "Minimum number of tests to scale down to in each deqp invocation (defaults to tests_per_group)"
     )]
     min_tests_per_group: Option<usize>,
 
@@ -186,6 +193,11 @@ fn main() -> Result<()> {
                 None => RunnerResults::new(),
             };
 
+            if run.tests_per_group < 1 {
+                eprintln!("--tests_per_group must be >= 1.");
+                std::process::exit(1);
+            }
+
             let deqp = DeqpCommand {
                 deqp: run.deqp,
                 args: run.deqp_args,
@@ -195,6 +207,7 @@ fn main() -> Result<()> {
                 baseline,
                 timeout: Duration::from_secs_f32(run.timeout),
                 qpa_to_xml: run.testlog_to_xml,
+                tests_per_group: run.tests_per_group,
                 min_tests_per_group: if let Some(min_tests_per_group) = run.min_tests_per_group {
                     if min_tests_per_group == 0 {
                         eprintln!("--min_tests_per_group must be >= 1.");
@@ -220,7 +233,7 @@ fn main() -> Result<()> {
                     //
                     // So, disable it by default by using our normal group size the whole time
                     // unless someone sets the option to something else.
-                    128
+                    run.tests_per_group
                 },
             };
             let results = parallel_deqp(&deqp, test_names)?;
