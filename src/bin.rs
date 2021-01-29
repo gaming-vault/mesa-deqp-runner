@@ -201,15 +201,26 @@ fn main() -> Result<()> {
                         std::process::exit(1);
                     }
                     min_tests_per_group
-                } else if std::env::var("LD_PRELOAD")
-                    .unwrap_or_else(|_| "".to_string())
-                    .contains("libasan.so")
-                {
-                    // Keep the default minimum group size large when we detect ASan is present, because there's a huge fixed overhead per process
-                    // and it's not worth splitting groups down to 1 testcase to try to match up thread end times.
-                    16
                 } else {
-                    1
+                    // This runner has clever code I inherited from the parallel-deqp-runner
+                    // project to, near the end of the list of test of tests to shard out, make
+                    // smaller groups of tests so that you don't end up with a long test list
+                    // left in one deqp process limiting your total runtime.
+                    //
+                    // The problem that cleverness faces is this table of deqp startup time:
+                    //
+                    //             freedreno  radeon
+                    // deqp-gles2  0.2s       0.08s
+                    // deqp-vk     2.0s       0.6s
+                    //
+                    // Even if all the slowest tests I have (a few deqp-vks on radeon at 6-7s)
+                    // land in the same test list near the end of the run, you're still going to
+                    // end up spawning a ton of extra deqp processes trying to be clever, costing
+                    // more than your tests.
+                    //
+                    // So, disable it by default by using our normal group size the whole time
+                    // unless someone sets the option to something else.
+                    128
                 },
             };
             let results = parallel_deqp(&deqp, test_names)?;
