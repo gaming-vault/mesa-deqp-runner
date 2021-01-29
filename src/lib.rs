@@ -439,6 +439,10 @@ impl Deqp for DeqpCommand {
             .stderr(Stdio::piped())
             .stdin(Stdio::null())
             .args(args)
+            // Disable MESA_DEBUG output by default for debug Mesa builds, which
+            // otherwise fills the logs with warnings about GL errors that are
+            // thrown (you're running deqp!  Of course it makes GL errors!)
+            .env("MESA_DEBUG", "silent")
             .spawn()
             .with_context(|| format!("Failed to spawn {}", &self.deqp.display()))?;
 
