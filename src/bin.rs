@@ -9,7 +9,7 @@ use structopt::StructOpt;
 
 #[derive(Debug, StructOpt)]
 #[structopt(
-    version = "0.4.0",
+    version = "0.5.0",
     author = "Eric Anholt <eric@anholt.net>",
     about = "Runs dEQP in parallel"
 )]
