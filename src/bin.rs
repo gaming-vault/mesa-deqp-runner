@@ -197,6 +197,19 @@ fn main() -> Result<()> {
                 std::process::exit(1);
             }
 
+            let rayon_threads = rayon::current_num_threads();
+            let tests_per_group = usize::max(
+                1,
+                usize::min(
+                    (test_names.len() + rayon_threads - 1) / rayon_threads,
+                    run.tests_per_group,
+                ),
+            );
+            println!(
+                "Running dEQP on {} threads in {}-test groups",
+                rayon_threads, tests_per_group
+            );
+
             let deqp = DeqpCommand {
                 deqp: run.deqp,
                 args: run.deqp_args,
@@ -206,7 +219,7 @@ fn main() -> Result<()> {
                 baseline,
                 timeout: Duration::from_secs_f32(run.timeout),
                 qpa_to_xml: run.testlog_to_xml,
-                tests_per_group: run.tests_per_group,
+                tests_per_group,
                 min_tests_per_group: if let Some(min_tests_per_group) = run.min_tests_per_group {
                     if min_tests_per_group == 0 {
                         eprintln!("--min_tests_per_group must be >= 1.");
