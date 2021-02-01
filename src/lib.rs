@@ -576,11 +576,13 @@ where
     // printing the console status output but also computing the run_results.
     let (sender, receiver) = channel::<Result<Vec<RunnerResult>>>();
 
-    rayon::scope(|s| {
-        // Spin up the thread collecting and displaying our results.
+    crossbeam_utils::thread::scope(|s| {
+        // Spawn the results collection in a crossbeam scope, so that it doesn't
+        // take a slot in rayon's thread pool.
         s.spawn(|_| deqp.results_collection(&mut run_results, test_count as u32, receiver));
 
-        // Rayon parallel iterator takes our vector and spawns threads processing the test groups in it.
+        // Rayon parallel iterator takes our vector and runs it on its thread
+        // pool.
         test_groups
             .into_iter()
             .par_bridge()
@@ -589,8 +591,11 @@ where
             })
             .unwrap();
 
-        // As we leave this scope, rayon will join all our threads.
-    });
+        // As we leave this scope, crossbeam will join the results collection
+        // thread.  Note that it terminates cleanly because we moved the sender
+        // into the rayon iterator.
+    })
+    .unwrap();
 
     Ok(run_results)
 }

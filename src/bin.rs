@@ -140,9 +140,8 @@ fn main() -> Result<()> {
     match opts.subcmd {
         SubCommand::Run(run) => {
             if run.jobs > 0 {
-                // Add an extra job because we always spawn the results collection thread first
                 rayon::ThreadPoolBuilder::new()
-                    .num_threads(run.jobs + 1)
+                    .num_threads(run.jobs)
                     .build_global()
                     .unwrap();
             }

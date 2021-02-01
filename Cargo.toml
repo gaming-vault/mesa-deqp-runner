@@ -25,6 +25,7 @@ harness = false
 
 [dependencies]
 anyhow = "1"
+crossbeam-utils = "0.8"
 rayon = "1"
 lazy_static = "1.4"
 log = "0.4"

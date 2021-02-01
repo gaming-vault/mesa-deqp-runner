@@ -243,6 +243,7 @@ version = "0.5.0"
 dependencies = [
  "anyhow",
  "criterion",
+ "crossbeam-utils",
  "junit-report",
  "lazy_static 1.4.0",
  "log",
