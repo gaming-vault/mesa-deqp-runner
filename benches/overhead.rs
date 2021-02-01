@@ -1,10 +1,10 @@
 use criterion::{black_box, criterion_group, criterion_main, Criterion};
-use deqp_runner::{parallel_deqp, DeqpMock};
+use deqp_runner::{parallel_deqp, DeqpMock, TestCase};
 
 fn runner_overhead(c: &mut Criterion) {
-    let mut tests: Vec<String> = Vec::new();
+    let mut tests = Vec::new();
     for i in 0..100000 {
-        tests.push(format!("dEQP-GLES2.test.p.{}", i))
+        tests.push(TestCase::Deqp(format!("dEQP-GLES2.test.p.{}", i)))
     }
 
     let deqp = DeqpMock::new();

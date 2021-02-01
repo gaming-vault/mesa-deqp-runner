@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use deqp_runner::JunitGeneratorOptions;
-use deqp_runner::{parallel_deqp, DeqpCommand, RunnerResults};
+use deqp_runner::{parallel_deqp, DeqpCommand, RunnerResults, TestCase};
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -155,12 +155,13 @@ fn main() -> Result<()> {
                 eprintln!("--fraction_start must be >= 1.");
                 std::process::exit(1);
             }
-            let test_names: Vec<String> = read_lines(&run.caselist)
+            let test_names: Vec<TestCase> = read_lines(&run.caselist)
                 .context("reading caselist")?
                 .map(|x| x.context("reading line"))
+                .map(|x| TestCase::Deqp(x.unwrap()))
                 .skip(run.fraction_start - 1)
                 .step_by(run.fraction)
-                .collect::<Result<Vec<String>>>()?;
+                .collect::<Vec<TestCase>>();
 
             fs::create_dir_all(&run.output_dir).context("creating output directory")?;
 

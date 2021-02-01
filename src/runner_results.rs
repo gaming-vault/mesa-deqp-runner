@@ -1,4 +1,5 @@
 use crate::parse_deqp::DeqpStatus;
+use crate::TestCase;
 use anyhow::{Context, Result};
 use regex::Regex;
 use std::collections::HashMap;
@@ -138,7 +139,7 @@ impl fmt::Display for RunnerStatus {
 
 #[derive(Debug)]
 pub struct RunnerResult {
-    pub test: String,
+    pub test: TestCase,
     pub status: RunnerStatus,
     pub duration: Duration,
 }
@@ -243,7 +244,8 @@ impl RunnerResults {
 
     pub fn record_result(&mut self, result: RunnerResult) {
         self.result_counts.increment(result.status);
-        self.tests.insert(result.test.clone(), result);
+        self.tests
+            .insert(result.test.name().as_str().to_string(), result);
     }
 
     pub fn is_success(&self) -> bool {
@@ -339,7 +341,7 @@ impl RunnerResults {
             let line = line.context("Reading CSV")?;
             if let Some(cap) = CSV_RE.captures(&line) {
                 let result = RunnerResult {
-                    test: cap[1].to_string(),
+                    test: TestCase::Deqp(cap[1].to_string()),
                     status: cap[2].parse()?,
                     duration: Duration::default(),
                 };

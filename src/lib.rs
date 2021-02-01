@@ -13,6 +13,7 @@ use rand::seq::SliceRandom;
 use rand::{Rng, SeedableRng};
 use rayon::prelude::*;
 use regex::RegexSet;
+use std::cmp::Ordering;
 use std::fmt;
 use std::fs::File;
 use std::io::prelude::*;
@@ -50,7 +51,7 @@ impl fmt::Display for HMSDuration {
 pub trait Deqp {
     fn skips(&self) -> Option<&RegexSet>;
     fn flakes(&self) -> Option<&RegexSet>;
-    fn run<S: AsRef<str>, I: IntoIterator<Item = S>>(
+    fn run<S: AsRef<TestCase>, I: IntoIterator<Item = S>>(
         &self,
         caselist_state: &CaselistState,
         tests: I,
@@ -83,13 +84,17 @@ pub trait Deqp {
         &self,
         result: DeqpTestResult,
         caselist_state: &CaselistState,
+        tests: &[TestCase],
     ) -> RunnerResult {
-        let test = result.name;
-        let mut status =
-            RunnerStatus::from_deqp(result.status).with_baseline(self.baseline_status(&test));
+        let test = match (&tests).iter().find(|x| result.name.eq(x.name())) {
+            Some(v) => v.clone(),
+            None => panic!("Can't find test {} in test cases", result.name),
+        };
+        let mut status = RunnerStatus::from_deqp(result.status)
+            .with_baseline(self.baseline_status(&test.name()));
 
         if let Some(flakes) = self.flakes() {
-            if !status.is_success() && flakes.is_match(&test) {
+            if !status.is_success() && flakes.is_match(&test.name()) {
                 status = RunnerStatus::Flake;
             }
         }
@@ -97,7 +102,7 @@ pub trait Deqp {
         if !status.is_success() || status == RunnerStatus::Flake {
             error!(
                 "Test {}: {}: {}",
-                test,
+                test.name(),
                 status,
                 self.see_more(&caselist_state)
             );
@@ -121,7 +126,7 @@ pub trait Deqp {
             match group_results {
                 Ok(group_results) => {
                     for result in group_results {
-                        assert!(!run_results.tests.contains_key(&result.test));
+                        assert!(!run_results.tests.contains_key(result.test.name()));
 
                         run_results.record_result(result);
                     }
@@ -144,7 +149,7 @@ pub trait Deqp {
 
     fn run_caselist_and_flake_detect(
         &self,
-        caselist: &[String],
+        caselist: &[TestCase],
         caselist_state: &mut CaselistState,
     ) -> Result<Vec<RunnerResult>> {
         // Sort the caselists within test groups.  dEQP runs tests in sorted order, and when one
@@ -176,7 +181,7 @@ pub trait Deqp {
         Ok(results)
     }
 
-    fn process_caselist<S: AsRef<str>, I: IntoIterator<Item = S>>(
+    fn process_caselist<S: AsRef<TestCase>, I: IntoIterator<Item = S>>(
         &self,
         tests: I,
         caselist_id: u32,
@@ -184,8 +189,8 @@ pub trait Deqp {
         let mut caselist_results: Vec<RunnerResult> = Vec::new();
         let mut remaining_tests = Vec::new();
         for test in tests {
-            let test = test.as_ref().to_string();
-            if self.skip_test(&test) {
+            let test = test.as_ref().clone();
+            if self.skip_test(&test.name()) {
                 caselist_results.push(RunnerResult {
                     test,
                     status: RunnerStatus::Skip,
@@ -212,7 +217,10 @@ pub trait Deqp {
                                 .iter()
                                 .position(|x| *x == result.test)
                                 .with_context(|| {
-                                    format!("Finding deqp test name {} in test list", result.test)
+                                    format!(
+                                        "Finding deqp test name {} in test list",
+                                        result.test.name()
+                                    )
                                 })?,
                         );
                         caselist_results.push(result);
@@ -242,22 +250,22 @@ pub trait Deqp {
         Ok(caselist_results)
     }
 
-    fn split_tests_to_groups(&self, mut test_names: Vec<String>) -> Vec<(u32, Vec<String>)> {
+    fn split_tests_to_groups(&self, mut tests: Vec<TestCase>) -> Vec<(u32, Vec<TestCase>)> {
         // Shuffle the test groups using a deterministic RNG so that every run gets the same shuffle.
-        test_names.shuffle(&mut StdRng::from_seed([0x3bu8; 32]));
+        tests.shuffle(&mut StdRng::from_seed([0x3bu8; 32]));
 
         // Make test groups of tests_per_group() (512) tests, or if
         // min_tests_per_group() is lower than that, then 1/32nd of the
         // remaining tests down to that limit.
-        let mut test_groups: Vec<(u32, Vec<String>)> = Vec::new();
-        let mut remaining = test_names.len();
+        let mut test_groups: Vec<(u32, Vec<TestCase>)> = Vec::new();
+        let mut remaining = tests.len();
         let mut i = 0u32;
         while remaining != 0 {
             let min = usize::min(self.min_tests_per_group(), remaining);
             let group_len = usize::min(usize::max(remaining / 32, min), self.tests_per_group());
             remaining -= group_len;
 
-            test_groups.push((i, test_names.split_off(remaining)));
+            test_groups.push((i, tests.split_off(remaining)));
             i += 1;
         }
 
@@ -278,16 +286,60 @@ pub struct DeqpCommand {
     pub min_tests_per_group: usize,
 }
 
-fn write_caselist_file<S: AsRef<str>, I: IntoIterator<Item = S>>(
-    filename: &Path,
-    tests: I,
-) -> Result<()> {
+#[derive(Clone, Debug)]
+pub enum TestCase {
+    Deqp(String),
+}
+
+impl Ord for TestCase {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.name().cmp(other.name())
+    }
+}
+
+impl PartialOrd for TestCase {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for TestCase {
+    fn eq(&self, other: &Self) -> bool {
+        self.name() == other.name()
+    }
+}
+
+impl Eq for TestCase {}
+
+impl TestCase {
+    fn name(&self) -> &String {
+        match self {
+            TestCase::Deqp(name) => &name,
+        }
+    }
+}
+
+impl AsRef<str> for TestCase {
+    fn as_ref(&self) -> &str {
+        match self {
+            TestCase::Deqp(name) => &name,
+        }
+    }
+}
+
+impl AsRef<TestCase> for TestCase {
+    fn as_ref(&self) -> &TestCase {
+        self
+    }
+}
+
+fn write_caselist_file(filename: &Path, tests: &[TestCase]) -> Result<()> {
     let file = File::create(filename)
         .with_context(|| format!("creating temp caselist file {}", filename.display()))?;
     let mut file = BufWriter::new(file);
 
-    for test in tests {
-        file.write(test.as_ref().as_bytes())
+    for test in (&tests).iter() {
+        file.write(test.name().as_bytes())
             .context("writing temp caselist")?;
         file.write(b"\n").context("writing temp caselist")?;
     }
@@ -394,10 +446,10 @@ impl DeqpCommand {
 }
 
 impl Deqp for DeqpCommand {
-    fn run<S: AsRef<str>, I: IntoIterator<Item = S>>(
+    fn run<S: AsRef<TestCase>, I: IntoIterator<Item = S>>(
         &self,
         caselist_state: &CaselistState,
-        tests: I,
+        tests_o: I,
     ) -> Result<Vec<RunnerResult>> {
         let caselist_path = self.caselist_file_path(
             &caselist_state,
@@ -414,7 +466,12 @@ impl Deqp for DeqpCommand {
 
         self.caselist_file_path(&caselist_state, "shader_cache")?;
 
-        write_caselist_file(&caselist_path, tests)?;
+        let mut tests: Vec<TestCase> = Vec::new();
+        for test in tests_o {
+            tests.push(test.as_ref().clone());
+        }
+
+        write_caselist_file(&caselist_path, &tests)?;
 
         let mut args: Vec<String> = Vec::new();
 
@@ -481,7 +538,7 @@ impl Deqp for DeqpCommand {
 
         let mut results: Vec<RunnerResult> = Vec::new();
         for result in deqp_results {
-            let result = self.translate_result(result, &caselist_state);
+            let result = self.translate_result(result, &caselist_state, &tests);
 
             if !result.status.is_success() {
                 if let Err(e) = self.try_extract_qpa(&result.test, &qpa_path) {
@@ -565,7 +622,7 @@ impl Deqp for DeqpCommand {
 
 // Splits the list of tests to groups and parallelize them across all cores, collecting results in
 // a separate thread
-pub fn parallel_deqp<D>(deqp: &D, tests: Vec<String>) -> Result<RunnerResults>
+pub fn parallel_deqp<D>(deqp: &D, tests: Vec<TestCase>) -> Result<RunnerResults>
 where
     D: Deqp,
     D: Sync,
@@ -664,26 +721,27 @@ impl DeqpMock {
 }
 
 impl Deqp for DeqpMock {
-    fn run<S: AsRef<str>, I: IntoIterator<Item = S>>(
+    fn run<S: AsRef<TestCase>, I: IntoIterator<Item = S>>(
         &self,
         _caselist_state: &CaselistState,
         tests: I,
     ) -> Result<Vec<RunnerResult>> {
         // Sort the tests so we print results in order, same as real deqp.
-        let mut tests: Vec<String> = tests.into_iter().map(|x| x.as_ref().to_string()).collect();
+        let mut tests: Vec<TestCase> = tests.into_iter().map(|x| x.as_ref().clone()).collect();
         tests.sort();
 
         let mut output = String::from("dEQP Mock starting\n");
 
         let mut timeout_test = None;
 
-        for test in tests {
+        for test in (&tests).iter() {
+            let test_name = test.name();
             // Missing tests won't appear in the output at all.
-            if test.contains("dEQP-GLES2.test.m.") {
+            if test_name.contains("dEQP-GLES2.test.m.") {
                 continue;
             }
 
-            if test.contains(".timeout.") {
+            if test_name.contains(".timeout.") {
                 // In a timeout, the output just stops before we get a result,
                 // and then the reader throws a timeout error that
                 // parse_deqp_results() handles.
@@ -697,34 +755,34 @@ impl Deqp for DeqpMock {
                 break;
             }
 
-            output = format!("{}Test case '{}'..\n", output, test);
+            output = format!("{}Test case '{}'..\n", output, test_name);
 
-            if test.contains(".p.") {
+            if test_name.contains(".p.") {
                 output += "  Pass (success case)\n";
-            } else if test.contains(".f.") {
+            } else if test_name.contains(".f.") {
                 output += "  Fail (failure case)\n";
-            } else if test.contains(".flaky") {
+            } else if test_name.contains(".flaky") {
                 if rand::thread_rng().gen::<bool>() {
                     output += "  Fail (failure case)\n";
                 } else {
                     output += "  Pass (success)\n";
                 }
-            } else if test.contains(".s.") {
+            } else if test_name.contains(".s.") {
                 output += "  NotSupported (skip case)\n";
-            } else if test.contains(".c.") {
+            } else if test_name.contains(".c.") {
                 // In a crash, the output just stops before we get a result and
                 // the process returns an error code.  parse_deqp_results() just
                 // handles the deqp output unexpectedly ending as a crash.
                 break;
             } else {
-                unimplemented!("unknown mock test name {}", test)
+                unimplemented!("unknown mock test name {}", test_name)
             }
         }
 
         let mut deqp_results = parse_deqp::parse_deqp_results(output.as_bytes())?;
         if let Some(test) = timeout_test {
             deqp_results.push(DeqpTestResult {
-                name: test,
+                name: test.name().to_string(),
                 status: DeqpStatus::Timeout,
                 duration: Duration::new(0, 0),
             });
@@ -736,7 +794,7 @@ impl Deqp for DeqpMock {
         };
         Ok(deqp_results
             .into_iter()
-            .map(|x| self.translate_result(x, &caselist_state))
+            .map(|x| self.translate_result(x, &caselist_state, &tests))
             .collect())
     }
 
@@ -758,7 +816,7 @@ mod tests {
     use super::*;
     use std::io::Cursor;
 
-    fn mocked_parallel_deqp(tests: Vec<String>) -> RunnerResults {
+    fn mocked_parallel_deqp(tests: Vec<TestCase>) -> RunnerResults {
         let deqp = DeqpMock::new();
         parallel_deqp(&deqp, tests).unwrap()
     }
@@ -771,7 +829,7 @@ mod tests {
     fn many_passes() {
         let mut tests = Vec::new();
         for i in 0..1000 {
-            tests.push(format!("dEQP-GLES2.test.p.{}", i));
+            tests.push(TestCase::Deqp(format!("dEQP-GLES2.test.p.{}", i)));
         }
 
         let results = mocked_parallel_deqp(tests);
@@ -781,9 +839,9 @@ mod tests {
     fn many_passes_and_a_fail() {
         let mut tests = Vec::new();
         for i in 0..1000 {
-            tests.push(format!("dEQP-GLES2.test.p.{}", i));
+            tests.push(TestCase::Deqp(format!("dEQP-GLES2.test.p.{}", i)));
         }
-        tests.push("dEQP-GLES2.test.f.foo".to_string());
+        tests.push(TestCase::Deqp("dEQP-GLES2.test.f.foo".to_string()));
 
         let results = mocked_parallel_deqp(tests);
         assert_eq!(results.result_counts.pass, 1000);
@@ -798,13 +856,13 @@ mod tests {
     fn crash() {
         let mut tests = Vec::new();
         for i in 0..50 {
-            tests.push(format!("dEQP-GLES2.test.{}.p.foo", i));
+            tests.push(TestCase::Deqp(format!("dEQP-GLES2.test.{}.p.foo", i)));
         }
 
-        tests.push("dEQP-GLES2.test.50.c.foo".to_string());
+        tests.push(TestCase::Deqp("dEQP-GLES2.test.50.c.foo".to_string()));
 
         for i in 51..100 {
-            tests.push(format!("dEQP-GLES2.test.{}.p.foo", i));
+            tests.push(TestCase::Deqp(format!("dEQP-GLES2.test.{}.p.foo", i)));
         }
 
         let results = mocked_parallel_deqp(tests);
@@ -821,9 +879,9 @@ mod tests {
         let mut tests = Vec::new();
         for i in 0..20 {
             if i % 7 == 1 {
-                tests.push(format!("dEQP-GLES2.test.{}.timeout.foo", i));
+                tests.push(TestCase::Deqp(format!("dEQP-GLES2.test.{}.timeout.foo", i)));
             } else {
-                tests.push(format!("dEQP-GLES2.test.{}.p.foo", i));
+                tests.push(TestCase::Deqp(format!("dEQP-GLES2.test.{}.p.foo", i)));
             }
         }
 
@@ -841,9 +899,9 @@ mod tests {
     fn skip_crash() {
         let mut tests = Vec::new();
         for i in 0..100 {
-            tests.push(format!("dEQP-GLES2.test.p.{}", i));
+            tests.push(TestCase::Deqp(format!("dEQP-GLES2.test.p.{}", i)));
         }
-        tests.push("dEQP-GLES2.test.c.foo".to_string());
+        tests.push(TestCase::Deqp("dEQP-GLES2.test.c.foo".to_string()));
 
         let results = parallel_deqp(
             DeqpMock::new().with_skips(
@@ -871,10 +929,10 @@ dEQP-GLES2.test.c.*
     fn flake_handling() {
         let mut tests = Vec::new();
         for i in 0..100 {
-            tests.push(format!("dEQP-GLES2.test.p.{}", i));
+            tests.push(TestCase::Deqp(format!("dEQP-GLES2.test.p.{}", i)));
         }
         for i in 0..2 {
-            tests.push(format!("dEQP-GLES2.test.flaky.{}", i));
+            tests.push(TestCase::Deqp(format!("dEQP-GLES2.test.flaky.{}", i)));
         }
 
         {
@@ -933,13 +991,13 @@ dEQP-GLES2.test.c.*
     fn baseline() {
         let mut tests = Vec::new();
         for i in 0..10 {
-            tests.push(format!("dEQP-GLES2.test.p.{}", i));
+            tests.push(TestCase::Deqp(format!("dEQP-GLES2.test.p.{}", i)));
         }
         for i in 0..4 {
-            tests.push(format!("dEQP-GLES2.test.f.{}", i));
+            tests.push(TestCase::Deqp(format!("dEQP-GLES2.test.f.{}", i)));
         }
         for i in 0..2 {
-            tests.push(format!("dEQP-GLES2.test.c.{}", i));
+            tests.push(TestCase::Deqp(format!("dEQP-GLES2.test.c.{}", i)));
         }
 
         let results = parallel_deqp(
@@ -965,9 +1023,9 @@ dEQP-GLES2.test.c.1,Crash",
     fn missing() {
         let mut tests = Vec::new();
         for i in 0..100 {
-            tests.push(format!("dEQP-GLES2.test.p.{}", i));
+            tests.push(TestCase::Deqp(format!("dEQP-GLES2.test.p.{}", i)));
         }
-        tests.push("dEQP-GLES2.test.m.foo".to_string());
+        tests.push(TestCase::Deqp("dEQP-GLES2.test.m.foo".to_string()));
 
         let results = mocked_parallel_deqp(tests);
         assert_eq!(results.result_counts.pass, 100);
@@ -980,7 +1038,7 @@ dEQP-GLES2.test.c.1,Crash",
 
     fn add_result(results: &mut RunnerResults, test: &str, status: RunnerStatus) {
         results.record_result(RunnerResult {
-            test: test.to_string(),
+            test: TestCase::Deqp(test.to_string()),
             status,
             duration: Duration::new(0, 0),
         });
@@ -1017,18 +1075,18 @@ dEQP-GLES2.test.c.1,Crash",
     fn results_serialization() {
         let mut tests = Vec::new();
         for i in 0..50 {
-            tests.push(format!("dEQP-GLES2.test.p.{}", i));
+            tests.push(TestCase::Deqp(format!("dEQP-GLES2.test.p.{}", i)));
         }
         for i in 0..30 {
-            tests.push(format!("dEQP-GLES2.test.f.{}", i));
+            tests.push(TestCase::Deqp(format!("dEQP-GLES2.test.f.{}", i)));
         }
         for i in 0..20 {
-            tests.push(format!("dEQP-GLES2.test.s.{}", i));
+            tests.push(TestCase::Deqp(format!("dEQP-GLES2.test.s.{}", i)));
         }
         for i in 0..10 {
-            tests.push(format!("dEQP-GLES2.test.m.{}", i));
+            tests.push(TestCase::Deqp(format!("dEQP-GLES2.test.m.{}", i)));
         }
-        tests.push("dEQP-GLES2.test.c.foo".to_string());
+        tests.push(TestCase::Deqp("dEQP-GLES2.test.c.foo".to_string()));
         let results = mocked_parallel_deqp(tests);
 
         let mut results_file = Cursor::new(Vec::new());
