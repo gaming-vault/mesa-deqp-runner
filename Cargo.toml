@@ -17,6 +17,11 @@ path = "src/lib.rs"
 name = "deqp-runner"
 path = "src/bin.rs"
 
+[[bin]]
+name = "piglit-runner"
+path = "src/bin/piglit.rs"
+
+
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [[bench]]
