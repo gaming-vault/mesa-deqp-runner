@@ -106,6 +106,9 @@ pub struct Run {
         help = "Skips the first N-1 tests in the test list before applying --fraction (useful for running N/M fraciton of the test list across multiple devices)."
     )]
     fraction_start: usize,
+
+    #[structopt(short = "v", long = "verbose", parse(from_occurrences))]
+    verbose: usize,
 }
 
 fn parse_piglit_xml(piglit_folder: &std::path::Path, profile: &str) -> Result<Vec<TestCase>> {
@@ -124,12 +127,19 @@ where
 }
 
 fn main() -> Result<()> {
-    stderrlog::new().module(module_path!()).init().unwrap();
-
     let opts = Opts::from_args();
 
     match opts.subcmd {
         SubCommand::Run(run) => {
+            stderrlog::new()
+                .module(module_path!())
+                .module("deqp_runner")
+                .module("runner_results")
+                .module("parse_piglit")
+                .verbosity(run.verbose)
+                .init()
+                .unwrap();
+
             if run.jobs > 0 {
                 // Add an extra job because we always spawn the results collection thread first
                 rayon::ThreadPoolBuilder::new()
