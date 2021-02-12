@@ -63,7 +63,6 @@ where
     B: Read,
 {
     let deqp_output = BufReader::new(deqp_output);
-    // TODO: Timeout handling around the BufRead
     let mut current_test: Option<(String, Instant)> = None;
     lazy_static! {
         static ref TEST_RE: Regex = Regex::new("Test case '(.*)'..").unwrap();
