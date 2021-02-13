@@ -447,15 +447,16 @@ impl Deqp for DeqpCommand {
             .with_context(|| format!("Failed to spawn {}", &self.deqp.display()))?;
 
         let stdout = child.stdout.take().context("opening stdout")?;
-        let mut deqp_results = parse_deqp::parse_deqp_results_with_timeout(stdout, self.timeout)
-            .context("parsing results")?;
+        let deqp_results = parse_deqp::parse_deqp_results_with_timeout(stdout, self.timeout);
 
         // The child should have run to completion based on parse_deqp_results() consuming its output,
-        // but if we had a timeout then we want to kill this run.
+        // but if we had a timeout or parse failure then we want to kill this run.
         let _ = child.kill();
 
         // Make sure we reap the child process.
         child.wait()?;
+
+        let mut deqp_results = deqp_results.context("parsing results")?;
 
         let stderr = BufReader::new(child.stderr.as_mut().context("opening stderr")?);
         for line in stderr.lines() {
