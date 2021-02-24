@@ -211,7 +211,9 @@ pub trait Deqp {
                             remaining_tests
                                 .iter()
                                 .position(|x| *x == result.test)
-                                .context("Finding deqp test name in test list")?,
+                                .with_context(|| {
+                                    format!("Finding deqp test name {} in test list", result.test)
+                                })?,
                         );
                         caselist_results.push(result);
                     }
