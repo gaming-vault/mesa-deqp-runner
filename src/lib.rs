@@ -1,6 +1,7 @@
 #[macro_use]
 extern crate lazy_static;
 mod parse_deqp;
+pub mod parse_piglit;
 mod runner_results;
 
 pub use runner_results::*;
@@ -233,6 +234,7 @@ pub trait Deqp {
                         self.see_more(&caselist_state)
                     );
 
+                    println!("{:?}", e);
                     for test in remaining_tests {
                         caselist_results.push(RunnerResult {
                             test,
@@ -286,9 +288,27 @@ pub struct DeqpCommand {
     pub min_tests_per_group: usize,
 }
 
+pub struct PiglitCommand {
+    pub piglit_folder: PathBuf,
+    pub profile: String,
+    pub output_dir: PathBuf,
+    pub skips: Option<RegexSet>,
+    pub flakes: Option<RegexSet>,
+    pub baseline: RunnerResults,
+    pub timeout: Duration,
+}
+
+#[derive(Debug, Eq, PartialEq, Clone)]
+pub struct PiglitTest {
+    pub name: String,
+    pub binary: String,
+    pub args: Vec<String>,
+}
+
 #[derive(Clone, Debug)]
 pub enum TestCase {
     Deqp(String),
+    Piglit(PiglitTest),
 }
 
 impl Ord for TestCase {
@@ -315,6 +335,7 @@ impl TestCase {
     fn name(&self) -> &String {
         match self {
             TestCase::Deqp(name) => &name,
+            TestCase::Piglit(test) => &test.name,
         }
     }
 }
@@ -323,6 +344,7 @@ impl AsRef<str> for TestCase {
     fn as_ref(&self) -> &str {
         match self {
             TestCase::Deqp(name) => &name,
+            TestCase::Piglit(test) => &test.name,
         }
     }
 }
@@ -617,6 +639,140 @@ impl Deqp for DeqpCommand {
 
     fn qpa_to_xml(&self) -> Option<&PathBuf> {
         self.qpa_to_xml.as_ref()
+    }
+}
+
+impl Deqp for PiglitCommand {
+    fn run<S: AsRef<TestCase>, I: IntoIterator<Item = S>>(
+        &self,
+        caselist_state: &CaselistState,
+        tests_o: I,
+    ) -> Result<Vec<RunnerResult>> {
+        let mut bin_path = self.piglit_folder.clone();
+        bin_path.push("bin");
+
+        let mut tests: Vec<TestCase> = Vec::new();
+        for test in tests_o {
+            tests.push(test.as_ref().clone());
+        }
+
+        let mut results: Vec<RunnerResult> = Vec::new();
+        for test in &tests {
+            let test = match test {
+                TestCase::Piglit(t) => t,
+                _ => panic!("Invalid case"),
+            };
+
+            let log_path = self.output_dir.join(
+                format!(
+                    "c{}.r{}.log",
+                    caselist_state.caselist_id, caselist_state.run_id
+                )
+                .as_str(),
+            );
+
+            let mut command = Command::new(bin_path.join(Path::new(&test.binary)));
+            command
+                .current_dir(&self.piglit_folder)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .stdin(Stdio::null())
+                .args(&test.args)
+                .env("PIGLIT_PLATFORM", "gbm")
+                .env("MESA_GLSL_CACHE_DISABLE", "1")
+                .env("MESA_DEBUG", "silent")
+                .env("PIGLIT_NO_FAST_SKIP", "1")
+                .env("PIGLIT_SOURCE_DIR", &self.piglit_folder);
+
+            let piglit_result = match command
+                .spawn()
+                .with_context(|| format!("Failed to spawn {}", &test.binary))
+            {
+                Ok(mut child) => {
+                    let stdout = child.stdout.take().context("opening stdout")?;
+
+                    let command_line = format!("{:?}", command);
+
+                    let r = parse_piglit::parse_piglit_results_with_timeout(
+                        &test.name,
+                        stdout,
+                        self.timeout,
+                        &log_path,
+                        &command_line,
+                    )
+                    .context("parsing results")?;
+
+                    // The child should have run to completion based on parse_piglit_results()
+                    // consuming its output, but if we had a timeout then we want to kill this run.
+                    let _ = child.kill();
+
+                    // Make sure we reap the child process.
+                    child.wait()?;
+
+                    r
+                }
+                Err(_e) => DeqpTestResult {
+                    name: test.name.to_string(),
+                    status: DeqpStatus::Fail,
+                    duration: std::time::Duration::new(0, 0),
+                },
+            };
+
+            results.push(self.translate_result(piglit_result, &caselist_state, &tests));
+        }
+
+        Ok(results)
+    }
+
+    fn see_more(&self, caselist_state: &CaselistState) -> String {
+        let log_path = self.output_dir.join(
+            format!(
+                "c{}.r{}.log",
+                caselist_state.caselist_id, caselist_state.run_id
+            )
+            .as_str(),
+        );
+        format!("See {:?}", log_path)
+    }
+
+    fn status_update(&self, results: &RunnerResults, total_tests: u32) {
+        let duration = results.time.elapsed();
+
+        print!(
+            "{}, Duration: {duration}",
+            results.result_counts,
+            duration = HMSDuration(duration),
+        );
+
+        // If we have some tests completed, use that to estimate remaining runtime.
+        let duration = duration.as_secs_f32();
+        if results.result_counts.total != 0 {
+            let average_test_time = duration / results.result_counts.total as f32;
+            let remaining = average_test_time * (total_tests - results.result_counts.total) as f32;
+
+            print!(
+                ", Remaining: {}",
+                HMSDuration(Duration::from_secs_f32(remaining))
+            );
+        }
+
+        println!();
+    }
+
+    fn skips(&self) -> Option<&RegexSet> {
+        self.skips.as_ref()
+    }
+
+    fn flakes(&self) -> Option<&RegexSet> {
+        self.flakes.as_ref()
+    }
+
+    fn baseline(&self) -> &RunnerResults {
+        &self.baseline
+    }
+
+    fn tests_per_group(&self) -> usize {
+        10
     }
 }
 
