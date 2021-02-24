@@ -31,7 +31,109 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 use timeout_readwrite::TimeoutReader;
 
+use crate::parse_deqp::{DeqpStatus, DeqpTestResult};
 use crate::TestCase;
+
+impl DeqpStatus {
+    // Parses the status name from piglit's output.
+    fn from_piglit_str(input: &str) -> Result<DeqpStatus, anyhow::Error> {
+        match input {
+            "pass" => Ok(DeqpStatus::Pass),
+            "fail" => Ok(DeqpStatus::Fail),
+            "warn" => Ok(DeqpStatus::CompatibilityWarning),
+            "crash" => Ok(DeqpStatus::Crash),
+            "skip" => Ok(DeqpStatus::NotSupported),
+            "timeout" => Ok(DeqpStatus::Timeout),
+            _ => anyhow::bail!("unknown piglit status '{}'", input),
+        }
+    }
+}
+
+#[allow(dead_code)]
+pub fn parse_piglit_results<B>(
+    test_name: &str,
+    piglit_output: B,
+    logs_path: Option<&Path>,
+    command_line: &str,
+) -> Result<DeqpTestResult>
+where
+    B: Read,
+{
+    let piglit_output = BufReader::new(piglit_output);
+    lazy_static! {
+        static ref STATUS_RE: Regex = Regex::new("PIGLIT: \\{\"result\": \"(.*)\" \\}").unwrap();
+    }
+
+    let mut lines = Vec::new();
+
+    // Skip subtest parsing: the runner expects results' name to match the test case names.
+    // If a subtest fails, the whole test reports a failure, and the logs will help to understand
+    // which subtest(s) failed.
+    let mut status = DeqpStatus::Pass;
+
+    let startup = Instant::now();
+
+    for line in piglit_output.lines() {
+        let line = match line {
+            Ok(line) => line,
+            Err(e) => {
+                if logs_path.is_some() {
+                    let mut file = File::create(logs_path.unwrap())?;
+                    file.write_all(test_name.as_bytes())?;
+                    file.write_all(b"\n\n")?;
+                    file.write_all(command_line.as_bytes())?;
+                }
+                return Err(e).context("Reading from piglit");
+            }
+        };
+
+        if let Some(cap) = STATUS_RE.captures(&line) {
+            let s = DeqpStatus::from_piglit_str(&cap[1])?;
+            status = match s {
+                DeqpStatus::Pass | DeqpStatus::NotSupported => status,
+                _ => s,
+            };
+        }
+
+        lines.push(line);
+    }
+
+    if status != DeqpStatus::Pass && logs_path.is_some() {
+        let mut file = File::create(logs_path.unwrap())?;
+        file.write_all(test_name.as_bytes())?;
+        file.write_all(b"\n\n")?;
+        file.write_all(command_line.as_bytes())?;
+        file.write_all(b"\n\n")?;
+        for l in lines {
+            file.write_all(l.as_bytes())?;
+            file.write_all(b"\n")?;
+        }
+    }
+
+    Ok(DeqpTestResult {
+        name: test_name.to_string(),
+        status,
+        duration: startup.elapsed(),
+    })
+}
+
+pub fn parse_piglit_results_with_timeout<B>(
+    test_name: &str,
+    deqp_output: B,
+    timeout: Duration,
+    logs_path: &Path,
+    command_line: &str,
+) -> Result<DeqpTestResult>
+where
+    B: Read + std::os::unix::io::AsRawFd,
+{
+    parse_piglit_results(
+        test_name,
+        TimeoutReader::new(deqp_output, timeout),
+        Some(logs_path),
+        command_line,
+    )
+}
 
 pub fn read_profile_file(piglit_folder: &std::path::Path, profile: &str) -> String {
     // TODO: Don't read no_isolation version: deqp-runner is the one dispatching
@@ -200,4 +302,84 @@ pub fn parse_piglit_xml_testlist(
     }
 
     Ok(tests)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    #[test]
+    fn parse_command_and_args() {
+        let xml = "
+            <Test type=\"gl\" name=\"testname\">
+                <option name=\"command\" value=\"['path/to/binary', 'arg1', '', 'arg2']\" />
+            </Test>";
+        let expected = crate::PiglitTest {
+            name: "testname".to_string(),
+            binary: "path/to/binary".to_string(),
+            args: vec!["arg1".to_string(), "arg2".to_string()],
+        };
+        let dummy_path = PathBuf::from(".");
+
+        assert_eq!(
+            parse_piglit_xml_testlist(&dummy_path, &xml).unwrap()[0],
+            TestCase::Piglit(expected)
+        );
+    }
+
+    fn result(name: &str, status: DeqpStatus) -> DeqpTestResult {
+        DeqpTestResult {
+            name: name.to_string(),
+            status,
+            duration: Duration::new(0, 0),
+        }
+    }
+
+    #[test]
+    fn parse_statuses() {
+        let output = "
+PIGLIT: {\"result\": \"pass\" }";
+
+        assert_eq!(
+            parse_piglit_results("test-name", &mut output.as_bytes(), None, "").unwrap(),
+            result("test-name", DeqpStatus::Pass),
+        );
+    }
+
+    #[test]
+    fn parse_subtests() {
+        let output = "
+PIGLIT: {\"enumerate subtests\": [\"Check valid integer border color values\", \"Check invalid integer border color values\", \"Check valid float border color values\", \"Check invalid float border color values\"]}
+PIGLIT: {\"subtest\": {\"Check valid integer border color values\" : \"pass\"}}
+Mesa: User error: GL_INVALID_OPERATION in glGetTextureSamplerHandleARB(invalid border color)
+Mesa: User error: GL_INVALID_OPERATION in glGetTextureSamplerHandleARB(invalid border color)
+Mesa: User error: GL_INVALID_OPERATION in glGetTextureSamplerHandleARB(invalid border color)
+Mesa: User error: GL_INVALID_OPERATION in glGetTextureSamplerHandleARB(invalid border color)
+Mesa: User error: GL_INVALID_OPERATION in glGetTextureSamplerHandleARB(invalid border color)
+Mesa: User error: GL_INVALID_OPERATION in glGetTextureSamplerHandleARB(invalid border color)
+Mesa: User error: GL_INVALID_OPERATION in glGetTextureSamplerHandleARB(invalid border color)
+PIGLIT: {\"subtest\": {\"Check invalid integer border color values\" : \"fail\"}}
+PIGLIT: {\"subtest\": {\"Check valid float border color values\" : \"skip\"}}
+Mesa: User error: GL_INVALID_OPERATION in glGetTextureSamplerHandleARB(invalid border color)
+Mesa: User error: GL_INVALID_OPERATION in glGetTextureSamplerHandleARB(invalid border color)
+Mesa: User error: GL_INVALID_OPERATION in glGetTextureSamplerHandleARB(invalid border color)
+Mesa: User error: GL_INVALID_OPERATION in glGetTextureSamplerHandleARB(invalid border color)
+Mesa: User error: GL_INVALID_OPERATION in glGetTextureSamplerHandleARB(invalid border color)
+Mesa: User error: GL_INVALID_OPERATION in glGetTextureSamplerHandleARB(invalid border color)
+Mesa: User error: GL_INVALID_OPERATION in glGetTextureSamplerHandleARB(invalid border color)
+PIGLIT: {\"subtest\": {\"Check invalid float border color values\" : \"warn\"}}
+PIGLIT: {\"result\": \"pass\" }";
+
+        assert_eq!(
+            parse_piglit_results(
+                "arb_bindless_texture-border-color",
+                &mut output.as_bytes(),
+                None,
+                ""
+            )
+            .unwrap(),
+            result("arb_bindless_texture-border-color", DeqpStatus::Pass)
+        );
+    }
 }
