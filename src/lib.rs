@@ -65,7 +65,7 @@ pub trait Deqp {
     fn baseline(&self) -> &RunnerResults;
 
     fn min_tests_per_group(&self) -> usize {
-        1
+        20
     }
     fn tests_per_group(&self) -> usize {
         500
