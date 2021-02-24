@@ -770,16 +770,21 @@ mod tests {
     #[test]
     fn crash() {
         let mut tests = Vec::new();
-        for i in 0..100 {
-            tests.push(format!("dEQP-GLES2.test.p.{}", i));
+        for i in 0..50 {
+            tests.push(format!("dEQP-GLES2.test.{}.p.foo", i));
         }
-        tests.push("dEQP-GLES2.test.c.foo".to_string());
+
+        tests.push("dEQP-GLES2.test.50.c.foo".to_string());
+
+        for i in 51..100 {
+            tests.push(format!("dEQP-GLES2.test.{}.p.foo", i));
+        }
 
         let results = mocked_parallel_deqp(tests);
-        assert_eq!(results.result_counts.pass, 100);
+        assert_eq!(results.result_counts.pass, 99);
         assert_eq!(results.result_counts.crash, 1);
         assert_eq!(
-            result_status(&results, "dEQP-GLES2.test.c.foo"),
+            result_status(&results, "dEQP-GLES2.test.50.c.foo"),
             RunnerStatus::Crash
         );
     }
