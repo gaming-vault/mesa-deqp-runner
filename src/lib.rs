@@ -681,19 +681,19 @@ impl Deqp for DeqpMock {
 
             output = format!("{}Test case '{}'..\n", output, test);
 
-            if test.contains("dEQP-GLES2.test.p.") {
+            if test.contains(".p.") {
                 output += "  Pass (success case)\n";
-            } else if test.contains("dEQP-GLES2.test.f.") {
+            } else if test.contains(".f.") {
                 output += "  Fail (failure case)\n";
-            } else if test.contains("dEQP-GLES2.test.flaky.") {
+            } else if test.contains(".flaky") {
                 if rand::thread_rng().gen::<bool>() {
                     output += "  Fail (failure case)\n";
                 } else {
                     output += "  Pass (success)\n";
                 }
-            } else if test.contains("dEQP-GLES2.test.s.") {
+            } else if test.contains(".s.") {
                 output += "  NotSupported (skip case)\n";
-            } else if test.contains("dEQP-GLES2.test.c.") {
+            } else if test.contains(".c.") {
                 // In a crash, the output just stops before we get a result.
                 break;
             } else {
