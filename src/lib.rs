@@ -675,10 +675,26 @@ impl Deqp for DeqpMock {
 
         let mut output = String::from("dEQP Mock starting\n");
 
+        let mut timeout_test = None;
+
         for test in tests {
             // Missing tests won't appear in the output at all.
             if test.contains("dEQP-GLES2.test.m.") {
                 continue;
+            }
+
+            if test.contains(".timeout.") {
+                // In a timeout, the output just stops before we get a result,
+                // and then the reader throws a timeout error that
+                // parse_deqp_results() handles.
+                //
+                // Cooking up a custom timeout reader for unit tests feels like
+                // a lot of trouble, just record the test to be marked as a
+                // timeout after parsing the other parts of the deqp result
+                // string. parse_deqp_results() has some internal testing that
+                // it can generate a Timeout result using the timeout_reader.
+                timeout_test = Some(test);
+                break;
             }
 
             output = format!("{}Test case '{}'..\n", output, test);
@@ -696,14 +712,23 @@ impl Deqp for DeqpMock {
             } else if test.contains(".s.") {
                 output += "  NotSupported (skip case)\n";
             } else if test.contains(".c.") {
-                // In a crash, the output just stops before we get a result.
+                // In a crash, the output just stops before we get a result and
+                // the process returns an error code.  parse_deqp_results() just
+                // handles the deqp output unexpectedly ending as a crash.
                 break;
             } else {
                 unimplemented!("unknown mock test name {}", test)
             }
         }
 
-        let deqp_results = parse_deqp::parse_deqp_results(output.as_bytes())?;
+        let mut deqp_results = parse_deqp::parse_deqp_results(output.as_bytes())?;
+        if let Some(test) = timeout_test {
+            deqp_results.push(DeqpTestResult {
+                name: test,
+                status: DeqpStatus::Timeout,
+                duration: Duration::new(0, 0),
+            });
+        }
 
         let caselist_state = CaselistState {
             caselist_id: 0,
@@ -788,6 +813,26 @@ mod tests {
         assert_eq!(
             result_status(&results, "dEQP-GLES2.test.50.c.foo"),
             RunnerStatus::Crash
+        );
+    }
+
+    #[test]
+    fn timeout() {
+        let mut tests = Vec::new();
+        for i in 0..20 {
+            if i % 7 == 1 {
+                tests.push(format!("dEQP-GLES2.test.{}.timeout.foo", i));
+            } else {
+                tests.push(format!("dEQP-GLES2.test.{}.p.foo", i));
+            }
+        }
+
+        let results = mocked_parallel_deqp(tests);
+        assert_eq!(results.result_counts.pass, 17);
+        assert_eq!(results.result_counts.timeout, 3);
+        assert_eq!(
+            result_status(&results, "dEQP-GLES2.test.1.timeout.foo"),
+            RunnerStatus::Timeout
         );
     }
 
