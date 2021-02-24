@@ -324,4 +324,25 @@ Test case 'dEQP-GLES2.test.t'..
 
         child.kill().context("killing cat")
     }
+
+    #[test]
+    fn parse_turnip_stdout_mixup() -> Result<()> {
+        let output = include_bytes!("../resources/test/turnip-stdout-mixup.txt");
+        let results = parse_deqp_results(&mut output.as_ref())?;
+
+        for result in &results {
+            // Make sure parsing didn't mix up our stdout with some other lines.
+            assert!(result.name.starts_with("dEQP-VK."));
+        }
+
+        assert_eq!(
+            results[results.len() - 1].name,
+            "dEQP-VK.compute.device_group.device_index"
+        );
+        assert_eq!(results[results.len() - 1].status, DeqpStatus::Crash);
+
+        assert_eq!(results.len(), 347);
+
+        Ok(())
+    }
 }
