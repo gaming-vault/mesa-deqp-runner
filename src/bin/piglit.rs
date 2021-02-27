@@ -27,11 +27,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use structopt::StructOpt;
 
-use deqp_runner::parse_piglit::{ read_profile_file, parse_piglit_xml_testlist };
+use deqp_runner::parse_piglit::{parse_piglit_xml_testlist, read_profile_file};
 
 #[derive(Debug, StructOpt)]
 #[structopt(
-    version = "0.5.0",
     author = "Eric Anholt <eric@anholt.net>",
     about = "Runs piglit in parallel"
 )]
