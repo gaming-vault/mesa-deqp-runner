@@ -218,10 +218,7 @@ pub trait Deqp {
                                 .iter()
                                 .position(|x| *x == result.test)
                                 .with_context(|| {
-                                    format!(
-                                        "Finding deqp test name {} in test list",
-                                        result.test.name()
-                                    )
+                                    format!("Finding test name {} in test list", result.test.name())
                                 })?,
                         );
                         caselist_results.push(result);
@@ -229,7 +226,7 @@ pub trait Deqp {
                 }
                 Err(e) => {
                     error!(
-                        "Failure getting dEQP run results: {:#} ({})",
+                        "Failure getting run results: {:#} ({})",
                         e,
                         self.see_more(&caselist_state)
                     );
