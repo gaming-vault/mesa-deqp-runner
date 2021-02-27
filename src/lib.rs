@@ -678,8 +678,6 @@ impl Deqp for PiglitCommand {
                 .stderr(Stdio::piped())
                 .stdin(Stdio::null())
                 .args(&test.args)
-                .env("PIGLIT_PLATFORM", "gbm")
-                .env("MESA_GLSL_CACHE_DISABLE", "1")
                 .env("MESA_DEBUG", "silent")
                 .env("PIGLIT_NO_FAST_SKIP", "1")
                 .env("PIGLIT_SOURCE_DIR", &self.piglit_folder);
