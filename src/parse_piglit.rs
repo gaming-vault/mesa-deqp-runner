@@ -77,8 +77,8 @@ where
         let line = match line {
             Ok(line) => line,
             Err(e) => {
-                if logs_path.is_some() {
-                    let mut file = File::create(logs_path.unwrap())?;
+                if let Some(logs_path) = logs_path {
+                    let mut file = File::create(logs_path)?;
                     file.write_all(test_name.as_bytes())?;
                     file.write_all(b"\n\n")?;
                     file.write_all(command_line.as_bytes())?;
@@ -98,15 +98,17 @@ where
         lines.push(line);
     }
 
-    if status != DeqpStatus::Pass && logs_path.is_some() {
-        let mut file = File::create(logs_path.unwrap())?;
-        file.write_all(test_name.as_bytes())?;
-        file.write_all(b"\n\n")?;
-        file.write_all(command_line.as_bytes())?;
-        file.write_all(b"\n\n")?;
-        for l in lines {
-            file.write_all(l.as_bytes())?;
-            file.write_all(b"\n")?;
+    if status != DeqpStatus::Pass {
+        if let Some(logs_path) = logs_path {
+            let mut file = File::create(logs_path())?;
+            file.write_all(test_name.as_bytes())?;
+            file.write_all(b"\n\n")?;
+            file.write_all(command_line.as_bytes())?;
+            file.write_all(b"\n\n")?;
+            for l in lines {
+                file.write_all(l.as_bytes())?;
+                file.write_all(b"\n")?;
+            }
         }
     }
 
