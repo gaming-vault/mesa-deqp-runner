@@ -56,13 +56,10 @@ fn write_piglit_log(
     lines: &[String],
 ) -> Result<()> {
     let mut file = File::create(log_path)?;
-    file.write_all(test_name.as_bytes())?;
-    file.write_all(b"\n\n")?;
-    file.write_all(command_line.as_bytes())?;
-    file.write_all(b"\n\n")?;
+    write!(file, "{}\n\n", test_name)?;
+    write!(file, "{}\n\n", command_line)?;
     for l in lines {
-        file.write_all(l.as_bytes())?;
-        file.write_all(b"\n")?;
+        writeln!(file, "{}", l)?;
     }
 
     Ok(())
