@@ -49,6 +49,25 @@ impl DeqpStatus {
     }
 }
 
+fn write_piglit_log(
+    log_path: &Path,
+    test_name: &str,
+    command_line: &str,
+    lines: &[String],
+) -> Result<()> {
+    let mut file = File::create(log_path)?;
+    file.write_all(test_name.as_bytes())?;
+    file.write_all(b"\n\n")?;
+    file.write_all(command_line.as_bytes())?;
+    file.write_all(b"\n\n")?;
+    for l in lines {
+        file.write_all(l.as_bytes())?;
+        file.write_all(b"\n")?;
+    }
+
+    Ok(())
+}
+
 #[allow(dead_code)]
 pub fn parse_piglit_results<B>(
     test_name: &str,
@@ -78,10 +97,8 @@ where
             Ok(line) => line,
             Err(e) => {
                 if let Some(logs_path) = logs_path {
-                    let mut file = File::create(logs_path)?;
-                    file.write_all(test_name.as_bytes())?;
-                    file.write_all(b"\n\n")?;
-                    file.write_all(command_line.as_bytes())?;
+                    write_piglit_log(logs_path, test_name, command_line, &lines)
+                        .context("writing piglit test log")?;
                 }
 
                 if let std::io::ErrorKind::TimedOut = e.kind() {
@@ -109,15 +126,8 @@ where
 
     if status != DeqpStatus::Pass {
         if let Some(logs_path) = logs_path {
-            let mut file = File::create(logs_path())?;
-            file.write_all(test_name.as_bytes())?;
-            file.write_all(b"\n\n")?;
-            file.write_all(command_line.as_bytes())?;
-            file.write_all(b"\n\n")?;
-            for l in lines {
-                file.write_all(l.as_bytes())?;
-                file.write_all(b"\n")?;
-            }
+            write_piglit_log(logs_path, test_name, command_line, &lines)
+                .context("writing piglit test log")?;
         }
     }
 
