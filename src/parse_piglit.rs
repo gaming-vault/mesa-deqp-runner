@@ -83,6 +83,15 @@ where
                     file.write_all(b"\n\n")?;
                     file.write_all(command_line.as_bytes())?;
                 }
+
+                if let std::io::ErrorKind::TimedOut = e.kind() {
+                    return Ok(DeqpTestResult {
+                        name: test_name.to_string(),
+                        status: DeqpStatus::Timeout,
+                        duration: startup.elapsed(),
+                    });
+                }
+
                 return Err(e).context("Reading from piglit");
             }
         };
@@ -123,7 +132,7 @@ pub fn parse_piglit_results_with_timeout<B>(
     test_name: &str,
     deqp_output: B,
     timeout: Duration,
-    logs_path: &Path,
+    logs_path: Option<&Path>,
     command_line: &str,
 ) -> Result<DeqpTestResult>
 where
@@ -132,7 +141,7 @@ where
     parse_piglit_results(
         test_name,
         TimeoutReader::new(deqp_output, timeout),
-        Some(logs_path),
+        logs_path,
         command_line,
     )
 }
@@ -310,6 +319,7 @@ pub fn parse_piglit_xml_testlist(
 mod tests {
     use super::*;
     use std::path::PathBuf;
+    use std::process::{Command, Stdio};
 
     #[test]
     fn parse_command_and_args() {
@@ -383,5 +393,54 @@ PIGLIT: {\"result\": \"pass\" }";
             .unwrap(),
             result("arb_bindless_texture-border-color", DeqpStatus::Pass)
         );
+    }
+
+    fn timeout_test(test_name: &str, output: &str) -> Result<DeqpTestResult> {
+        let mut child = Command::new("cat")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+
+        let mut stdin = std::io::BufWriter::new(child.stdin.take().unwrap());
+
+        stdin.write_all(output.as_bytes()).unwrap();
+        stdin.flush().unwrap();
+
+        let stdout = child.stdout.take().context("opening stdout")?;
+
+        let result = parse_piglit_results_with_timeout(
+            test_name,
+            stdout,
+            Duration::new(0, 100_000_000),
+            None,
+            "piglit-test-timeout",
+        );
+
+        child.kill().context("killing cat")?;
+
+        result
+    }
+
+    #[test]
+    fn parse_timeout_no_result() -> Result<()> {
+        assert_eq!(
+            timeout_test("piglit@test_timeout@no_result", "Starting piglit test...\n")?,
+            result("piglit@test_timeout@no_result", DeqpStatus::Timeout),
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn parse_timeout_result() -> Result<()> {
+        assert_eq!(
+            timeout_test(
+                "piglit@test_timeout@no_result",
+                r#"PIGLIT: {"result": "pass" }"#
+            )?,
+            result("piglit@test_timeout@no_result", DeqpStatus::Timeout),
+        );
+        Ok(())
     }
 }

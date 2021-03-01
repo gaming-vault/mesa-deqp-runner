@@ -692,7 +692,7 @@ impl Deqp for PiglitCommand {
                         &test.name,
                         stdout,
                         self.timeout,
-                        &log_path,
+                        Some(&log_path),
                         &command_line,
                     )
                     .context("parsing results")?;
