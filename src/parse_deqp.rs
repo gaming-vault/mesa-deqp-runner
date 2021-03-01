@@ -313,7 +313,7 @@ Test case 'dEQP-GLES2.test.t'..
         let stdout = child.stdout.take().context("opening stdout")?;
 
         assert_eq!(
-            parse_deqp_results_with_timeout(stdout, Duration::new(1, 0))
+            parse_deqp_results_with_timeout(stdout, Duration::new(0, 100_000_000))
                 .context("parsing results")
                 .unwrap(),
             vec![
