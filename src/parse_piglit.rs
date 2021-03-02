@@ -220,24 +220,21 @@ fn parse_piglit_command(test_name: &str, test_type: &str, command: &str) -> Resu
     // The slice strips out the "[]" wrapping the python array dump encoded as
     // an XML string, then we strip off the single quotes around each array element
     // separated by ','.  This still feels fragile.
-    let mut all: Vec<String> = command[1..(len - 1)]
+    let mut all = command[1..(len - 1)]
         .split(',')
-        .map(|arg| arg.replace("'", ""))
+        .map(|arg| arg.replace("'", ""));
+    let binary = all.next().context("Getting binary")?;
+    let mut args: Vec<String> = all
+        .map(|arg| arg.trim().to_string())
+        .filter(|arg| !arg.is_empty())
+        .map(|arg| {
+            if test_type == "gl_builtin" {
+                format!("tests/{}", arg)
+            } else {
+                arg
+            }
+        })
         .collect();
-    let binary = all.remove(0);
-
-    let mut args = Vec::new();
-
-    for a in all {
-        let m = a.trim();
-        if !m.is_empty() {
-            match test_type {
-                // piglit's BuiltInConstantsTest() appends tests/, so mimic that.
-                "gl_builtin" => args.push(format!("tests/{}", m).to_string()),
-                _ => args.push(m.to_string()),
-            };
-        }
-    }
 
     if binary != "glslparsertest" {
         args.push("-fbo".to_string()); // run_concurrent?
@@ -246,7 +243,7 @@ fn parse_piglit_command(test_name: &str, test_type: &str, command: &str) -> Resu
 
     Ok(TestCase::Piglit(crate::PiglitTest {
         name: test_name.to_string(),
-        binary: binary.trim().to_string(),
+        binary,
         args,
     }))
 }
