@@ -216,16 +216,20 @@ pub fn read_profile_file(piglit_folder: &std::path::Path, profile: &str) -> Resu
     }
 }
 
-fn find_option_value(node: &roxmltree::Node, name: &str) -> Option<String> {
-    let nodes: Vec<roxmltree::Node> = node
-        .children()
-        .filter(|n| n.has_tag_name("option") && n.attribute("name").unwrap() == name)
-        .collect();
-    match nodes.len() {
-        1 => Some(nodes[0].attribute("value").unwrap().to_string()),
-        0 => None,
-        _ => panic!("Option has more than 1 value ({:?} values)", nodes.len()),
+fn get_option_value(node: &roxmltree::Node, name: &str) -> Result<String> {
+    let mut children = node.children().filter(|x| x.has_tag_name("option"));
+    let option_node = children
+        .find(|x| x.attribute("name") == Some(name))
+        .with_context(|| format!("Getting option {}", name))?;
+
+    if children.any(|x| x.attribute("name") == Some(name)) {
+        anyhow::bail!("More than one option named {}", name);
     }
+
+    Ok(option_node
+        .attribute("value")
+        .with_context(|| format!("getting option {} value", name))?
+        .to_string())
 }
 
 fn parse_piglit_command(test_name: &str, test_type: &str, command: &str) -> Result<TestCase> {
@@ -278,7 +282,7 @@ pub fn parse_piglit_xml_testlist(
         if let Some(name) = test.text() {
             info!("Found subprofile: {:?}", name);
             let content = read_profile_file(folder, &name)?;
-            for t in parse_piglit_xml_testlist(folder, &content).unwrap() {
+            for t in parse_piglit_xml_testlist(folder, &content)? {
                 tests.push(t);
             }
         }
@@ -286,7 +290,10 @@ pub fn parse_piglit_xml_testlist(
 
     for test in doc.descendants().filter(|n| n.has_tag_name("Test")) {
         /* Replace ',' to avoid conflicts in the csv file */
-        let test_name = test.attribute("name").unwrap().replace(",", "-");
+        let test_name = test
+            .attribute("name")
+            .context("getting test name")?
+            .replace(",", "-");
 
         match test.attribute("type") {
             // multi_shader implements the same feature as deqp-runner: grouping test runs in a
@@ -334,22 +341,15 @@ pub fn parse_piglit_xml_testlist(
                     name: test_name,
                     binary: "asmparsertest".to_string(),
                     args: vec![
-                        find_option_value(&test, "type_")
-                            .context("getting asmparsertest type")?
-                            .replace("'", ""),
-                        find_option_value(&test, "filename")
-                            .context("getting asmparsertest filename")?
-                            .replace("'", ""),
+                        get_option_value(&test, "type_")?.replace("'", ""),
+                        get_option_value(&test, "filename")?.replace("'", ""),
                     ],
                 }));
             }
 
             Some(test_type) => {
-                if let Some(command) = find_option_value(&test, &"command") {
-                    tests.push(parse_piglit_command(&test_name, test_type, &command)?);
-                } else {
-                    anyhow::bail!("No command found for {}", test_name);
-                }
+                let command = get_option_value(&test, &"command").context("parsing command")?;
+                tests.push(parse_piglit_command(&test_name, test_type, &command)?);
             }
 
             None => anyhow::bail!("No test type specified for {}", test_name),
