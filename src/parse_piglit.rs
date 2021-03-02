@@ -262,7 +262,7 @@ fn parse_piglit_command(test_name: &str, test_type: &str, command: &str) -> Resu
         })
         .collect();
 
-    if binary != "glslparsertest" {
+    if test_type != "glsl_parser" {
         args.push("-fbo".to_string()); // run_concurrent?
         args.push("-auto".to_string());
     }
@@ -414,6 +414,32 @@ mod tests {
                 args: vec![
                     "ARBfp1.0".to_string(),
                     "tests/asmparsertest/shaders/ARBfp1.0/cos-03.txt".to_string()
+                ],
+            })
+        );
+    }
+
+    #[test]
+    fn parse_glslparsertest() {
+        let xml = r#"
+        <Test type="glsl_parser" name="spec@ext_clip_cull_distance@preprocessor@disabled-defined-es.comp">
+        <option name="shader_version" value="3.1" />
+        <option name="api" value="'gles3'" />
+        <option name="command" value="['glslparsertest_gles2', 'generated_tests/spec/ext_clip_cull_distance/preprocessor/disabled-defined-es.comp', 'pass', '3.10 es', '!GL_EXT_clip_cull_distance']" />
+        <option name="run_concurrent" value="True" />
+        </Test>"#;
+
+        let dummy_path = PathBuf::from(".");
+
+        assert_eq!(
+            parse_piglit_xml_testlist(&dummy_path, &xml).unwrap()[0],
+            TestCase::Piglit(crate::PiglitTest {
+                name: "spec@ext_clip_cull_distance@preprocessor@disabled-defined-es.comp"
+                    .to_string(),
+                binary: "glslparsertest_gles2".to_string(),
+                args: vec![
+                    "generated_tests/spec/ext_clip_cull_distance/preprocessor/disabled-defined-es.comp".to_string(),
+                    "pass".to_string(), "3.10 es".to_string(), "!GL_EXT_clip_cull_distance".to_string()
                 ],
             })
         );
