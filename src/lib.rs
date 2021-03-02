@@ -655,7 +655,6 @@ impl Deqp for PiglitCommand {
                 .stdin(Stdio::null())
                 .args(&test.args)
                 .env("MESA_DEBUG", "silent")
-                .env("PIGLIT_NO_FAST_SKIP", "1")
                 .env("PIGLIT_SOURCE_DIR", &self.piglit_folder);
 
             let piglit_result = match command
