@@ -294,7 +294,7 @@ pub fn parse_piglit_xml_testlist(
             Some("multi_shader") => {
                 let nodes: Vec<roxmltree::Node> = test
                     .children()
-                    .filter(|n| n.has_tag_name("option") && n.attribute("name").unwrap() == "files")
+                    .filter(|n| n.attribute("name") == Some("files"))
                     .collect();
                 if !nodes.is_empty() {
                     let content = re.replace_all(nodes[0].attribute("value").unwrap(), "");
