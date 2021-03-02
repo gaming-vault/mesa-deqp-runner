@@ -157,47 +157,59 @@ pub fn read_profile_file(piglit_folder: &std::path::Path, profile: &str) -> Stri
     // TODO: Don't read no_isolation version: deqp-runner is the one dispatching
     // multiple tests to a single runner. But this requires parsing the shader_test file
     // to determine which ones can run together (see piglit's shader_test.py)
-    let meta_no_isol =
-        piglit_folder.join(Path::new(profile).with_extension("no_isolation.meta.xml"));
-    if meta_no_isol.exists() {
-        info!("... using {:?}", meta_no_isol);
-        return std::fs::read_to_string(meta_no_isol).unwrap();
+    {
+        let path = piglit_folder.join(Path::new(profile).with_extension("no_isolation.meta.xml"));
+        if path.exists() {
+            info!("... using {:?}", path);
+            return std::fs::read_to_string(path).unwrap();
+        }
     }
 
-    let meta = piglit_folder.join(Path::new(profile).with_extension("meta.xml"));
-    if meta.exists() {
-        info!("... using {:?}", meta);
-        return std::fs::read_to_string(meta).unwrap();
+    {
+        let path = piglit_folder.join(Path::new(profile).with_extension("meta.xml"));
+        if path.exists() {
+            info!("... using {:?}", path);
+            return std::fs::read_to_string(path).unwrap();
+        }
     }
 
     /* try .no_isolation.xml.gz first */
-    let no_isol_compressed =
-        piglit_folder.join(Path::new(profile).with_extension("no_isolation.xml.gz"));
-    if no_isol_compressed.exists() {
-        info!("... using {:?}", no_isol_compressed);
-        let file = File::open(no_isol_compressed).unwrap();
-        let mut s = String::new();
-        GzDecoder::new(file).read_to_string(&mut s).unwrap();
-        return s;
-    }
-    /* then try .no_isolation.xml */
-    let no_isol = piglit_folder.join(Path::new(profile).with_extension("no_isolation.xml"));
-    if no_isol.exists() {
-        info!("... using {:?}", no_isol);
-        return std::fs::read_to_string(no_isol).unwrap();
-    }
-    /* then try .xml.gz */
-    let compressed = piglit_folder.join(Path::new(profile).with_extension("xml.gz"));
-    if compressed.exists() {
-        info!("... using {:?}", compressed);
-        let file = File::open(compressed).unwrap();
-        let mut s = String::new();
-        GzDecoder::new(file).read_to_string(&mut s).unwrap();
-        return s;
+    {
+        let path = piglit_folder.join(Path::new(profile).with_extension("no_isolation.xml.gz"));
+        if path.exists() {
+            info!("... using {:?}", path);
+            let file = File::open(path).unwrap();
+            let mut s = String::new();
+            GzDecoder::new(file).read_to_string(&mut s).unwrap();
+            return s;
+        }
     }
 
-    let regular = piglit_folder.join(Path::new(profile).with_extension("xml"));
-    std::fs::read_to_string(regular).unwrap()
+    /* then try .no_isolation.xml */
+    {
+        let path = piglit_folder.join(Path::new(profile).with_extension("no_isolation.xml"));
+        if path.exists() {
+            info!("... using {:?}", path);
+            return std::fs::read_to_string(path).unwrap();
+        }
+    }
+
+    /* then try .xml.gz */
+    {
+        let path = piglit_folder.join(Path::new(profile).with_extension("xml.gz"));
+        if path.exists() {
+            info!("... using {:?}", path);
+            let file = File::open(path).unwrap();
+            let mut s = String::new();
+            GzDecoder::new(file).read_to_string(&mut s).unwrap();
+            return s;
+        }
+    }
+
+    {
+        let path = piglit_folder.join(Path::new(profile).with_extension("xml"));
+        std::fs::read_to_string(path).unwrap()
+    }
 }
 
 fn find_option_value(node: &roxmltree::Node, name: &str) -> Option<String> {
