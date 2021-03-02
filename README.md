@@ -43,6 +43,24 @@ other developers).  Additionally, you can pass a --flakes argument to
 a list of regexes of known flaky tests, to reduce the chance of
 spurious failures in a CI pipeline.
 
+### Piglit support
+
+deqp-runner now contains experimental support for running piglit tests.  An
+example run might look like:
+
+piglit-runner run \
+      --output new-run \
+      --piglit-folder ~/src/piglit \
+      --profile quick \
+      --baseline last-run/failures.csv \
+      --skips pig-soft-skips.txt
+
+It has some known issues:
+
+- No piglit subtest result tracking (includes shader_tests in from no_isolation)
+- No fast skipping based on extensions enabled
+- stderr from tests not logged
+
 ### Cross building for your embedded device
 
 Add the following to ~/.cargo/config:
