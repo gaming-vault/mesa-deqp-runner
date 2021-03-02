@@ -304,6 +304,7 @@ pub fn parse_piglit_xml_testlist(
                         let m = a.trim();
                         if !m.is_empty() {
                             match test_type {
+                                // piglit's BuiltInConstantsTest() appends tests/, so mimic that.
                                 "gl_builtin" => args.push(format!("tests/{}", m).to_string()),
                                 _ => args.push(m.to_string()),
                             };
@@ -320,10 +321,12 @@ pub fn parse_piglit_xml_testlist(
                         binary: binary.trim().to_string(),
                         args,
                     }));
+                } else {
+                    anyhow::bail!("No command found for {}", test_name);
                 }
             }
 
-            _ => {}
+            None => anyhow::bail!("No test type specified for {}", test_name),
         }
     }
 
