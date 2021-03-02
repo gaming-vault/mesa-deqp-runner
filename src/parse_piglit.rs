@@ -285,13 +285,6 @@ pub fn parse_piglit_xml_testlist(
 
                     let mut args = Vec::new();
 
-                    if let Some(platforms) = find_option_value(&test, &"require_platforms") {
-                        if platforms.find("gbm").is_none() {
-                            // Skip the test since it doesn't support gbm
-                            continue;
-                        }
-                    }
-
                     for a in all {
                         let m = a.trim();
                         if !m.is_empty() {
