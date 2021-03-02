@@ -212,6 +212,39 @@ fn find_option_value(node: &roxmltree::Node, name: &str) -> Option<String> {
     }
 }
 
+fn parse_piglit_command(test_name: &str, test_type: &str, command: &str) -> Result<TestCase> {
+    lazy_static! {
+        static ref COMMAND_RE: Regex = Regex::new(r"['\[\]]").unwrap();
+    }
+    let content = COMMAND_RE.replace_all(&command, "");
+    let mut all: Vec<&str> = content.split(',').collect();
+    let binary = all.remove(0);
+
+    let mut args = Vec::new();
+
+    for a in all {
+        let m = a.trim();
+        if !m.is_empty() {
+            match test_type {
+                // piglit's BuiltInConstantsTest() appends tests/, so mimic that.
+                "gl_builtin" => args.push(format!("tests/{}", m).to_string()),
+                _ => args.push(m.to_string()),
+            };
+        }
+    }
+
+    if binary != "glslparsertest" {
+        args.push("-fbo".to_string()); // run_concurrent?
+        args.push("-auto".to_string());
+    }
+
+    Ok(TestCase::Piglit(crate::PiglitTest {
+        name: test_name.to_string(),
+        binary: binary.trim().to_string(),
+        args,
+    }))
+}
+
 pub fn parse_piglit_xml_testlist(
     folder: &Path,
     file_content: &str,
@@ -294,33 +327,7 @@ pub fn parse_piglit_xml_testlist(
 
             Some(test_type) => {
                 if let Some(command) = find_option_value(&test, &"command") {
-                    let content = re.replace_all(&command, "");
-                    let mut all: Vec<&str> = content.split(',').collect();
-                    let binary = all.remove(0);
-
-                    let mut args = Vec::new();
-
-                    for a in all {
-                        let m = a.trim();
-                        if !m.is_empty() {
-                            match test_type {
-                                // piglit's BuiltInConstantsTest() appends tests/, so mimic that.
-                                "gl_builtin" => args.push(format!("tests/{}", m).to_string()),
-                                _ => args.push(m.to_string()),
-                            };
-                        }
-                    }
-
-                    if binary != "glslparsertest" {
-                        args.push("-fbo".to_string()); // run_concurrent?
-                        args.push("-auto".to_string());
-                    }
-
-                    tests.push(TestCase::Piglit(crate::PiglitTest {
-                        name: test_name,
-                        binary: binary.trim().to_string(),
-                        args,
-                    }));
+                    tests.push(parse_piglit_command(&test_name, test_type, &command)?);
                 } else {
                     anyhow::bail!("No command found for {}", test_name);
                 }
