@@ -213,11 +213,17 @@ fn find_option_value(node: &roxmltree::Node, name: &str) -> Option<String> {
 }
 
 fn parse_piglit_command(test_name: &str, test_type: &str, command: &str) -> Result<TestCase> {
-    lazy_static! {
-        static ref COMMAND_RE: Regex = Regex::new(r"['\[\]]").unwrap();
+    let len = command.len();
+    if len < 2 {
+        anyhow::bail!("command length {} too short", len);
     }
-    let content = COMMAND_RE.replace_all(&command, "");
-    let mut all: Vec<&str> = content.split(',').collect();
+    // The slice strips out the "[]" wrapping the python array dump encoded as
+    // an XML string, then we strip off the single quotes around each array element
+    // separated by ','.  This still feels fragile.
+    let mut all: Vec<String> = command[1..(len - 1)]
+        .split(',')
+        .map(|arg| arg.replace("'", ""))
+        .collect();
     let binary = all.remove(0);
 
     let mut args = Vec::new();
@@ -391,6 +397,31 @@ mod tests {
                 ],
             })
         );
+    }
+
+    #[test]
+    fn parse_command_with_brackets() -> Result<()> {
+        let test = parse_piglit_command(
+            "test",
+            "gl",
+            r#"['ext_transform_feedback-output-type', 'vec4', '[2]']"#,
+        )?;
+
+        assert_eq!(
+            test,
+            TestCase::Piglit(crate::PiglitTest {
+                name: "test".to_string(),
+                binary: "ext_transform_feedback-output-type".to_string(),
+                args: vec!(
+                    "vec4".to_string(),
+                    "[2]".to_string(),
+                    "-fbo".to_string(),
+                    "-auto".to_string(),
+                )
+            })
+        );
+
+        Ok(())
     }
 
     fn result(name: &str, status: DeqpStatus) -> DeqpTestResult {
