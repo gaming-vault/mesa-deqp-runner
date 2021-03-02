@@ -112,7 +112,7 @@ pub struct Run {
 
 fn parse_piglit_xml(piglit_folder: &std::path::Path, profile: &str) -> Result<Vec<TestCase>> {
     let test_folder = piglit_folder.join("tests");
-    let text = read_profile_file(&test_folder, profile);
+    let text = read_profile_file(&test_folder, profile)?;
     parse_piglit_xml_testlist(&test_folder, &text)
 }
 

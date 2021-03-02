@@ -153,15 +153,15 @@ where
     )
 }
 
-pub fn read_profile_file(piglit_folder: &std::path::Path, profile: &str) -> String {
+pub fn read_profile_file(piglit_folder: &std::path::Path, profile: &str) -> Result<String> {
     // TODO: Don't read no_isolation version: deqp-runner is the one dispatching
     // multiple tests to a single runner. But this requires parsing the shader_test file
     // to determine which ones can run together (see piglit's shader_test.py)
     {
         let path = piglit_folder.join(Path::new(profile).with_extension("no_isolation.meta.xml"));
         if path.exists() {
-            info!("... using {:?}", path);
-            return std::fs::read_to_string(path).unwrap();
+            info!("... using {:?}", &path);
+            return std::fs::read_to_string(&path).with_context(|| format!("reading {:?}", path));
         }
     }
 
@@ -169,7 +169,7 @@ pub fn read_profile_file(piglit_folder: &std::path::Path, profile: &str) -> Stri
         let path = piglit_folder.join(Path::new(profile).with_extension("meta.xml"));
         if path.exists() {
             info!("... using {:?}", path);
-            return std::fs::read_to_string(path).unwrap();
+            return std::fs::read_to_string(&path).with_context(|| format!("reading {:?}", path));
         }
     }
 
@@ -178,10 +178,12 @@ pub fn read_profile_file(piglit_folder: &std::path::Path, profile: &str) -> Stri
         let path = piglit_folder.join(Path::new(profile).with_extension("no_isolation.xml.gz"));
         if path.exists() {
             info!("... using {:?}", path);
-            let file = File::open(path).unwrap();
+            let file = File::open(&path).with_context(|| format!("opening {:?}", path))?;
             let mut s = String::new();
-            GzDecoder::new(file).read_to_string(&mut s).unwrap();
-            return s;
+            GzDecoder::new(file)
+                .read_to_string(&mut s)
+                .with_context(|| format!("reading {:?}", path))?;
+            return Ok(s);
         }
     }
 
@@ -190,7 +192,7 @@ pub fn read_profile_file(piglit_folder: &std::path::Path, profile: &str) -> Stri
         let path = piglit_folder.join(Path::new(profile).with_extension("no_isolation.xml"));
         if path.exists() {
             info!("... using {:?}", path);
-            return std::fs::read_to_string(path).unwrap();
+            return std::fs::read_to_string(&path).with_context(|| format!("reading {:?}", path));
         }
     }
 
@@ -199,16 +201,18 @@ pub fn read_profile_file(piglit_folder: &std::path::Path, profile: &str) -> Stri
         let path = piglit_folder.join(Path::new(profile).with_extension("xml.gz"));
         if path.exists() {
             info!("... using {:?}", path);
-            let file = File::open(path).unwrap();
+            let file = File::open(&path).with_context(|| format!("opening {:?}", path))?;
             let mut s = String::new();
-            GzDecoder::new(file).read_to_string(&mut s).unwrap();
-            return s;
+            GzDecoder::new(file)
+                .read_to_string(&mut s)
+                .with_context(|| format!("reading {:?}", path))?;
+            return Ok(s);
         }
     }
 
     {
         let path = piglit_folder.join(Path::new(profile).with_extension("xml"));
-        std::fs::read_to_string(path).unwrap()
+        std::fs::read_to_string(&path).with_context(|| format!("reading {:?}", path))
     }
 }
 
@@ -273,7 +277,7 @@ pub fn parse_piglit_xml_testlist(
     for test in doc.descendants().filter(|n| n.has_tag_name("Profile")) {
         if let Some(name) = test.text() {
             info!("Found subprofile: {:?}", name);
-            let content = read_profile_file(folder, &name);
+            let content = read_profile_file(folder, &name)?;
             for t in parse_piglit_xml_testlist(folder, &content).unwrap() {
                 tests.push(t);
             }
