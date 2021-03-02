@@ -673,8 +673,7 @@ impl Deqp for PiglitCommand {
                         self.timeout,
                         Some(&log_path),
                         &command_line,
-                    )
-                    .context("parsing results")?;
+                    );
 
                     // The child should have run to completion based on parse_piglit_results()
                     // consuming its output, but if we had a timeout then we want to kill this run.
@@ -683,7 +682,7 @@ impl Deqp for PiglitCommand {
                     // Make sure we reap the child process.
                     child.wait()?;
 
-                    r
+                    r.context("parsing results")?
                 }
                 Err(_e) => DeqpTestResult {
                     name: test.name.to_string(),
