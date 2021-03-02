@@ -632,77 +632,77 @@ impl Deqp for PiglitCommand {
     fn run<S: AsRef<TestCase>, I: IntoIterator<Item = S>>(
         &self,
         caselist_state: &CaselistState,
-        tests_o: I,
+        tests: I,
     ) -> Result<Vec<RunnerResult>> {
         let mut bin_path = self.piglit_folder.clone();
         bin_path.push("bin");
 
-        let mut tests: Vec<TestCase> = Vec::new();
-        for test in tests_o {
-            tests.push(test.as_ref().clone());
-        }
+        let tests: Vec<TestCase> = tests.into_iter().map(|x| x.as_ref().clone()).collect();
 
-        let mut results: Vec<RunnerResult> = Vec::new();
-        for test in &tests {
-            let test = match test {
-                TestCase::Piglit(t) => t,
-                _ => panic!("Invalid case"),
-            };
+        // We only run one piglit command in a test group.  This means that
+        // flake detection doesn't have to run irrelevant tests, and makes our
+        // log file handling easier.
+        assert!(self.tests_per_group() == 1);
+        let test = &tests[0];
 
-            let log_path = self.output_dir.join(
-                format!(
-                    "c{}.r{}.log",
-                    caselist_state.caselist_id, caselist_state.run_id
-                )
-                .as_str(),
-            );
+        let test = match test {
+            TestCase::Piglit(t) => t,
+            _ => panic!("Invalid case"),
+        };
 
-            let mut command = Command::new(bin_path.join(Path::new(&test.binary)));
-            command
-                .current_dir(&self.piglit_folder)
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .stdin(Stdio::null())
-                .args(&test.args)
-                .env("MESA_DEBUG", "silent")
-                .env("PIGLIT_SOURCE_DIR", &self.piglit_folder);
+        let log_path = self.output_dir.join(
+            format!(
+                "c{}.r{}.log",
+                caselist_state.caselist_id, caselist_state.run_id
+            )
+            .as_str(),
+        );
 
-            let piglit_result = match command
-                .spawn()
-                .with_context(|| format!("Failed to spawn {}", &test.binary))
-            {
-                Ok(mut child) => {
-                    let stdout = child.stdout.take().context("opening stdout")?;
+        let mut command = Command::new(bin_path.join(Path::new(&test.binary)));
+        command
+            .current_dir(&self.piglit_folder)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .stdin(Stdio::null())
+            .args(&test.args)
+            .env("MESA_DEBUG", "silent")
+            .env("PIGLIT_SOURCE_DIR", &self.piglit_folder);
 
-                    let command_line = format!("{:?}", command);
+        let piglit_result = match command
+            .spawn()
+            .with_context(|| format!("Failed to spawn {}", &test.binary))
+        {
+            Ok(mut child) => {
+                let stdout = child.stdout.take().context("opening stdout")?;
 
-                    let r = parse_piglit::parse_piglit_results_with_timeout(
-                        &test.name,
-                        stdout,
-                        self.timeout,
-                        Some(&log_path),
-                        &command_line,
-                    );
+                let command_line = format!("{:?}", command);
 
-                    // The child should have run to completion based on parse_piglit_results()
-                    // consuming its output, but if we had a timeout then we want to kill this run.
-                    let _ = child.kill();
+                let r = parse_piglit::parse_piglit_results_with_timeout(
+                    &test.name,
+                    stdout,
+                    self.timeout,
+                    Some(&log_path),
+                    &command_line,
+                );
 
-                    // Make sure we reap the child process.
-                    child.wait()?;
+                // The child should have run to completion based on parse_piglit_results()
+                // consuming its output, but if we had a timeout then we want to kill this run.
+                let _ = child.kill();
 
-                    r.context("parsing results")?
-                }
-                Err(_e) => DeqpTestResult {
-                    name: test.name.to_string(),
-                    status: DeqpStatus::Fail,
-                    duration: std::time::Duration::new(0, 0),
-                },
-            };
+                // Make sure we reap the child process.
+                child.wait()?;
 
-            results.push(self.translate_result(piglit_result, &caselist_state, &tests));
-        }
+                r.context("parsing results")?
+            }
+            Err(_e) => DeqpTestResult {
+                name: test.name.to_string(),
+                status: DeqpStatus::Fail,
+                duration: std::time::Duration::new(0, 0),
+            },
+        };
 
+        let mut results = Vec::new();
+        results.push(self.translate_result(piglit_result, &caselist_state, &tests));
         Ok(results)
     }
 
@@ -754,7 +754,7 @@ impl Deqp for PiglitCommand {
     }
 
     fn tests_per_group(&self) -> usize {
-        10
+        1
     }
 }
 
