@@ -277,6 +277,21 @@ pub fn parse_piglit_xml_testlist(
                 }
             }
 
+            Some("asm_parser") => {
+                tests.push(TestCase::Piglit(crate::PiglitTest {
+                    name: test_name,
+                    binary: "asmparsertest".to_string(),
+                    args: vec![
+                        find_option_value(&test, "type_")
+                            .context("getting asmparsertest type")?
+                            .replace("'", ""),
+                        find_option_value(&test, "filename")
+                            .context("getting asmparsertest filename")?
+                            .replace("'", ""),
+                    ],
+                }));
+            }
+
             Some(test_type) => {
                 if let Some(command) = find_option_value(&test, &"command") {
                     let content = re.replace_all(&command, "");
@@ -342,6 +357,29 @@ mod tests {
         assert_eq!(
             parse_piglit_xml_testlist(&dummy_path, &xml).unwrap()[0],
             TestCase::Piglit(expected)
+        );
+    }
+
+    #[test]
+    fn parse_asmparsertest() {
+        let xml = r#"
+        <Test type="asm_parser" name="asmparsertest@arbfp1.0@cos-03.txt">
+        <option name="type_" value="'ARBfp1.0'" />
+        <option name="filename" value="'tests/asmparsertest/shaders/ARBfp1.0/cos-03.txt'" />
+        </Test>"#;
+
+        let dummy_path = PathBuf::from(".");
+
+        assert_eq!(
+            parse_piglit_xml_testlist(&dummy_path, &xml).unwrap()[0],
+            TestCase::Piglit(crate::PiglitTest {
+                name: "asmparsertest@arbfp1.0@cos-03.txt".to_string(),
+                binary: "asmparsertest".to_string(),
+                args: vec![
+                    "ARBfp1.0".to_string(),
+                    "tests/asmparsertest/shaders/ARBfp1.0/cos-03.txt".to_string()
+                ],
+            })
         );
     }
 
