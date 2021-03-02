@@ -76,16 +76,18 @@ where
     B: Read,
 {
     let piglit_output = BufReader::new(piglit_output);
+
+    // We only parse the final result, not any subtests, as we don't have a
+    // mechanism for reporting the subtests in the main deqp-runner lib.
     lazy_static! {
         static ref STATUS_RE: Regex = Regex::new("PIGLIT: \\{\"result\": \"(.*)\" \\}").unwrap();
     }
 
     let mut lines = Vec::new();
 
-    // Skip subtest parsing: the runner expects results' name to match the test case names.
-    // If a subtest fails, the whole test reports a failure, and the logs will help to understand
-    // which subtest(s) failed.
-    let mut status = DeqpStatus::Pass;
+    // If we don't make it to the final piglit result, assume that the test
+    // crashed.
+    let mut status = None;
 
     let startup = Instant::now();
 
@@ -111,17 +113,21 @@ where
         };
 
         if let Some(cap) = STATUS_RE.captures(&line) {
-            let s = DeqpStatus::from_piglit_str(&cap[1])?;
-            status = match s {
-                DeqpStatus::Pass | DeqpStatus::NotSupported => status,
-                _ => s,
-            };
+            if let Some(old_status) = status {
+                error!(
+                    "Second piglit status result found (was {:?}, new result {})",
+                    old_status, &line
+                );
+                status = Some(DeqpStatus::Crash);
+            } else {
+                status = Some(DeqpStatus::from_piglit_str(&cap[1])?);
+            }
         }
 
         lines.push(line);
     }
 
-    if status != DeqpStatus::Pass {
+    if status != Some(DeqpStatus::Pass) {
         if let Some(logs_path) = logs_path {
             write_piglit_log(logs_path, test_name, command_line, &lines)
                 .context("writing piglit test log")?;
@@ -130,7 +136,7 @@ where
 
     Ok(DeqpTestResult {
         name: test_name.to_string(),
-        status,
+        status: status.unwrap_or(DeqpStatus::Crash),
         duration: startup.elapsed(),
     })
 }
@@ -323,7 +329,8 @@ pub fn parse_piglit_xml_testlist(
                         remaining -= group_len;
 
                         let mut a = args.split_off(remaining);
-                        a.push("-report-subtests".to_string());
+                        a.push("-auto".to_string());
+                        a.push("-fbo".to_string());
 
                         tests.push(TestCase::Piglit(crate::PiglitTest {
                             name: format!("{}|{}", test_name, i),
@@ -518,6 +525,18 @@ PIGLIT: {\"result\": \"pass\" }";
         child.kill().context("killing cat")?;
 
         result
+    }
+
+    #[test]
+    fn parse_crash() -> Result<()> {
+        assert_eq!(
+            parse_piglit_results("piglit@test_crash", r#"
+PIGLIT: {"subtest": {"Vertex shader/control memory barrier test/modulus=1" : "pass"}}
+PIGLIT: {"subtest": {"Tessellation control shader/control memory barrier test/modulus=1" : "pass"}}
+PIGLIT: {"subtest": {"Tessellation evaluation shader/control memory barrier test/modulus=1" : "pass"}}"#.as_bytes(),
+        None, "").unwrap(), result("piglit@test_crash", DeqpStatus::Crash));
+
+        Ok(())
     }
 
     #[test]
