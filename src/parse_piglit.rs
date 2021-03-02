@@ -127,7 +127,7 @@ where
         lines.push(line);
     }
 
-    if status != Some(DeqpStatus::Pass) {
+    if status != Some(DeqpStatus::Pass) && status != Some(DeqpStatus::NotSupported) {
         if let Some(logs_path) = logs_path {
             write_piglit_log(logs_path, test_name, command_line, &lines)
                 .context("writing piglit test log")?;
