@@ -244,8 +244,7 @@ impl RunnerResults {
 
     pub fn record_result(&mut self, result: RunnerResult) {
         self.result_counts.increment(result.status);
-        self.tests
-            .insert(result.test.name().as_str().to_string(), result);
+        self.tests.insert(result.test.name().to_string(), result);
     }
 
     pub fn is_success(&self) -> bool {

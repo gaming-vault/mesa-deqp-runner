@@ -14,7 +14,6 @@ use rand::seq::SliceRandom;
 use rand::{Rng, SeedableRng};
 use rayon::prelude::*;
 use regex::RegexSet;
-use std::cmp::Ordering;
 use std::fmt;
 use std::fs::File;
 use std::io::prelude::*;
@@ -157,7 +156,7 @@ pub trait Deqp {
         // is debugging a failure in one case in a caselist, it can be nice to be able to easily trim
         // all of the caselist appearing after the failure, to reduce runtime.
         let mut caselist: Vec<_> = caselist.iter().collect();
-        caselist.sort();
+        caselist.sort_by(|x, y| x.name().cmp(y.name()));
 
         caselist_state.run_id += 1;
         let mut results = self.run(&caselist_state, &caselist)?;
@@ -302,34 +301,14 @@ pub struct PiglitTest {
     pub args: Vec<String>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum TestCase {
     Deqp(String),
     Piglit(PiglitTest),
 }
 
-impl Ord for TestCase {
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.name().cmp(other.name())
-    }
-}
-
-impl PartialOrd for TestCase {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl PartialEq for TestCase {
-    fn eq(&self, other: &Self) -> bool {
-        self.name() == other.name()
-    }
-}
-
-impl Eq for TestCase {}
-
 impl TestCase {
-    fn name(&self) -> &String {
+    fn name(&self) -> &str {
         match self {
             TestCase::Deqp(name) => &name,
             TestCase::Piglit(test) => &test.name,
@@ -879,7 +858,7 @@ impl Deqp for DeqpMock {
     ) -> Result<Vec<RunnerResult>> {
         // Sort the tests so we print results in order, same as real deqp.
         let mut tests: Vec<TestCase> = tests.into_iter().map(|x| x.as_ref().clone()).collect();
-        tests.sort();
+        tests.sort_by(|x, y| x.name().cmp(y.name()));
 
         let mut output = String::from("dEQP Mock starting\n");
 

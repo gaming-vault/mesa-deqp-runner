@@ -330,7 +330,12 @@ mod tests {
         let expected = crate::PiglitTest {
             name: "testname".to_string(),
             binary: "path/to/binary".to_string(),
-            args: vec!["arg1".to_string(), "arg2".to_string()],
+            args: vec![
+                "arg1".to_string(),
+                "arg2".to_string(),
+                "-fbo".to_string(),
+                "-auto".to_string(),
+            ],
         };
         let dummy_path = PathBuf::from(".");
 
