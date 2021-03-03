@@ -14,7 +14,6 @@ use rand::seq::SliceRandom;
 use rand::{Rng, SeedableRng};
 use rayon::prelude::*;
 use regex::RegexSet;
-use std::fmt;
 use std::fs::File;
 use std::io::prelude::*;
 use std::io::{BufReader, BufWriter};
@@ -22,6 +21,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{channel, Receiver};
 use std::time::Duration;
+use std::{fmt, time::Instant};
 
 // Wrapper for displaying a duration in h:m:s (integer seconds, rounded down)
 struct HMSDuration(Duration);
@@ -121,7 +121,11 @@ pub trait Deqp {
         total_tests: u32,
         receiver: Receiver<Result<Vec<RunnerResult>>>,
     ) {
+        let update_interval = Duration::new(2, 0);
+
         self.status_update(run_results, total_tests);
+        let mut last_status_update = Instant::now();
+
         for group_results in receiver {
             match group_results {
                 Ok(group_results) => {
@@ -135,8 +139,14 @@ pub trait Deqp {
                     println!("Error: {}", e);
                 }
             }
-            self.status_update(run_results, total_tests);
+            if last_status_update.elapsed() >= update_interval {
+                self.status_update(run_results, total_tests);
+                last_status_update = Instant::now();
+            }
         }
+
+        // Always print the final results
+        self.status_update(run_results, total_tests);
     }
 
     fn skip_test(&self, test: &str) -> bool {
