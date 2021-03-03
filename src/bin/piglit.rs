@@ -106,14 +106,21 @@ pub struct Run {
     )]
     fraction_start: usize,
 
+    #[structopt(long = "process-isolation")]
+    process_isolation: bool,
+
     #[structopt(short = "v", long = "verbose", parse(from_occurrences))]
     verbose: usize,
 }
 
-fn parse_piglit_xml(piglit_folder: &std::path::Path, profile: &str) -> Result<Vec<TestCase>> {
+fn parse_piglit_xml(
+    piglit_folder: &std::path::Path,
+    profile: &str,
+    process_isolation: bool,
+) -> Result<Vec<TestCase>> {
     let test_folder = piglit_folder.join("tests");
-    let text = read_profile_file(&test_folder, profile)?;
-    parse_piglit_xml_testlist(&test_folder, &text)
+    let text = read_profile_file(&test_folder, profile, process_isolation)?;
+    parse_piglit_xml_testlist(&test_folder, &text, process_isolation)
 }
 
 fn read_lines<P>(filename: P) -> Result<io::Lines<io::BufReader<File>>>
@@ -156,7 +163,8 @@ fn main() -> Result<()> {
                 std::process::exit(1);
             }
 
-            let tests = parse_piglit_xml(&run.piglit_folder, &run.profile).unwrap();
+            let tests =
+                parse_piglit_xml(&run.piglit_folder, &run.profile, run.process_isolation).unwrap();
 
             fs::create_dir_all(&run.output_dir).context("creating output directory")?;
 

@@ -127,11 +127,15 @@ where
     parse_piglit_results(test_name, TimeoutReader::new(deqp_output, timeout))
 }
 
-pub fn read_profile_file(piglit_folder: &std::path::Path, profile: &str) -> Result<String> {
+pub fn read_profile_file(
+    piglit_folder: &std::path::Path,
+    profile: &str,
+    process_isolation: bool,
+) -> Result<String> {
     // TODO: Don't read no_isolation version: deqp-runner is the one dispatching
     // multiple tests to a single runner. But this requires parsing the shader_test file
     // to determine which ones can run together (see piglit's shader_test.py)
-    {
+    if !process_isolation {
         let path = piglit_folder.join(Path::new(profile).with_extension("no_isolation.meta.xml"));
         if path.exists() {
             info!("... using {:?}", &path);
@@ -148,7 +152,7 @@ pub fn read_profile_file(piglit_folder: &std::path::Path, profile: &str) -> Resu
     }
 
     /* try .no_isolation.xml.gz first */
-    {
+    if !process_isolation {
         let path = piglit_folder.join(Path::new(profile).with_extension("no_isolation.xml.gz"));
         if path.exists() {
             info!("... using {:?}", path);
@@ -162,7 +166,7 @@ pub fn read_profile_file(piglit_folder: &std::path::Path, profile: &str) -> Resu
     }
 
     /* then try .no_isolation.xml */
-    {
+    if !process_isolation {
         let path = piglit_folder.join(Path::new(profile).with_extension("no_isolation.xml"));
         if path.exists() {
             info!("... using {:?}", path);
@@ -252,6 +256,7 @@ fn parse_piglit_command(
 pub fn parse_piglit_xml_testlist(
     folder: &Path,
     file_content: &str,
+    process_isolation: bool,
 ) -> Result<Vec<crate::TestCase>> {
     let doc = Document::parse(&file_content).context("reading caselist")?;
 
@@ -262,8 +267,8 @@ pub fn parse_piglit_xml_testlist(
     for test in doc.descendants().filter(|n| n.has_tag_name("Profile")) {
         if let Some(name) = test.text() {
             info!("Found subprofile: {:?}", name);
-            let content = read_profile_file(folder, &name)?;
-            for t in parse_piglit_xml_testlist(folder, &content)? {
+            let content = read_profile_file(folder, &name, process_isolation)?;
+            for t in parse_piglit_xml_testlist(folder, &content, process_isolation)? {
                 tests.push(t);
             }
         }
@@ -364,7 +369,7 @@ mod tests {
 
     fn parse_immediate_xml(xml: &str) -> Result<Vec<TestCase>> {
         let dummy_path = PathBuf::from(".");
-        parse_piglit_xml_testlist(&dummy_path, &xml)
+        parse_piglit_xml_testlist(&dummy_path, &xml, false)
     }
 
     #[test]

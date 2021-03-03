@@ -53,7 +53,8 @@ piglit-runner run \
       --piglit-folder ~/src/piglit \
       --profile quick \
       --baseline last-run/failures.csv \
-      --skips pig-soft-skips.txt
+      --skips pig-soft-skips.txt \
+      --process-isolation
 
 It has some known issues:
 
