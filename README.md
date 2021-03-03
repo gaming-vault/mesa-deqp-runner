@@ -59,7 +59,6 @@ It has some known issues:
 
 - No piglit subtest result tracking (includes shader_tests in from no_isolation)
 - No fast skipping based on extensions enabled
-- stderr from tests not logged
 
 ### Cross building for your embedded device
 

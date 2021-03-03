@@ -667,6 +667,8 @@ impl Deqp for PiglitCommand {
 
         let command_line = format!("{:?}", command);
 
+        let mut stderr = Vec::new();
+
         let (piglit_result, stdout) = match command
             .spawn()
             .with_context(|| format!("Failed to spawn {}", &test.binary))
@@ -687,6 +689,13 @@ impl Deqp for PiglitCommand {
                 // Make sure we reap the child process.
                 child.wait()?;
 
+                for line in BufReader::new(child.stderr.as_mut().context("opening stderr")?).lines()
+                {
+                    if let Ok(line) = line {
+                        stderr.push(line);
+                    }
+                }
+
                 r.context("parsing results")?
             }
             Err(e) => (
@@ -704,11 +713,29 @@ impl Deqp for PiglitCommand {
 
         if translated_result.status.should_save_logs() {
             let mut file = File::create(log_path).context("opening log file")?;
-            write!(file, "{}\n\n", test.name).context("writing log file")?;
-            write!(file, "{}\n\n", command_line).context("writing log file")?;
-            for l in stdout {
-                writeln!(file, "{}", l)?;
-            }
+
+            fn write_output(file: &mut File, name: &str, out: Vec<String>) -> Result<()> {
+                if out.is_empty() {
+                    writeln!(file, "{}: (empty)", name)?;
+                } else {
+                    writeln!(file, "{}:", name)?;
+                    writeln!(file, "-------")?;
+                    for line in out {
+                        writeln!(file, "{}", line)?;
+                    }
+                }
+                Ok(())
+            };
+
+            // Use a closure to wrap all the try operator paths with one .context().
+            || -> Result<()> {
+                writeln!(file, "test: {}", test.name)?;
+                writeln!(file, "command: {}", command_line)?;
+                write_output(&mut file, "stdout", stdout)?;
+                write_output(&mut file, "stderr", stderr)?;
+                Ok(())
+            }()
+            .context("writing log file")?;
         }
 
         results.push(translated_result);
