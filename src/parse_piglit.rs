@@ -625,8 +625,8 @@ PIGLIT: {"subtest": {"Tessellation evaluation shader/control memory barrier test
 "#;
 
         assert_eq!(
-            timeout_test("piglit@test_timeout@no_result", output)?,
-            result("piglit@test_timeout@no_result", DeqpStatus::Timeout),
+            timeout_test("piglit@test_timeout@result", output)?,
+            result("piglit@test_timeout@result", DeqpStatus::Timeout),
         );
         Ok(())
     }
