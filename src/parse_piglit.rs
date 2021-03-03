@@ -362,6 +362,11 @@ mod tests {
     use std::path::PathBuf;
     use std::process::{Command, Stdio};
 
+    fn parse_immediate_xml(xml: &str) -> Result<Vec<TestCase>> {
+        let dummy_path = PathBuf::from(".");
+        parse_piglit_xml_testlist(&dummy_path, &xml)
+    }
+
     #[test]
     fn parse_command_and_args() {
         let xml = r#"
@@ -370,10 +375,8 @@ mod tests {
         <option name="run_concurrent" value="True" />
         </Test>"#;
 
-        let dummy_path = PathBuf::from(".");
-
         assert_eq!(
-            parse_piglit_xml_testlist(&dummy_path, &xml).unwrap()[0],
+            parse_immediate_xml(&xml).unwrap()[0],
             TestCase::Piglit(crate::PiglitTest {
                 name: "fast_color_clear@fcc-read-after-clear blit rb".to_string(),
                 binary: "fcc-read-after-clear".to_string(),
@@ -395,10 +398,8 @@ mod tests {
         <option name="filename" value="'tests/asmparsertest/shaders/ARBfp1.0/cos-03.txt'" />
         </Test>"#;
 
-        let dummy_path = PathBuf::from(".");
-
         assert_eq!(
-            parse_piglit_xml_testlist(&dummy_path, &xml).unwrap()[0],
+            parse_immediate_xml(&xml).unwrap()[0],
             TestCase::Piglit(crate::PiglitTest {
                 name: "asmparsertest@arbfp1.0@cos-03.txt".to_string(),
                 binary: "asmparsertest".to_string(),
@@ -420,10 +421,8 @@ mod tests {
         <option name="run_concurrent" value="True" />
         </Test>"#;
 
-        let dummy_path = PathBuf::from(".");
-
         assert_eq!(
-            parse_piglit_xml_testlist(&dummy_path, &xml).unwrap()[0],
+            parse_immediate_xml(&xml).unwrap()[0],
             TestCase::Piglit(crate::PiglitTest {
                 name: "spec@ext_clip_cull_distance@preprocessor@disabled-defined-es.comp"
                     .to_string(),
@@ -446,10 +445,8 @@ mod tests {
         <option name="run_concurrent" value="False" />
         </Test>"#;
 
-        let dummy_path = PathBuf::from(".");
-
         assert_eq!(
-            parse_piglit_xml_testlist(&dummy_path, &xml).unwrap()[0],
+            parse_immediate_xml(&xml).unwrap()[0],
             TestCase::Piglit(crate::PiglitTest {
                 name: "glx@glx-query-drawable-glxbaddrawable".to_string(),
                 binary: "glx-query-drawable".to_string(),
