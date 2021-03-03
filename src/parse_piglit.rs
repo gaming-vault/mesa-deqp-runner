@@ -621,11 +621,11 @@ PIGLIT: {"subtest": {"Tessellation evaluation shader/control memory barrier test
 
     #[test]
     fn parse_timeout_result() -> Result<()> {
+        let output = r#"PIGLIT: {"result": "pass" }
+"#;
+
         assert_eq!(
-            timeout_test(
-                "piglit@test_timeout@no_result",
-                r#"PIGLIT: {"result": "pass" }"#
-            )?,
+            timeout_test("piglit@test_timeout@no_result", output)?,
             result("piglit@test_timeout@no_result", DeqpStatus::Timeout),
         );
         Ok(())
