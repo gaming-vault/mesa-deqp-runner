@@ -238,7 +238,12 @@ fn get_option_value(node: &roxmltree::Node, name: &str) -> Result<String> {
         .to_string())
 }
 
-fn parse_piglit_command(test_name: &str, test_type: &str, command: &str) -> Result<TestCase> {
+fn parse_piglit_command(
+    test_name: &str,
+    test_type: &str,
+    run_concurrent: bool,
+    command: &str,
+) -> Result<TestCase> {
     let len = command.len();
     if len < 2 {
         anyhow::bail!("command length {} too short", len);
@@ -263,8 +268,10 @@ fn parse_piglit_command(test_name: &str, test_type: &str, command: &str) -> Resu
         .collect();
 
     if test_type != "glsl_parser" {
-        args.push("-fbo".to_string()); // run_concurrent?
         args.push("-auto".to_string());
+        if run_concurrent {
+            args.push("-fbo".to_string());
+        }
     }
 
     Ok(TestCase::Piglit(crate::PiglitTest {
@@ -356,7 +363,22 @@ pub fn parse_piglit_xml_testlist(
 
             Some(test_type) => {
                 let command = get_option_value(&test, &"command").context("parsing command")?;
-                tests.push(parse_piglit_command(&test_name, test_type, &command)?);
+
+                let run_concurrent = match get_option_value(&test, "run_concurrent")
+                    .context("parsing concurrent")?
+                    .as_str()
+                {
+                    "True" => true,
+                    "False" => false,
+                    x => anyhow::bail!("Unknown run_concurrent value {}", x),
+                };
+
+                tests.push(parse_piglit_command(
+                    &test_name,
+                    test_type,
+                    run_concurrent,
+                    &command,
+                )?);
             }
 
             None => anyhow::bail!("No test type specified for {}", test_name),
@@ -374,25 +396,26 @@ mod tests {
 
     #[test]
     fn parse_command_and_args() {
-        let xml = "
-            <Test type=\"gl\" name=\"testname\">
-                <option name=\"command\" value=\"['path/to/binary', 'arg1', '', 'arg2']\" />
-            </Test>";
-        let expected = crate::PiglitTest {
-            name: "testname".to_string(),
-            binary: "path/to/binary".to_string(),
-            args: vec![
-                "arg1".to_string(),
-                "arg2".to_string(),
-                "-fbo".to_string(),
-                "-auto".to_string(),
-            ],
-        };
+        let xml = r#"
+        <Test type="gl" name="fast_color_clear@fcc-read-after-clear blit rb">
+        <option name="command" value="['fcc-read-after-clear', 'blit', 'rb']" />
+        <option name="run_concurrent" value="True" />
+        </Test>"#;
+
         let dummy_path = PathBuf::from(".");
 
         assert_eq!(
             parse_piglit_xml_testlist(&dummy_path, &xml).unwrap()[0],
-            TestCase::Piglit(expected)
+            TestCase::Piglit(crate::PiglitTest {
+                name: "fast_color_clear@fcc-read-after-clear blit rb".to_string(),
+                binary: "fcc-read-after-clear".to_string(),
+                args: vec![
+                    "blit".to_string(),
+                    "rb".to_string(),
+                    "-auto".to_string(),
+                    "-fbo".to_string(),
+                ],
+            })
         );
     }
 
@@ -446,10 +469,33 @@ mod tests {
     }
 
     #[test]
+    fn parse_glx_test() {
+        // This test must be run without -fbo, or it fails.
+        let xml = r#"
+        <Test type="gl" name="glx@glx-query-drawable-glxbaddrawable">
+        <option name="require_platforms" value="['glx', 'mixed_glx_egl']" />
+        <option name="command" value="['glx-query-drawable', '--bad-drawable']" />
+        <option name="run_concurrent" value="False" />
+        </Test>"#;
+
+        let dummy_path = PathBuf::from(".");
+
+        assert_eq!(
+            parse_piglit_xml_testlist(&dummy_path, &xml).unwrap()[0],
+            TestCase::Piglit(crate::PiglitTest {
+                name: "glx@glx-query-drawable-glxbaddrawable".to_string(),
+                binary: "glx-query-drawable".to_string(),
+                args: vec!["--bad-drawable".to_string(), "-auto".to_string()],
+            })
+        );
+    }
+
+    #[test]
     fn parse_command_with_brackets() -> Result<()> {
         let test = parse_piglit_command(
             "test",
             "gl",
+            true,
             r#"['ext_transform_feedback-output-type', 'vec4', '[2]']"#,
         )?;
 
@@ -461,8 +507,8 @@ mod tests {
                 args: vec!(
                     "vec4".to_string(),
                     "[2]".to_string(),
-                    "-fbo".to_string(),
                     "-auto".to_string(),
+                    "-fbo".to_string(),
                 )
             })
         );
