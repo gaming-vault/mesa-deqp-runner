@@ -668,6 +668,7 @@ impl Deqp for PiglitCommand {
         let command_line = format!("{:?}", command);
 
         let mut stderr = Vec::new();
+        let mut status = None;
 
         let (piglit_result, stdout) = match command
             .spawn()
@@ -687,7 +688,9 @@ impl Deqp for PiglitCommand {
                 let _ = child.kill();
 
                 // Make sure we reap the child process.
-                child.wait()?;
+                if let Ok(s) = child.wait() {
+                    status = Some(s);
+                }
 
                 for line in BufReader::new(child.stderr.as_mut().context("opening stderr")?).lines()
                 {
@@ -731,6 +734,9 @@ impl Deqp for PiglitCommand {
             || -> Result<()> {
                 writeln!(file, "test: {}", test.name)?;
                 writeln!(file, "command: {}", command_line)?;
+                if let Some(status) = status {
+                    writeln!(file, "exit status: {}", status)?;
+                }
                 write_output(&mut file, "stdout", stdout)?;
                 write_output(&mut file, "stderr", stderr)?;
                 Ok(())
