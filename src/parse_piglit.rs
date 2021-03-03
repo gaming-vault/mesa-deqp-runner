@@ -65,7 +65,6 @@ fn write_piglit_log(
     Ok(())
 }
 
-#[allow(dead_code)]
 pub fn parse_piglit_results<B>(
     test_name: &str,
     piglit_output: B,
