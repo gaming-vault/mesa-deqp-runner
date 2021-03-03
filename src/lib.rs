@@ -556,10 +556,7 @@ impl Deqp for DeqpCommand {
             results.push(result);
         }
 
-        if results
-            .iter()
-            .all(|x| x.status.is_success() && x.status != RunnerStatus::Flake)
-        {
+        if results.iter().all(|x| !x.status.should_save_logs()) {
             std::fs::remove_file(caselist_path)?;
         }
         std::fs::remove_file(qpa_path)?;
@@ -668,21 +665,19 @@ impl Deqp for PiglitCommand {
             .env("MESA_DEBUG", "silent")
             .env("PIGLIT_SOURCE_DIR", &self.piglit_folder);
 
-        let piglit_result = match command
+        let command_line = format!("{:?}", command);
+
+        let (piglit_result, stdout) = match command
             .spawn()
             .with_context(|| format!("Failed to spawn {}", &test.binary))
         {
             Ok(mut child) => {
                 let stdout = child.stdout.take().context("opening stdout")?;
 
-                let command_line = format!("{:?}", command);
-
                 let r = parse_piglit::parse_piglit_results_with_timeout(
                     &test.name,
                     stdout,
                     self.timeout,
-                    Some(&log_path),
-                    &command_line,
                 );
 
                 // The child should have run to completion based on parse_piglit_results()
@@ -694,15 +689,30 @@ impl Deqp for PiglitCommand {
 
                 r.context("parsing results")?
             }
-            Err(_e) => DeqpTestResult {
-                name: test.name.to_string(),
-                status: DeqpStatus::Fail,
-                duration: std::time::Duration::new(0, 0),
-            },
+            Err(e) => (
+                DeqpTestResult {
+                    name: test.name.to_string(),
+                    status: DeqpStatus::Fail,
+                    duration: std::time::Duration::new(0, 0),
+                },
+                vec![format!("Error spawning piglit command: {:?}", e)],
+            ),
         };
 
         let mut results = Vec::new();
-        results.push(self.translate_result(piglit_result, &caselist_state, &tests));
+        let translated_result = self.translate_result(piglit_result, &caselist_state, &tests);
+
+        if translated_result.status.should_save_logs() {
+            let mut file = File::create(log_path).context("opening log file")?;
+            write!(file, "{}\n\n", test.name).context("writing log file")?;
+            write!(file, "{}\n\n", command_line).context("writing log file")?;
+            for l in stdout {
+                writeln!(file, "{}", l)?;
+            }
+        }
+
+        results.push(translated_result);
+
         Ok(results)
     }
 

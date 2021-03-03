@@ -49,28 +49,10 @@ impl DeqpStatus {
     }
 }
 
-fn write_piglit_log(
-    log_path: &Path,
-    test_name: &str,
-    command_line: &str,
-    lines: &[String],
-) -> Result<()> {
-    let mut file = File::create(log_path)?;
-    write!(file, "{}\n\n", test_name)?;
-    write!(file, "{}\n\n", command_line)?;
-    for l in lines {
-        writeln!(file, "{}", l)?;
-    }
-
-    Ok(())
-}
-
 pub fn parse_piglit_results<B>(
     test_name: &str,
     piglit_output: B,
-    logs_path: Option<&Path>,
-    command_line: &str,
-) -> Result<DeqpTestResult>
+) -> Result<(DeqpTestResult, Vec<String>)>
 where
     B: Read,
 {
@@ -94,17 +76,15 @@ where
         let line = match line {
             Ok(line) => line,
             Err(e) => {
-                if let Some(logs_path) = logs_path {
-                    write_piglit_log(logs_path, test_name, command_line, &lines)
-                        .context("writing piglit test log")?;
-                }
-
                 if let std::io::ErrorKind::TimedOut = e.kind() {
-                    return Ok(DeqpTestResult {
-                        name: test_name.to_string(),
-                        status: DeqpStatus::Timeout,
-                        duration: startup.elapsed(),
-                    });
+                    return Ok((
+                        DeqpTestResult {
+                            name: test_name.to_string(),
+                            status: DeqpStatus::Timeout,
+                            duration: startup.elapsed(),
+                        },
+                        lines,
+                    ));
                 }
 
                 return Err(e).context("Reading from piglit");
@@ -126,36 +106,25 @@ where
         lines.push(line);
     }
 
-    if status != Some(DeqpStatus::Pass) && status != Some(DeqpStatus::NotSupported) {
-        if let Some(logs_path) = logs_path {
-            write_piglit_log(logs_path, test_name, command_line, &lines)
-                .context("writing piglit test log")?;
-        }
-    }
-
-    Ok(DeqpTestResult {
-        name: test_name.to_string(),
-        status: status.unwrap_or(DeqpStatus::Crash),
-        duration: startup.elapsed(),
-    })
+    Ok((
+        DeqpTestResult {
+            name: test_name.to_string(),
+            status: status.unwrap_or(DeqpStatus::Crash),
+            duration: startup.elapsed(),
+        },
+        lines,
+    ))
 }
 
 pub fn parse_piglit_results_with_timeout<B>(
     test_name: &str,
     deqp_output: B,
     timeout: Duration,
-    logs_path: Option<&Path>,
-    command_line: &str,
-) -> Result<DeqpTestResult>
+) -> Result<(DeqpTestResult, Vec<String>)>
 where
     B: Read + std::os::unix::io::AsRawFd,
 {
-    parse_piglit_results(
-        test_name,
-        TimeoutReader::new(deqp_output, timeout),
-        logs_path,
-        command_line,
-    )
+    parse_piglit_results(test_name, TimeoutReader::new(deqp_output, timeout))
 }
 
 pub fn read_profile_file(piglit_folder: &std::path::Path, profile: &str) -> Result<String> {
@@ -515,12 +484,15 @@ mod tests {
         Ok(())
     }
 
-    fn result(name: &str, status: DeqpStatus) -> DeqpTestResult {
-        DeqpTestResult {
-            name: name.to_string(),
-            status,
-            duration: Duration::new(0, 0),
-        }
+    fn result(name: &str, status: DeqpStatus, orig_output: &str) -> (DeqpTestResult, Vec<String>) {
+        (
+            DeqpTestResult {
+                name: name.to_string(),
+                status,
+                duration: Duration::new(0, 0),
+            },
+            orig_output.lines().map(|x| x.to_string()).collect(),
+        )
     }
 
     #[test]
@@ -529,8 +501,8 @@ mod tests {
 PIGLIT: {\"result\": \"pass\" }";
 
         assert_eq!(
-            parse_piglit_results("test-name", &mut output.as_bytes(), None, "").unwrap(),
-            result("test-name", DeqpStatus::Pass),
+            parse_piglit_results("test-name", &mut output.as_bytes()).unwrap(),
+            result("test-name", DeqpStatus::Pass, output),
         );
     }
 
@@ -559,18 +531,17 @@ PIGLIT: {\"subtest\": {\"Check invalid float border color values\" : \"warn\"}}
 PIGLIT: {\"result\": \"pass\" }";
 
         assert_eq!(
-            parse_piglit_results(
+            parse_piglit_results("arb_bindless_texture-border-color", &mut output.as_bytes(),)
+                .unwrap(),
+            result(
                 "arb_bindless_texture-border-color",
-                &mut output.as_bytes(),
-                None,
-                ""
-            )
-            .unwrap(),
-            result("arb_bindless_texture-border-color", DeqpStatus::Pass)
+                DeqpStatus::Pass,
+                output
+            ),
         );
     }
 
-    fn timeout_test(test_name: &str, output: &str) -> Result<DeqpTestResult> {
+    fn timeout_test(test_name: &str, output: &str) -> Result<(DeqpTestResult, Vec<String>)> {
         let mut child = Command::new("cat")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -585,13 +556,8 @@ PIGLIT: {\"result\": \"pass\" }";
 
         let stdout = child.stdout.take().context("opening stdout")?;
 
-        let result = parse_piglit_results_with_timeout(
-            test_name,
-            stdout,
-            Duration::new(0, 100_000_000),
-            None,
-            "piglit-test-timeout",
-        );
+        let result =
+            parse_piglit_results_with_timeout(test_name, stdout, Duration::new(0, 100_000_000));
 
         child.kill().context("killing cat")?;
 
@@ -600,21 +566,25 @@ PIGLIT: {\"result\": \"pass\" }";
 
     #[test]
     fn parse_crash() -> Result<()> {
+        let output = r#"
+        PIGLIT: {"subtest": {"Vertex shader/control memory barrier test/modulus=1" : "pass"}}
+        PIGLIT: {"subtest": {"Tessellation control shader/control memory barrier test/modulus=1" : "pass"}}
+        PIGLIT: {"subtest": {"Tessellation evaluation shader/control memory barrier test/modulus=1" : "pass"}}"#;
+
         assert_eq!(
-            parse_piglit_results("piglit@test_crash", r#"
-PIGLIT: {"subtest": {"Vertex shader/control memory barrier test/modulus=1" : "pass"}}
-PIGLIT: {"subtest": {"Tessellation control shader/control memory barrier test/modulus=1" : "pass"}}
-PIGLIT: {"subtest": {"Tessellation evaluation shader/control memory barrier test/modulus=1" : "pass"}}"#.as_bytes(),
-        None, "").unwrap(), result("piglit@test_crash", DeqpStatus::Crash));
+            parse_piglit_results("piglit@test_crash", output.as_bytes()).unwrap(),
+            result("piglit@test_crash", DeqpStatus::Crash, output)
+        );
 
         Ok(())
     }
 
     #[test]
     fn parse_timeout_no_result() -> Result<()> {
+        let output = "Starting piglit test...\n";
         assert_eq!(
-            timeout_test("piglit@test_timeout@no_result", "Starting piglit test...\n")?,
-            result("piglit@test_timeout@no_result", DeqpStatus::Timeout),
+            timeout_test("piglit@test_timeout@no_result", &output)?,
+            result("piglit@test_timeout@no_result", DeqpStatus::Timeout, output),
         );
         Ok(())
     }
@@ -626,7 +596,7 @@ PIGLIT: {"subtest": {"Tessellation evaluation shader/control memory barrier test
 
         assert_eq!(
             timeout_test("piglit@test_timeout@result", output)?,
-            result("piglit@test_timeout@result", DeqpStatus::Timeout),
+            result("piglit@test_timeout@result", DeqpStatus::Timeout, output),
         );
         Ok(())
     }

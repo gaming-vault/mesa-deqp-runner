@@ -61,6 +61,10 @@ impl RunnerStatus {
         }
     }
 
+    pub fn should_save_logs(&self) -> bool {
+        !self.is_success() || *self == RunnerStatus::Flake
+    }
+
     pub fn from_deqp(status: DeqpStatus) -> RunnerStatus {
         match status {
             DeqpStatus::Pass => RunnerStatus::Pass,
