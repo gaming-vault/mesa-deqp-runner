@@ -61,7 +61,29 @@ pub trait Deqp {
         "".to_string()
     }
 
-    fn status_update(&self, _results: &RunnerResults, _total_tests: u32) {}
+    fn status_update(&self, results: &RunnerResults, total_tests: u32) {
+        let duration = results.time.elapsed();
+
+        print!(
+            "{}, Duration: {duration}",
+            results.result_counts,
+            duration = HMSDuration(duration),
+        );
+
+        // If we have some tests completed, use that to estimate remaining runtime.
+        let duration = duration.as_secs_f32();
+        if results.result_counts.total != 0 {
+            let average_test_time = duration / results.result_counts.total as f32;
+            let remaining = average_test_time * (total_tests - results.result_counts.total) as f32;
+
+            print!(
+                ", Remaining: {}",
+                HMSDuration(Duration::from_secs_f32(remaining))
+            );
+        }
+
+        println!();
+    }
 
     fn baseline(&self) -> &RunnerResults;
 
@@ -576,30 +598,6 @@ impl Deqp for DeqpCommand {
         format!("See {:?}", qpa_path)
     }
 
-    fn status_update(&self, results: &RunnerResults, total_tests: u32) {
-        let duration = results.time.elapsed();
-
-        print!(
-            "{}, Duration: {duration}",
-            results.result_counts,
-            duration = HMSDuration(duration),
-        );
-
-        // If we have some tests completed, use that to estimate remaining runtime.
-        let duration = duration.as_secs_f32();
-        if results.result_counts.total != 0 {
-            let average_test_time = duration / results.result_counts.total as f32;
-            let remaining = average_test_time * (total_tests - results.result_counts.total) as f32;
-
-            print!(
-                ", Remaining: {}",
-                HMSDuration(Duration::from_secs_f32(remaining))
-            );
-        }
-
-        println!();
-    }
-
     fn skips(&self) -> Option<&RegexSet> {
         self.skips.as_ref()
     }
@@ -758,30 +756,6 @@ impl Deqp for PiglitCommand {
             .as_str(),
         );
         format!("See {:?}", log_path)
-    }
-
-    fn status_update(&self, results: &RunnerResults, total_tests: u32) {
-        let duration = results.time.elapsed();
-
-        print!(
-            "{}, Duration: {duration}",
-            results.result_counts,
-            duration = HMSDuration(duration),
-        );
-
-        // If we have some tests completed, use that to estimate remaining runtime.
-        let duration = duration.as_secs_f32();
-        if results.result_counts.total != 0 {
-            let average_test_time = duration / results.result_counts.total as f32;
-            let remaining = average_test_time * (total_tests - results.result_counts.total) as f32;
-
-            print!(
-                ", Remaining: {}",
-                HMSDuration(Duration::from_secs_f32(remaining))
-            );
-        }
-
-        println!();
     }
 
     fn skips(&self) -> Option<&RegexSet> {
@@ -990,6 +964,8 @@ impl Deqp for DeqpMock {
     fn baseline(&self) -> &RunnerResults {
         &self.baseline
     }
+
+    fn status_update(&self, _results: &RunnerResults, _total_tests: u32) {}
 }
 
 #[cfg(test)]
