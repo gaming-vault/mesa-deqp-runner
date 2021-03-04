@@ -262,7 +262,6 @@ pub trait Deqp {
                         self.see_more(&caselist_state)
                     );
 
-                    println!("{:?}", e);
                     for test in remaining_tests {
                         caselist_results.push(RunnerResult {
                             test,
