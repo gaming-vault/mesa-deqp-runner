@@ -106,6 +106,7 @@ impl RunnerStatus {
                 },
                 Warn => match baseline {
                     Fail | Crash => UnexpectedPass,
+                    Warn => ExpectedFail,
                     _ => Warn,
                 },
                 Skip => {
@@ -464,6 +465,10 @@ mod tests {
             RunnerStatus::from_deqp(DeqpStatus::Crash).with_baseline(Some(Crash))
         );
         assert_eq!(
+            ExpectedFail,
+            RunnerStatus::from_deqp(DeqpStatus::CompatibilityWarning).with_baseline(Some(Warn))
+        );
+        assert_eq!(
             UnexpectedPass,
             RunnerStatus::from_deqp(DeqpStatus::Pass).with_baseline(Some(Fail))
         );
@@ -481,6 +486,12 @@ mod tests {
         assert_eq!(
             ExpectedFail,
             RunnerStatus::from_deqp(DeqpStatus::Crash).with_baseline(Some(ExpectedFail))
+        );
+
+        // If we expected this internal runner error and it stops happening, time to update expectaions
+        assert_eq!(
+            UnexpectedPass,
+            RunnerStatus::from_deqp(DeqpStatus::Pass).with_baseline(Some(Missing))
         );
     }
 }
