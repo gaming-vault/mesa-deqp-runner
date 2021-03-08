@@ -95,7 +95,7 @@ impl RunnerStatus {
                     _ => self,
                 },
                 Pass => match baseline {
-                    Fail | Crash => UnexpectedPass,
+                    Fail | Crash | Missing => UnexpectedPass,
                     _ => Pass,
                 },
                 Crash => match baseline {
