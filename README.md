@@ -48,13 +48,15 @@ spurious failures in a CI pipeline.
 deqp-runner now contains experimental support for running piglit tests.  An
 example run might look like:
 
+```
 piglit-runner run \
       --output new-run \
       --piglit-folder ~/src/piglit \
       --profile quick \
       --baseline last-run/failures.csv \
-      --skips pig-soft-skips.txt \
+      --skips piglit-soft-skips.txt \
       --process-isolation
+```
 
 It has some known issues:
 
