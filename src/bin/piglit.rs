@@ -163,8 +163,8 @@ fn main() -> Result<()> {
                 std::process::exit(1);
             }
 
-            let tests =
-                parse_piglit_xml(&run.piglit_folder, &run.profile, run.process_isolation).unwrap();
+            let tests = parse_piglit_xml(&run.piglit_folder, &run.profile, run.process_isolation)
+                .with_context(|| format!("reading piglit profile '{}'", run.profile))?;
 
             fs::create_dir_all(&run.output_dir).context("creating output directory")?;
 
