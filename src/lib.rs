@@ -480,17 +480,22 @@ impl Deqp for DeqpCommand {
         caselist_state: &CaselistState,
         tests_o: I,
     ) -> Result<Vec<RunnerResult>> {
-        let caselist_path = self.caselist_file_path(
-            &caselist_state,
-            format!("r{}.caselist.txt", caselist_state.run_id).as_str(),
-        )?;
-        let qpa_path = self.caselist_file_path(
-            &caselist_state,
-            format!("r{}.qpa", caselist_state.run_id).as_str(),
-        )?;
+        let caselist_path = self
+            .caselist_file_path(
+                &caselist_state,
+                format!("r{}.caselist.txt", caselist_state.run_id).as_str(),
+            )
+            .context("caselist path")?;
+        let qpa_path = self
+            .caselist_file_path(
+                &caselist_state,
+                format!("r{}.qpa", caselist_state.run_id).as_str(),
+            )
+            .context("qpa path")?;
         let cache_path = self
             .output_dir
-            .canonicalize()?
+            .canonicalize()
+            .context("cache path")?
             .join(format!("t{}.shader_cache", thread_id::get()));
 
         let mut tests: Vec<TestCase> = Vec::new();
@@ -498,12 +503,14 @@ impl Deqp for DeqpCommand {
             tests.push(test.as_ref().clone());
         }
 
-        write_caselist_file(&caselist_path, &tests)?;
+        write_caselist_file(&caselist_path, &tests).context("writing caselist file")?;
 
         let mut args: Vec<String> = Vec::new();
 
-        add_filename_arg(&mut args, "--deqp-caselist-file", &caselist_path)?;
-        add_filename_arg(&mut args, "--deqp-log-filename", &qpa_path)?;
+        add_filename_arg(&mut args, "--deqp-caselist-file", &caselist_path)
+            .context("adding caselist to args")?;
+        add_filename_arg(&mut args, "--deqp-log-filename", &qpa_path)
+            .context("adding log to args")?;
         args.push("--deqp-log-flush=disable".to_string());
 
         // The shader cache is not multiprocess safe, use one per
@@ -511,7 +518,8 @@ impl Deqp for DeqpCommand {
         // runs, disable truncation (which would otherwise mean we only
         // get caching within a single run_block(), which is pretty
         // small).
-        add_filename_arg(&mut args, "--deqp-shadercache-filename", &cache_path)?;
+        add_filename_arg(&mut args, "--deqp-shadercache-filename", &cache_path)
+            .context("adding cache to args")?;
         args.push("--deqp-shadercache-truncate=disable".to_string());
 
         // Add on the user's specified deqp arguments.
@@ -540,7 +548,7 @@ impl Deqp for DeqpCommand {
         let _ = child.kill();
 
         // Make sure we reap the child process.
-        child.wait()?;
+        child.wait().context("waiting for child")?;
 
         let mut deqp_results = deqp_results.context("parsing results")?;
 
@@ -576,9 +584,9 @@ impl Deqp for DeqpCommand {
         }
 
         if results.iter().all(|x| !x.status.should_save_logs()) {
-            std::fs::remove_file(caselist_path)?;
+            std::fs::remove_file(caselist_path).context("removing caselist")?;
         }
-        std::fs::remove_file(qpa_path)?;
+        std::fs::remove_file(qpa_path).context("removing qpa")?;
 
         Ok(results)
     }
