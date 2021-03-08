@@ -493,8 +493,6 @@ impl Deqp for DeqpCommand {
             .canonicalize()?
             .join(format!("t{}.shader_cache", thread_id::get()));
 
-        self.caselist_file_path(&caselist_state, "shader_cache")?;
-
         let mut tests: Vec<TestCase> = Vec::new();
         for test in tests_o {
             tests.push(test.as_ref().clone());
