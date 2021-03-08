@@ -163,8 +163,13 @@ fn main() -> Result<()> {
                 std::process::exit(1);
             }
 
-            let tests = parse_piglit_xml(&run.piglit_folder, &run.profile, run.process_isolation)
-                .with_context(|| format!("reading piglit profile '{}'", run.profile))?;
+            let tests: Vec<TestCase> =
+                parse_piglit_xml(&run.piglit_folder, &run.profile, run.process_isolation)
+                    .with_context(|| format!("reading piglit profile '{}'", run.profile))?
+                    .into_iter()
+                    .skip(run.fraction_start - 1)
+                    .step_by(run.fraction)
+                    .collect();
 
             fs::create_dir_all(&run.output_dir).context("creating output directory")?;
 
