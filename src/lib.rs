@@ -586,7 +586,14 @@ impl Deqp for DeqpCommand {
         if results.iter().all(|x| !x.status.should_save_logs()) {
             std::fs::remove_file(caselist_path).context("removing caselist")?;
         }
-        std::fs::remove_file(qpa_path).context("removing qpa")?;
+        if let Err(e) = std::fs::remove_file(&qpa_path)
+            .with_context(|| format!("removing qpa at {:?}", &qpa_path))
+        {
+            // Something happens occasionally in runs where the QPA is missing.
+            // We don't want to fail the caselist for that if it has useful
+            // results.
+            error!("{:?}", e);
+        };
 
         Ok(results)
     }
