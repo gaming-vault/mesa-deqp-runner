@@ -354,6 +354,8 @@ impl RunnerResults {
                     duration: Duration::default(),
                 };
                 results.record_result(result);
+            } else {
+                anyhow::bail!("Failed to parse {} as CSV test,status[,duration] or comment", line);
             }
         }
         Ok(results)
@@ -529,6 +531,12 @@ piglit@crashy@test,Crash"
         );
 
         Ok(())
+    }
+
+    #[test]
+    #[allow(clippy::string_lit_as_bytes)]
+    fn csv_test_missing_status() {
+        assert!(RunnerResults::from_csv(&mut "dEQP-GLES2.info.version".as_bytes()).is_err());
     }
 }
 
