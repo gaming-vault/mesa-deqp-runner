@@ -343,6 +343,10 @@ impl RunnerResults {
         let r = BufReader::new(r);
         for line in r.lines() {
             let line = line.context("Reading CSV")?;
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+
             if let Some(cap) = CSV_RE.captures(&line) {
                 let result = RunnerResult {
                     test: TestCase::Deqp(cap[1].to_string()),
@@ -493,6 +497,38 @@ mod tests {
             UnexpectedPass,
             RunnerStatus::from_deqp(DeqpStatus::Pass).with_baseline(Some(Missing))
         );
+    }
+
+    #[test]
+    fn csv_parse() -> Result<()> {
+        let results = RunnerResults::from_csv(
+            &mut "
+# This is a comment in a baseline CSV file, with a comma, to make sure we skip them.
+
+dEQP-GLES2.info.version,Fail
+piglit@crashy@test,Crash"
+                .as_bytes(),
+        )?;
+        assert_eq!(
+            results.tests.get("dEQP-GLES2.info.version"),
+            Some(RunnerResult {
+                test: TestCase::Deqp("dEQP-GLES2.info.version".to_string()),
+                status: RunnerStatus::Fail,
+                duration: std::time::Duration::new(0, 0)
+            })
+            .as_ref()
+        );
+        assert_eq!(
+            results.tests.get("piglit@crashy@test"),
+            Some(RunnerResult {
+                test: TestCase::Deqp("piglit@crashy@test".to_string()),
+                status: RunnerStatus::Crash,
+                duration: std::time::Duration::new(0, 0)
+            })
+            .as_ref()
+        );
+
+        Ok(())
     }
 }
 
