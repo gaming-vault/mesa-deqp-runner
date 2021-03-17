@@ -583,15 +583,19 @@ impl Deqp for DeqpCommand {
             results.push(result);
         }
 
+        // Something happens occasionally in runs (particularly with ASan) where
+        // we get an -ENOENT from removing these files. We don't want to fail
+        // the caselist for that if it has useful results.
         if results.iter().all(|x| !x.status.should_save_logs()) {
-            std::fs::remove_file(caselist_path).context("removing caselist")?;
+            if let Err(e) = std::fs::remove_file(&caselist_path)
+                .with_context(|| format!("removing caselist at {:?}", &caselist_path))
+            {
+                error!("{:?}", e);
+            }
         }
         if let Err(e) = std::fs::remove_file(&qpa_path)
             .with_context(|| format!("removing qpa at {:?}", &qpa_path))
         {
-            // Something happens occasionally in runs where the QPA is missing.
-            // We don't want to fail the caselist for that if it has useful
-            // results.
             error!("{:?}", e);
         };
 
