@@ -426,7 +426,10 @@ impl DeqpCommand {
         // deqp must be run from its directory, so make sure all the filenames we pass in are absolute.
         let output_dir = self.output_dir.canonicalize()?;
 
-        Ok(output_dir.join(format!("c{}.{}", caselist_state.caselist_id, suffix)))
+        Ok(output_dir.join(format!(
+            "c{}.r{}.{}",
+            caselist_state.caselist_id, caselist_state.run_id, suffix
+        )))
     }
 
     fn try_extract_qpa<S: AsRef<str>, P: AsRef<Path>>(&self, test: S, qpa_path: P) -> Result<()> {
@@ -481,16 +484,10 @@ impl Deqp for DeqpCommand {
         tests_o: I,
     ) -> Result<Vec<RunnerResult>> {
         let caselist_path = self
-            .caselist_file_path(
-                &caselist_state,
-                format!("r{}.caselist.txt", caselist_state.run_id).as_str(),
-            )
+            .caselist_file_path(&caselist_state, "caselist.txt")
             .context("caselist path")?;
         let qpa_path = self
-            .caselist_file_path(
-                &caselist_state,
-                format!("r{}.qpa", caselist_state.run_id).as_str(),
-            )
+            .caselist_file_path(&caselist_state, "qpa")
             .context("qpa path")?;
         let cache_path = self
             .output_dir
