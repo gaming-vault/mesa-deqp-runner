@@ -274,8 +274,6 @@ pub trait Deqp {
                     break;
                 }
             }
-
-            caselist_state.caselist_id += 1;
         }
 
         Ok(caselist_results)
