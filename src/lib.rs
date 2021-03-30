@@ -14,12 +14,14 @@ use rand::seq::SliceRandom;
 use rand::{Rng, SeedableRng};
 use rayon::prelude::*;
 use regex::RegexSet;
+use std::collections::HashSet;
 use std::fs::File;
 use std::io::prelude::*;
 use std::io::{BufReader, BufWriter};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{channel, Receiver};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use std::{fmt, time::Instant};
 
@@ -852,6 +854,7 @@ pub struct DeqpMock {
     pub skips: Option<RegexSet>,
     pub flakes: Option<RegexSet>,
     pub baseline: RunnerResults,
+    pub caselists_seen: Arc<Mutex<HashSet<CaselistState>>>,
 }
 
 impl DeqpMock {
@@ -894,7 +897,7 @@ impl DeqpMock {
 impl Deqp for DeqpMock {
     fn run<S: AsRef<TestCase>, I: IntoIterator<Item = S>>(
         &self,
-        _caselist_state: &CaselistState,
+        caselist_state: &CaselistState,
         tests: I,
     ) -> Result<Vec<RunnerResult>> {
         // Sort the tests so we print results in order, same as real deqp.
@@ -904,6 +907,12 @@ impl Deqp for DeqpMock {
         let mut output = String::from("dEQP Mock starting\n");
 
         let mut timeout_test = None;
+
+        {
+            let mut caselists_seen = self.caselists_seen.lock().unwrap();
+            assert!(!caselists_seen.contains(caselist_state));
+            caselists_seen.insert(*caselist_state);
+        }
 
         for test in (&tests).iter() {
             let test_name = test.name();

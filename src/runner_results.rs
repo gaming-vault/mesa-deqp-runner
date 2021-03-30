@@ -155,6 +155,8 @@ impl PartialEq for RunnerResult {
         self.status == other.status
     }
 }
+
+#[derive(Eq, Clone, Copy, Hash, PartialEq)]
 pub struct CaselistState {
     pub caselist_id: u32,
     pub run_id: u32,
