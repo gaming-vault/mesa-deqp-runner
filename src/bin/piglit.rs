@@ -21,7 +21,9 @@
 
 use anyhow::{Context, Result};
 use deqp_runner::mock_piglit::{mock_piglit, MockPiglit};
-use deqp_runner::{parallel_deqp, read_lines, PiglitCommand, RunnerResults, TestCase};
+use deqp_runner::{
+    parallel_deqp, parse_regex_set, read_lines, PiglitCommand, RunnerResults, TestCase,
+};
 use std::fs::{self, File};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -69,6 +71,13 @@ pub struct Run {
         help = "path to file of regexes of tests to skip running (for runtime or stability reasons)"
     )]
     skips: Option<Vec<PathBuf>>,
+
+    #[structopt(
+        short = "t",
+        long = "include-tests",
+        help = "regexes of tests to include (non-matching tests are skipped)"
+    )]
+    include: Option<Vec<String>>,
 
     #[structopt(
         long,
@@ -157,12 +166,25 @@ fn main() -> Result<()> {
                 std::process::exit(1);
             }
 
+            let include_filter = if let Some(include) = &run.include {
+                Some(parse_regex_set(include).context("compiling include filters")?)
+            } else {
+                None
+            };
+
             let tests: Vec<TestCase> =
                 parse_piglit_xml(&run.piglit_folder, &run.profile, run.process_isolation)
                     .with_context(|| format!("reading piglit profile '{}'", run.profile))?
                     .into_iter()
                     .skip(run.fraction_start - 1)
                     .step_by(run.fraction)
+                    .filter(|test| {
+                        if let Some(include_filter) = &include_filter {
+                            include_filter.is_match(test.name())
+                        } else {
+                            true
+                        }
+                    })
                     .collect();
 
             fs::create_dir_all(&run.output_dir).context("creating output directory")?;

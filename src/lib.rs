@@ -343,7 +343,7 @@ pub enum TestCase {
 }
 
 impl TestCase {
-    fn name(&self) -> &str {
+    pub fn name(&self) -> &str {
         match self {
             TestCase::Deqp(name) => &name,
             TestCase::Piglit(test) => &test.name,
