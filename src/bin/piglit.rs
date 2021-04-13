@@ -154,7 +154,6 @@ fn main() -> Result<()> {
                     .build_global()
                     .unwrap();
             }
-            println!("Running piglit on {} threads", rayon::current_num_threads());
 
             // Load all the test names from the caselist file
             if run.fraction < 1 {
@@ -186,6 +185,12 @@ fn main() -> Result<()> {
                         }
                     })
                     .collect();
+
+            println!(
+                "Running {} piglit tests on {} threads",
+                tests.len(),
+                rayon::current_num_threads()
+            );
 
             fs::create_dir_all(&run.output_dir).context("creating output directory")?;
 
