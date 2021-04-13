@@ -197,7 +197,7 @@ pub trait Deqp {
         // If we made no more progress on the whole caselist,
         // then dEQP doesn't know about some of our tests and they'll report Missing.
         if results.is_empty() {
-            anyhow::bail!("No results parsed");
+            anyhow::bail!("No results parsed.  Is your caselist out of sync with your deqp binary?");
         }
 
         // If any results came back with an unexpected failure, run the caselist again
@@ -583,7 +583,7 @@ impl Deqp for DeqpCommand {
         // Something happens occasionally in runs (particularly with ASan) where
         // we get an -ENOENT from removing these files. We don't want to fail
         // the caselist for that if it has useful results.
-        if results.iter().all(|x| !x.status.should_save_logs()) {
+        if !results.is_empty() && results.iter().all(|x| !x.status.should_save_logs()) {
             if let Err(e) = std::fs::remove_file(&caselist_path)
                 .with_context(|| format!("removing caselist at {:?}", &caselist_path))
             {
