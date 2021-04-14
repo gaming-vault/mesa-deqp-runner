@@ -26,32 +26,7 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use std::{fmt, time::Instant};
-
-// Wrapper for displaying a duration in h:m:s (integer seconds, rounded down)
-struct HMSDuration(Duration);
-impl fmt::Display for HMSDuration {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        let mut secs = self.0.as_secs();
-        let mut has_hours = false;
-        if secs >= 3600 {
-            write!(f, "{}:", secs / 3600)?;
-            secs %= 3600;
-            has_hours = true;
-        }
-        if secs >= 60 {
-            if has_hours {
-                write!(f, "{:02}:", secs / 60)?;
-            } else {
-                write!(f, "{}:", secs / 60)?;
-            }
-            secs %= 60;
-            write!(f, "{:02}", secs)
-        } else {
-            write!(f, "{}", secs)
-        }
-    }
-}
+use std::time::Instant;
 
 pub trait Deqp {
     fn skips(&self) -> Option<&RegexSet>;
@@ -64,30 +39,6 @@ pub trait Deqp {
 
     fn see_more(&self, _caselist_state: &CaselistState) -> String {
         "".to_string()
-    }
-
-    fn status_update(&self, results: &RunnerResults, total_tests: u32) {
-        let duration = results.time.elapsed();
-
-        print!(
-            "{}, Duration: {duration}",
-            results.result_counts,
-            duration = HMSDuration(duration),
-        );
-
-        // If we have some tests completed, use that to estimate remaining runtime.
-        let duration = duration.as_secs_f32();
-        if results.result_counts.total != 0 {
-            let average_test_time = duration / results.result_counts.total as f32;
-            let remaining = average_test_time * (total_tests - results.result_counts.total) as f32;
-
-            print!(
-                ", Remaining: {}",
-                HMSDuration(Duration::from_secs_f32(remaining))
-            );
-        }
-
-        println!();
     }
 
     fn baseline(&self) -> &RunnerResults;
@@ -133,15 +84,16 @@ pub trait Deqp {
         status
     }
 
-    fn results_collection(
+    fn results_collection<W: Write>(
         &self,
+        status_output: &mut W,
         run_results: &mut RunnerResults,
         total_tests: u32,
         receiver: Receiver<Result<Vec<RunnerResult>>>,
     ) {
         let update_interval = Duration::new(2, 0);
 
-        self.status_update(run_results, total_tests);
+        run_results.status_update(status_output, total_tests);
         let mut last_status_update = Instant::now();
 
         for group_results in receiver {
@@ -161,13 +113,13 @@ pub trait Deqp {
                 }
             }
             if last_status_update.elapsed() >= update_interval {
-                self.status_update(run_results, total_tests);
+                run_results.status_update(status_output, total_tests);
                 last_status_update = Instant::now();
             }
         }
 
         // Always print the final results
-        self.status_update(run_results, total_tests);
+        run_results.status_update(status_output, total_tests);
     }
 
     fn skip_test(&self, test: &str) -> bool {
@@ -846,10 +798,17 @@ impl Deqp for PiglitCommand {
 
 // Splits the list of tests to groups and parallelize them across all cores, collecting results in
 // a separate thread
-pub fn parallel_deqp<D>(deqp: &D, tests: Vec<TestCase>) -> Result<RunnerResults>
+pub fn parallel_deqp<D, W>(
+    status_output: W,
+    deqp: &D,
+    tests: Vec<TestCase>,
+) -> Result<RunnerResults>
 where
     D: Deqp,
     D: Sync,
+    W: Write,
+    W: Sync,
+    W: Send,
 {
     let test_count = tests.len();
     let test_groups = deqp.split_tests_to_groups(tests);
@@ -860,10 +819,19 @@ where
     // printing the console status output but also computing the run_results.
     let (sender, receiver) = channel::<Result<Vec<RunnerResult>>>();
 
+    let mut status_output = status_output;
+
     crossbeam_utils::thread::scope(|s| {
         // Spawn the results collection in a crossbeam scope, so that it doesn't
         // take a slot in rayon's thread pool.
-        s.spawn(|_| deqp.results_collection(&mut run_results, test_count as u32, receiver));
+        s.spawn(|_| {
+            deqp.results_collection(
+                &mut status_output,
+                &mut run_results,
+                test_count as u32,
+                receiver,
+            )
+        });
 
         // Rayon parallel iterator takes our vector and runs it on its thread
         // pool.
@@ -990,18 +958,6 @@ mod tests {
         add_result(&mut results, "Crash", RunnerStatus::Crash);
 
         assert_eq!(results.is_success(), false);
-    }
-
-    #[test]
-    fn hms_display() {
-        assert_eq!(format!("{}", HMSDuration(Duration::new(15, 20))), "15");
-        assert_eq!(format!("{}", HMSDuration(Duration::new(0, 20))), "0");
-        assert_eq!(format!("{}", HMSDuration(Duration::new(70, 20))), "1:10");
-        assert_eq!(format!("{}", HMSDuration(Duration::new(69, 20))), "1:09");
-        assert_eq!(
-            format!("{}", HMSDuration(Duration::new(3735, 20))),
-            "1:02:15"
-        );
     }
 
     #[test]
