@@ -2,7 +2,7 @@ use anyhow::{Context, Result};
 use deqp_runner::mock_deqp::{mock_deqp, MockDeqp};
 use deqp_runner::JunitGeneratorOptions;
 use deqp_runner::{
-    parallel_deqp, parse_regex_set, read_lines, DeqpCommand, RunnerResults, TestCase,
+    parallel_deqp, parse_regex_set, read_lines, Deqp, DeqpCommand, RunnerResults, TestCase,
 };
 use std::fs::{self, File};
 use std::path::PathBuf;
@@ -256,7 +256,7 @@ fn main() -> Result<()> {
                     run.tests_per_group
                 },
             };
-            let results = parallel_deqp(std::io::stdout(), &deqp, test_names)?;
+            let results = parallel_deqp(std::io::stdout(), deqp.split_tests_to_groups(test_names))?;
             results.write_results(&mut File::create(&run.output_dir.join("results.csv"))?)?;
             results.write_failures(&mut File::create(&run.output_dir.join("failures.csv"))?)?;
 

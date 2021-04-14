@@ -22,7 +22,7 @@
 use anyhow::{Context, Result};
 use deqp_runner::mock_piglit::{mock_piglit, MockPiglit};
 use deqp_runner::{
-    parallel_deqp, parse_regex_set, read_lines, PiglitCommand, RunnerResults, TestCase,
+    parallel_deqp, parse_regex_set, read_lines, Deqp, PiglitCommand, RunnerResults, TestCase,
 };
 use std::fs::{self, File};
 use std::path::PathBuf;
@@ -227,7 +227,7 @@ fn main() -> Result<()> {
                 baseline,
                 timeout: Duration::from_secs_f32(run.timeout),
             };
-            let results = parallel_deqp(std::io::stdout(), &deqp, tests)?;
+            let results = parallel_deqp(std::io::stdout(), deqp.split_tests_to_groups(tests))?;
             results.write_results(&mut File::create(&run.output_dir.join("results.csv"))?)?;
             results.write_failures(&mut File::create(&run.output_dir.join("failures.csv"))?)?;
 

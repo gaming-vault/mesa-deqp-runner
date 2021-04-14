@@ -200,14 +200,14 @@ pub trait Deqp {
         Ok(caselist_results)
     }
 
-    fn split_tests_to_groups(&self, mut tests: Vec<TestCase>) -> Vec<(u32, Vec<TestCase>)> {
+    fn split_tests_to_groups(&self, mut tests: Vec<TestCase>) -> Vec<(&Self, u32, Vec<TestCase>)> {
         // Shuffle the test groups using a deterministic RNG so that every run gets the same shuffle.
         tests.shuffle(&mut StdRng::from_seed([0x3bu8; 32]));
 
         // Make test groups of tests_per_group() (512) tests, or if
         // min_tests_per_group() is lower than that, then 1/32nd of the
         // remaining tests down to that limit.
-        let mut test_groups: Vec<(u32, Vec<TestCase>)> = Vec::new();
+        let mut test_groups: Vec<(&Self, u32, Vec<TestCase>)> = Vec::new();
         let mut remaining = tests.len();
         let mut i = 0u32;
         while remaining != 0 {
@@ -215,7 +215,7 @@ pub trait Deqp {
             let group_len = usize::min(usize::max(remaining / 32, min), self.tests_per_group());
             remaining -= group_len;
 
-            test_groups.push((i, tests.split_off(remaining)));
+            test_groups.push((self, i, tests.split_off(remaining)));
             i += 1;
         }
 
@@ -799,8 +799,7 @@ fn results_collection<W: Write>(
 // a separate thread
 pub fn parallel_deqp<D, W>(
     status_output: W,
-    deqp: &D,
-    tests: Vec<TestCase>,
+    test_groups: Vec<(&D, u32, Vec<TestCase>)>,
 ) -> Result<RunnerResults>
 where
     D: Deqp,
@@ -809,8 +808,7 @@ where
     W: Sync,
     W: Send,
 {
-    let test_count = tests.len();
-    let test_groups = deqp.split_tests_to_groups(tests);
+    let test_count = test_groups.iter().map(|x| x.2.len() as u32).sum();
 
     let mut run_results = RunnerResults::new();
 
@@ -823,21 +821,14 @@ where
     crossbeam_utils::thread::scope(|s| {
         // Spawn the results collection in a crossbeam scope, so that it doesn't
         // take a slot in rayon's thread pool.
-        s.spawn(|_| {
-            results_collection(
-                &mut status_output,
-                &mut run_results,
-                test_count as u32,
-                receiver,
-            )
-        });
+        s.spawn(|_| results_collection(&mut status_output, &mut run_results, test_count, receiver));
 
         // Rayon parallel iterator takes our vector and runs it on its thread
         // pool.
         test_groups
             .into_iter()
             .par_bridge()
-            .try_for_each_with(sender, |sender, (i, tests)| {
+            .try_for_each_with(sender, |sender, (deqp, i, tests)| {
                 sender.send(deqp.process_caselist(tests, i))
             })
             .unwrap();
