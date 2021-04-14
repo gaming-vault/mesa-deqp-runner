@@ -84,44 +84,6 @@ pub trait Deqp {
         status
     }
 
-    fn results_collection<W: Write>(
-        &self,
-        status_output: &mut W,
-        run_results: &mut RunnerResults,
-        total_tests: u32,
-        receiver: Receiver<Result<Vec<RunnerResult>>>,
-    ) {
-        let update_interval = Duration::new(2, 0);
-
-        run_results.status_update(status_output, total_tests);
-        let mut last_status_update = Instant::now();
-
-        for group_results in receiver {
-            match group_results {
-                Ok(group_results) => {
-                    for result in group_results {
-                        if run_results.tests.contains_key(&result.test) {
-                            error!("Duplicate test result for {}", &result.test);
-                        }
-                        assert!(!run_results.tests.contains_key(&result.test));
-
-                        run_results.record_result(result);
-                    }
-                }
-                Err(e) => {
-                    println!("Error: {}", e);
-                }
-            }
-            if last_status_update.elapsed() >= update_interval {
-                run_results.status_update(status_output, total_tests);
-                last_status_update = Instant::now();
-            }
-        }
-
-        // Always print the final results
-        run_results.status_update(status_output, total_tests);
-    }
-
     fn skip_test(&self, test: &str) -> bool {
         if let Some(skips) = self.skips() {
             skips.is_match(test)
@@ -796,6 +758,43 @@ impl Deqp for PiglitCommand {
     }
 }
 
+fn results_collection<W: Write>(
+    status_output: &mut W,
+    run_results: &mut RunnerResults,
+    total_tests: u32,
+    receiver: Receiver<Result<Vec<RunnerResult>>>,
+) {
+    let update_interval = Duration::new(2, 0);
+
+    run_results.status_update(status_output, total_tests);
+    let mut last_status_update = Instant::now();
+
+    for group_results in receiver {
+        match group_results {
+            Ok(group_results) => {
+                for result in group_results {
+                    if run_results.tests.contains_key(&result.test) {
+                        error!("Duplicate test result for {}", &result.test);
+                    }
+                    assert!(!run_results.tests.contains_key(&result.test));
+
+                    run_results.record_result(result);
+                }
+            }
+            Err(e) => {
+                println!("Error: {}", e);
+            }
+        }
+        if last_status_update.elapsed() >= update_interval {
+            run_results.status_update(status_output, total_tests);
+            last_status_update = Instant::now();
+        }
+    }
+
+    // Always print the final results
+    run_results.status_update(status_output, total_tests);
+}
+
 // Splits the list of tests to groups and parallelize them across all cores, collecting results in
 // a separate thread
 pub fn parallel_deqp<D, W>(
@@ -825,7 +824,7 @@ where
         // Spawn the results collection in a crossbeam scope, so that it doesn't
         // take a slot in rayon's thread pool.
         s.spawn(|_| {
-            deqp.results_collection(
+            results_collection(
                 &mut status_output,
                 &mut run_results,
                 test_count as u32,
