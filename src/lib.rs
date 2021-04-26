@@ -739,7 +739,7 @@ impl Deqp for PiglitCommand {
                     }
                 }
                 Ok(())
-            };
+            }
 
             // Use a closure to wrap all the try operator paths with one .context().
             || -> Result<()> {
