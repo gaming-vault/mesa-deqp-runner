@@ -92,10 +92,12 @@ impl RunnerStatus {
                     // an improvement where we should want to record the change in expectation,
                     // even though it's not properly a Pass.
                     Crash => UnexpectedPass,
+                    // Ditto for timeouts
+                    Timeout => UnexpectedPass,
                     _ => self,
                 },
                 Pass => match baseline {
-                    Fail | Crash | Missing => UnexpectedPass,
+                    Fail | Crash | Missing | Timeout => UnexpectedPass,
                     _ => Pass,
                 },
                 Crash => match baseline {
@@ -115,7 +117,10 @@ impl RunnerStatus {
                     self
                 }
                 Flake => Flake,
-                Timeout => Timeout,
+                Timeout => match baseline {
+                    Timeout => ExpectedFail,
+                    _ => Timeout,
+                },
                 Missing | ExpectedFail | UnexpectedPass => {
                     unreachable!("can't appear from DeqpStatus")
                 }
@@ -477,6 +482,10 @@ mod tests {
             RunnerStatus::from_deqp(DeqpStatus::CompatibilityWarning).with_baseline(Some(Warn))
         );
         assert_eq!(
+            ExpectedFail,
+            RunnerStatus::from_deqp(DeqpStatus::Timeout).with_baseline(Some(Timeout))
+        );
+        assert_eq!(
             UnexpectedPass,
             RunnerStatus::from_deqp(DeqpStatus::Pass).with_baseline(Some(Fail))
         );
@@ -484,6 +493,14 @@ mod tests {
         assert_eq!(
             UnexpectedPass,
             RunnerStatus::from_deqp(DeqpStatus::Fail).with_baseline(Some(Crash))
+        );
+        assert_eq!(
+            UnexpectedPass,
+            RunnerStatus::from_deqp(DeqpStatus::Fail).with_baseline(Some(Timeout))
+        );
+        assert_eq!(
+            UnexpectedPass,
+            RunnerStatus::from_deqp(DeqpStatus::Pass).with_baseline(Some(Timeout))
         );
 
         // Should be able to fee a run with a baseline as a new baseline (though you lose some Crash details)
