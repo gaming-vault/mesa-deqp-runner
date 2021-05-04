@@ -3,7 +3,7 @@ use deqp_runner::mock_deqp::{mock_deqp, MockDeqp};
 use deqp_runner::JunitGeneratorOptions;
 use deqp_runner::{parallel_deqp, DeqpCommand, RunnerResults, TestCase};
 use std::fs::{self, File};
-use std::io::{self, BufRead, BufReader};
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use structopt::StructOpt;
@@ -39,7 +39,7 @@ pub struct Run {
     deqp: PathBuf,
 
     #[structopt(long, help = "path to deqp caselist (such as *-mustpass.txt)")]
-    caselist: PathBuf,
+    caselist: Vec<PathBuf>,
 
     #[structopt(long = "output", help = "path to output directory")]
     output_dir: PathBuf,
@@ -54,13 +54,13 @@ pub struct Run {
         long,
         help = "path to file of regexes of tests to skip running (for runtime or stability reasons)"
     )]
-    skips: Option<PathBuf>,
+    skips: Option<Vec<PathBuf>>,
 
     #[structopt(
         long,
         help = "path to file of regexes of tests to assume any failures in those tests are flaky results (but still run them, for long-term status tracking)"
     )]
-    flakes: Option<PathBuf>,
+    flakes: Option<Vec<PathBuf>>,
 
     #[structopt(
         long,
@@ -129,13 +129,23 @@ pub struct Junit {
     junit_generator_options: JunitGeneratorOptions,
 }
 
-fn read_lines<P>(filename: P) -> Result<io::Lines<io::BufReader<File>>>
+fn read_lines<P, I: IntoIterator<Item = P>>(files: I) -> Result<Vec<String>>
 where
     P: AsRef<Path>,
 {
-    let file = File::open(&filename)
-        .with_context(|| format!("opening filename: {}", filename.as_ref().display()))?;
-    Ok(BufReader::new(file).lines())
+    let mut lines: Vec<String> = Vec::new();
+
+    for path in files {
+        for line in BufReader::new(
+            File::open(&path)
+                .with_context(|| format!("opening path: {}", path.as_ref().display()))?,
+        )
+        .lines()
+        {
+            lines.push(line.context("reading line")?);
+        }
+    }
+    Ok(lines)
 }
 
 fn main() -> Result<()> {
@@ -161,10 +171,9 @@ fn main() -> Result<()> {
                 eprintln!("--fraction_start must be >= 1.");
                 std::process::exit(1);
             }
-            let test_names: Vec<TestCase> = read_lines(&run.caselist)
-                .context("reading caselist")?
-                .map(|x| x.context("reading line"))
-                .map(|x| TestCase::Deqp(x.unwrap()))
+            let test_names: Vec<TestCase> = read_lines(&run.caselist)?
+                .into_iter()
+                .map(TestCase::Deqp)
                 .skip(run.fraction_start - 1)
                 .step_by(run.fraction)
                 .collect::<Vec<TestCase>>();
@@ -172,22 +181,12 @@ fn main() -> Result<()> {
             fs::create_dir_all(&run.output_dir).context("creating output directory")?;
 
             let skips = match run.skips {
-                Some(skips) => {
-                    let lines = read_lines(skips)?
-                        .map(|x| x.context("reading skips list"))
-                        .collect::<Result<Vec<String>>>()?;
-                    Some(deqp_runner::parse_regex_set(lines)?)
-                }
+                Some(skips) => Some(deqp_runner::parse_regex_set(read_lines(skips)?)?),
                 None => None,
             };
 
             let flakes = match run.flakes {
-                Some(flakes) => {
-                    let lines = read_lines(flakes)?
-                        .map(|x| x.context("reading flakes list"))
-                        .collect::<Result<Vec<String>>>()?;
-                    Some(deqp_runner::parse_regex_set(lines)?)
-                }
+                Some(flakes) => Some(deqp_runner::parse_regex_set(read_lines(flakes)?)?),
                 None => None,
             };
 
