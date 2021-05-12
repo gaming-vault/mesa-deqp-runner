@@ -1,4 +1,5 @@
 use anyhow::{Context, Result};
+use deqp_runner::mock_deqp::{mock_deqp, MockDeqp};
 use deqp_runner::JunitGeneratorOptions;
 use deqp_runner::{parallel_deqp, DeqpCommand, RunnerResults, TestCase};
 use std::fs::{self, File};
@@ -24,6 +25,12 @@ enum SubCommand {
 
     #[structopt(name = "junit")]
     Junit(Junit),
+
+    #[structopt(
+        name = "mock-deqp",
+        help = "deqp-runner internal mock deqp binary for testing"
+    )]
+    MockDeqp(MockDeqp),
 }
 
 #[derive(Debug, StructOpt)]
@@ -271,6 +278,10 @@ fn main() -> Result<()> {
                 &mut File::create(&junit.output)?,
                 &junit.junit_generator_options,
             )?;
+        }
+
+        SubCommand::MockDeqp(mock) => {
+            mock_deqp(&mock)?;
         }
     }
 
