@@ -1,0 +1,14 @@
+image: "rust:1.52.1-buster"
+
+variables:
+  RUST_BACKTRACE: "FULL"
+
+before_script:
+  - export PATH="$HOME/.cargo/bin:$PATH"
+
+test:
+  script:
+    - rustup component add rustfmt clippy
+    - cargo test -j ${FDO_CI_CONCURRENT:-4}
+    - cargo fmt -- --check
+    - cargo clippy -- --deny warnings
