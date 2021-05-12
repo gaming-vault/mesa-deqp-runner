@@ -552,22 +552,20 @@ impl Deqp for DeqpCommand {
         let mut deqp_results = deqp_results.context("parsing results")?;
 
         let stderr = BufReader::new(child.stderr.as_mut().context("opening stderr")?);
-        for line in stderr.lines() {
-            if let Ok(line) = line {
-                // If the driver has ASan enabled and it detected leaks, then mark
-                // all the tests in the caselist as failed (since we don't know who
-                // to assign the failure to).
-                if line.contains("ERROR: LeakSanitizer: detected memory leaks") {
-                    error!(
-                        "deqp-runner: Leak detected, marking caselist as failed ({})",
-                        self.see_more(caselist_state)
-                    );
-                    for result in deqp_results.iter_mut() {
-                        result.status = DeqpStatus::Fail;
-                    }
+        for line in stderr.lines().flatten() {
+            // If the driver has ASan enabled and it detected leaks, then mark
+            // all the tests in the caselist as failed (since we don't know who
+            // to assign the failure to).
+            if line.contains("ERROR: LeakSanitizer: detected memory leaks") {
+                error!(
+                    "deqp-runner: Leak detected, marking caselist as failed ({})",
+                    self.see_more(caselist_state)
+                );
+                for result in deqp_results.iter_mut() {
+                    result.status = DeqpStatus::Fail;
                 }
-                error!("dEQP error: {}", line);
             }
+            error!("dEQP error: {}", line);
         }
 
         let mut results: Vec<RunnerResult> = Vec::new();
@@ -705,11 +703,11 @@ impl Deqp for PiglitCommand {
                     status = Some(s);
                 }
 
-                for line in BufReader::new(child.stderr.as_mut().context("opening stderr")?).lines()
+                for line in BufReader::new(child.stderr.as_mut().context("opening stderr")?)
+                    .lines()
+                    .flatten()
                 {
-                    if let Ok(line) = line {
-                        stderr.push(line);
-                    }
+                    stderr.push(line);
                 }
 
                 r.context("parsing results")?
