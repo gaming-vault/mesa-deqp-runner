@@ -15,7 +15,7 @@ path = "src/lib.rs"
 
 [[bin]]
 name = "deqp-runner"
-path = "src/bin.rs"
+path = "src/bin/deqp.rs"
 
 [[bin]]
 name = "piglit-runner"
