@@ -9,7 +9,7 @@ use structopt::StructOpt;
 
 #[derive(Debug, StructOpt)]
 #[structopt(
-    author = "Eric Anholt <eric@anholt.net>",
+    author = "Emma Anholt <emma@anholt.net>",
     about = "Runs dEQP in parallel"
 )]
 struct Opts {

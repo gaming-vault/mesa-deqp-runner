@@ -31,7 +31,7 @@ use deqp_runner::parse_piglit::{parse_piglit_xml_testlist, read_profile_file};
 
 #[derive(Debug, StructOpt)]
 #[structopt(
-    author = "Eric Anholt <eric@anholt.net>",
+    author = "Emma Anholt <emma@anholt.net>",
     about = "Runs piglit in parallel"
 )]
 struct Opts {
