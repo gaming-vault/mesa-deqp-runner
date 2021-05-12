@@ -197,7 +197,9 @@ pub trait Deqp {
         // If we made no more progress on the whole caselist,
         // then dEQP doesn't know about some of our tests and they'll report Missing.
         if results.is_empty() {
-            anyhow::bail!("No results parsed.  Is your caselist out of sync with your deqp binary?");
+            anyhow::bail!(
+                "No results parsed.  Is your caselist out of sync with your deqp binary?"
+            );
         }
 
         // If any results came back with an unexpected failure, run the caselist again

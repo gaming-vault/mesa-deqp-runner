@@ -362,7 +362,10 @@ impl RunnerResults {
                 };
                 results.record_result(result);
             } else {
-                anyhow::bail!("Failed to parse {} as CSV test,status[,duration] or comment", line);
+                anyhow::bail!(
+                    "Failed to parse {} as CSV test,status[,duration] or comment",
+                    line
+                );
             }
         }
         Ok(results)
