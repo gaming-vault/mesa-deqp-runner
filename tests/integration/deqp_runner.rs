@@ -1,17 +1,8 @@
+use super::*;
+use ::deqp_runner::{RunnerResults, RunnerStatus};
 use anyhow::{Context, Result};
-use deqp_runner::{RunnerResults, RunnerStatus};
-use std::io::prelude::*;
+use std::io::Cursor;
 use std::process::{Command, Stdio};
-use std::{io::Cursor, process::ExitStatus};
-
-// All the output we capture from an invocation of deqp-runner
-struct DeqpRunnerResult {
-    status: ExitStatus,
-    stdout: String,
-    stderr: String,
-
-    results: Result<RunnerResults>,
-}
 
 /// Builder for a mocked deqp-runner invocation
 #[derive(Default)]
@@ -21,22 +12,12 @@ struct DeqpMock {
     flakes: Vec<String>,
 }
 
-fn lines_tempfile<S: AsRef<str>, I: IntoIterator<Item = S>>(
-    lines: I,
-) -> Result<tempfile::TempPath> {
-    let mut file = tempfile::NamedTempFile::new().context("creating tempfile")?;
-    for line in lines {
-        writeln!(file, "{}", line.as_ref()).context("writing tempfile")?;
-    }
-    Ok(file.into_temp_path())
-}
-
 impl DeqpMock {
     pub fn new() -> DeqpMock {
         Default::default()
     }
 
-    pub fn run<S: AsRef<str>>(&self, tests: Vec<S>) -> Result<DeqpRunnerResult> {
+    pub fn run<S: AsRef<str>>(&self, tests: Vec<S>) -> Result<RunnerCommandResult> {
         let caselist = lines_tempfile(&tests).context("caselist file")?;
 
         let output_dir = tempfile::tempdir().context("Creating output dir")?;
@@ -112,7 +93,7 @@ impl DeqpMock {
 
         output_dir.close().context("deleting temp output dir")?;
 
-        Ok(DeqpRunnerResult {
+        Ok(RunnerCommandResult {
             status: output.status,
             stdout: String::from_utf8(output.stdout).context("UTF-8 of stdout")?,
             stderr: String::from_utf8(output.stderr).context("UTF-8 of stderr")?,
