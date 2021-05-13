@@ -12,7 +12,7 @@ use log::*;
 use parse_deqp::{DeqpStatus, DeqpTestResult};
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
-use rand::{Rng, SeedableRng};
+use rand::SeedableRng;
 use rayon::prelude::*;
 use regex::RegexSet;
 use std::collections::HashSet;
@@ -888,105 +888,6 @@ impl DeqpMock {
             RunnerResults::from_csv(&mut std::io::Cursor::new(baseline.as_ref())).unwrap();
         self
     }
-}
-
-impl Deqp for DeqpMock {
-    fn run<S: AsRef<TestCase>, I: IntoIterator<Item = S>>(
-        &self,
-        caselist_state: &CaselistState,
-        tests: I,
-    ) -> Result<Vec<RunnerResult>> {
-        // Sort the tests so we print results in order, same as real deqp.
-        let mut tests: Vec<TestCase> = tests.into_iter().map(|x| x.as_ref().clone()).collect();
-        tests.sort_by(|x, y| x.name().cmp(y.name()));
-
-        let mut output = String::from("dEQP Mock starting\n");
-
-        let mut timeout_test = None;
-
-        {
-            let mut caselists_seen = self.caselists_seen.lock().unwrap();
-            assert!(!caselists_seen.contains(caselist_state));
-            caselists_seen.insert(*caselist_state);
-        }
-
-        for test in (&tests).iter() {
-            let test_name = test.name();
-            // Missing tests won't appear in the output at all.
-            if test_name.contains("dEQP-GLES2.test.m.") {
-                continue;
-            }
-
-            if test_name.contains(".timeout.") {
-                // In a timeout, the output just stops before we get a result,
-                // and then the reader throws a timeout error that
-                // parse_deqp_results() handles.
-                //
-                // Cooking up a custom timeout reader for unit tests feels like
-                // a lot of trouble, just record the test to be marked as a
-                // timeout after parsing the other parts of the deqp result
-                // string. parse_deqp_results() has some internal testing that
-                // it can generate a Timeout result using the timeout_reader.
-                timeout_test = Some(test);
-                break;
-            }
-
-            output = format!("{}Test case '{}'..\n", output, test_name);
-
-            if test_name.contains(".p.") {
-                output += "  Pass (success case)\n";
-            } else if test_name.contains(".f.") {
-                output += "  Fail (failure case)\n";
-            } else if test_name.contains(".flaky") {
-                if rand::thread_rng().gen::<bool>() {
-                    output += "  Fail (failure case)\n";
-                } else {
-                    output += "  Pass (success)\n";
-                }
-            } else if test_name.contains(".s.") {
-                output += "  NotSupported (skip case)\n";
-            } else if test_name.contains(".c.") {
-                // In a crash, the output just stops before we get a result and
-                // the process returns an error code.  parse_deqp_results() just
-                // handles the deqp output unexpectedly ending as a crash.
-                break;
-            } else {
-                unimplemented!("unknown mock test name {}", test_name)
-            }
-        }
-
-        let mut deqp_results = parse_deqp::parse_deqp_results(output.as_bytes())?;
-        if let Some(test) = timeout_test {
-            deqp_results.push(DeqpTestResult {
-                name: test.name().to_string(),
-                status: DeqpStatus::Timeout,
-                duration: Duration::new(0, 0),
-            });
-        }
-
-        let caselist_state = CaselistState {
-            caselist_id: 0,
-            run_id: 0,
-        };
-        Ok(deqp_results
-            .into_iter()
-            .map(|x| self.translate_result(x, &caselist_state, &tests))
-            .collect())
-    }
-
-    fn skips(&self) -> Option<&RegexSet> {
-        self.skips.as_ref()
-    }
-
-    fn flakes(&self) -> Option<&RegexSet> {
-        self.flakes.as_ref()
-    }
-
-    fn baseline(&self) -> &RunnerResults {
-        &self.baseline
-    }
-
-    fn status_update(&self, _results: &RunnerResults, _total_tests: u32) {}
 }
 
 #[cfg(test)]
