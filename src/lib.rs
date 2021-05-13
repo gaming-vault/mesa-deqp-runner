@@ -506,6 +506,11 @@ impl Deqp for DeqpCommand {
 
         let mut args: Vec<String> = Vec::new();
 
+        // Add on the user's specified deqp arguments.
+        for arg in &self.args {
+            args.push(arg.clone());
+        }
+
         add_filename_arg(&mut args, "--deqp-caselist-file", &caselist_path)
             .context("adding caselist to args")?;
         add_filename_arg(&mut args, "--deqp-log-filename", &qpa_path)
@@ -521,10 +526,6 @@ impl Deqp for DeqpCommand {
             .context("adding cache to args")?;
         args.push("--deqp-shadercache-truncate=disable".to_string());
 
-        // Add on the user's specified deqp arguments.
-        for arg in &self.args {
-            args.push(arg.clone());
-        }
 
         let mut child = Command::new(&self.deqp)
             .current_dir(self.deqp.parent().unwrap_or_else(|| Path::new("/")))
