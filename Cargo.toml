@@ -46,3 +46,4 @@ flate2 = "1.0.18"
 
 [dev-dependencies]
 criterion = "0.3.0"
+tempfile = "3.2"
