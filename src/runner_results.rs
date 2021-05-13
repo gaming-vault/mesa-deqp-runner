@@ -348,7 +348,7 @@ impl RunnerResults {
 
         let mut results = RunnerResults::new();
         let r = BufReader::new(r);
-        for line in r.lines() {
+        for (lineno, line) in r.lines().enumerate() {
             let line = line.context("Reading CSV")?;
             if line.is_empty() || line.starts_with('#') {
                 continue;
@@ -360,11 +360,20 @@ impl RunnerResults {
                     status: cap[2].parse()?,
                     duration: Duration::default(),
                 };
+
+                // If you have more than one result for a test in the CSV,
+                // something has gone wrong (probably human error writing a
+                // baseline list)
+                if results.tests.contains_key(result.test.name()) {
+                    anyhow::bail!("Found duplicate result for {} at line {}", line, lineno);
+                }
+
                 results.record_result(result);
             } else {
                 anyhow::bail!(
-                    "Failed to parse {} as CSV test,status[,duration] or comment",
-                    line
+                    "Failed to parse {} as CSV test,status[,duration] or comment at line {}",
+                    line,
+                    lineno
                 );
             }
         }
@@ -553,6 +562,17 @@ piglit@crashy@test,Crash"
         );
 
         Ok(())
+    }
+
+    #[test]
+    fn csv_parse_dup() {
+        assert!(RunnerResults::from_csv(
+            &mut "
+dEQP-GLES2.info.version,Fail
+dEQP-GLES2.info.version,Pass"
+                .as_bytes(),
+        )
+        .is_err());
     }
 
     #[test]
