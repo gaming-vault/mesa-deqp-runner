@@ -20,6 +20,7 @@
 // USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 use anyhow::{Context, Result};
+use deqp_runner::mock_piglit::{mock_piglit, MockPiglit};
 use deqp_runner::{parallel_deqp, PiglitCommand, RunnerResults, TestCase};
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader};
@@ -43,6 +44,8 @@ struct Opts {
 enum SubCommand {
     #[structopt(name = "run")]
     Run(Run),
+    #[structopt(name = "mock-piglit")]
+    MockPiglit(MockPiglit),
 }
 
 #[derive(Debug, StructOpt)]
@@ -224,6 +227,10 @@ fn main() -> Result<()> {
             if !results.is_success() {
                 std::process::exit(1);
             }
+        }
+
+        SubCommand::MockPiglit(mock) => {
+            mock_piglit(&mock)?;
         }
     }
 

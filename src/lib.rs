@@ -1,6 +1,7 @@
 #[macro_use]
 extern crate lazy_static;
 pub mod mock_deqp;
+pub mod mock_piglit;
 mod parse_deqp;
 pub mod parse_piglit;
 mod runner_results;
