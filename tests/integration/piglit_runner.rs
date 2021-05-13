@@ -1,5 +1,5 @@
 use super::*;
-use ::deqp_runner::RunnerResults;
+use ::deqp_runner::{RunnerResults, RunnerStatus};
 use anyhow::{Context, Result};
 use std::process::{Command, Stdio};
 
@@ -130,6 +130,40 @@ impl PiglitMock {
             results,
         })
     }
+
+    pub fn with_baseline<S>(&mut self, baseline: S) -> &mut PiglitMock
+    where
+        S: AsRef<str>,
+    {
+        for line in baseline.as_ref().lines() {
+            self.baseline.push(line.to_string());
+        }
+        self
+    }
+
+    pub fn with_skips<S>(&mut self, skips: S) -> &mut PiglitMock
+    where
+        S: AsRef<str>,
+    {
+        for line in skips.as_ref().lines() {
+            self.skips.push(line.to_string());
+        }
+        self
+    }
+
+    pub fn with_flakes<S>(&mut self, flakes: S) -> &mut PiglitMock
+    where
+        S: AsRef<str>,
+    {
+        for line in flakes.as_ref().lines() {
+            self.flakes.push(line.to_string());
+        }
+        self
+    }
+}
+
+fn result_status<S: AsRef<str>>(results: &RunnerResults, test: S) -> RunnerStatus {
+    results.tests.get(test.as_ref()).unwrap().status
 }
 
 #[test]
