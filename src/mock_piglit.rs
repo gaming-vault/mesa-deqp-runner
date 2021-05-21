@@ -1,6 +1,7 @@
 use anyhow::Result;
 use rand::Rng;
 use std::fmt::Display;
+use std::io::prelude::*;
 use structopt::StructOpt;
 
 /// Mock piglit that uses conventions in the test name to control behavior of the
@@ -61,6 +62,10 @@ pub fn mock_piglit(mock: &MockPiglit) -> Result<()> {
             piglit_result(PiglitResult::Fail);
         }
     } else if mock.test.contains("@crash") {
+        panic!("crashing!")
+    } else if mock.test.contains("@late_crash") {
+        println!("PIGLIT: {{\"result\": \"pass\" }}");
+        std::io::stdout().flush().unwrap();
         panic!("crashing!")
     } else if mock.test.contains("@timeout") {
         // Simulate a testcase that doesn't return in time by infinite

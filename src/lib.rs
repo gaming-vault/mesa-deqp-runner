@@ -701,8 +701,22 @@ impl Deqp for PiglitCommand {
                 let _ = child.kill();
 
                 // Make sure we reap the child process.
-                if let Ok(s) = child.wait() {
+                let child_status = child.wait();
+
+                let mut r = r.context("parsing results")?;
+
+                if let Ok(s) = child_status {
                     status = Some(s);
+
+                    // If the process crashed, then report the case crashed
+                    // regardless of whether it produced a plausible piglit
+                    // result string.
+                    match s.code() {
+                        Some(0) | Some(1) => {}
+                        _ => {
+                            r.0.status = DeqpStatus::Crash;
+                        }
+                    };
                 }
 
                 for line in BufReader::new(child.stderr.as_mut().context("opening stderr")?)
@@ -712,7 +726,7 @@ impl Deqp for PiglitCommand {
                     stderr.push(line);
                 }
 
-                r.context("parsing results")?
+                r
             }
             Err(e) => (
                 DeqpTestResult {

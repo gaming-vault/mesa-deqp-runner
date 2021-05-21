@@ -145,3 +145,13 @@ fn many_passes() {
     assert!(result.stdout.contains("Pass: 1000"));
     assert_eq!(result.results.unwrap().result_counts.pass, 1000);
 }
+
+/// Test detection of a crash after piglit reported a top-level result.
+#[test]
+fn late_crash() {
+    let result = PiglitMock::new().run(vec!["piglit@late_crash"]).unwrap();
+    assert!(result.stderr.contains("piglit@late_crash"));
+    assert_eq!(result.status.code(), Some(1));
+    assert!(result.stdout.contains("Crash: 1"));
+    assert_eq!(result.results.unwrap().result_counts.crash, 1);
+}
