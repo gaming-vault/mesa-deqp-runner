@@ -690,7 +690,7 @@ impl Deqp for PiglitCommand {
             Ok(mut child) => {
                 let stdout = child.stdout.take().context("opening stdout")?;
 
-                let r = parse_piglit::parse_piglit_results_with_timeout(
+                let mut r = parse_piglit::parse_piglit_results_with_timeout(
                     &test.name,
                     stdout,
                     self.timeout,
@@ -702,8 +702,6 @@ impl Deqp for PiglitCommand {
 
                 // Make sure we reap the child process.
                 let child_status = child.wait();
-
-                let mut r = r.context("parsing results")?;
 
                 if let Ok(s) = child_status {
                     status = Some(s);
