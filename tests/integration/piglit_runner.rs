@@ -146,6 +146,15 @@ fn many_passes() {
     assert_eq!(result.results.unwrap().result_counts.pass, 1000);
 }
 
+#[test]
+fn timeout() {
+    let result = PiglitMock::new().run(vec!["piglit@timeout"]).unwrap();
+    assert!(result.stderr.contains("piglit@timeout"));
+    assert_eq!(result.status.code(), Some(1));
+    assert!(result.stdout.contains("Timeout: 1"));
+    assert_eq!(result.results.unwrap().result_counts.timeout, 1);
+}
+
 /// Test detection of a crash after piglit reported a top-level result.
 #[test]
 fn late_crash() {

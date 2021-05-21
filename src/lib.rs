@@ -714,7 +714,9 @@ impl Deqp for PiglitCommand {
                     match s.code() {
                         Some(0) | Some(1) => {}
                         _ => {
-                            r.0.status = DeqpStatus::Crash;
+                            if r.0.status != DeqpStatus::Timeout {
+                                r.0.status = DeqpStatus::Crash;
+                            }
                         }
                     };
                 }
