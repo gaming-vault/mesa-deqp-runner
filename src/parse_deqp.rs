@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use timeout_readwrite::TimeoutReader;
 
 // See s_qpTestResultMap in qpTestLog.c
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DeqpStatus {
     Pass,
     Fail,

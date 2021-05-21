@@ -11,6 +11,7 @@ pub use runner_results::*;
 use anyhow::{Context, Result};
 use log::*;
 use parse_deqp::{DeqpStatus, DeqpTestResult};
+use parse_piglit::PiglitTestResult;
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
 use rand::SeedableRng;
@@ -683,18 +684,14 @@ impl Deqp for PiglitCommand {
         let mut stderr = Vec::new();
         let mut status = None;
 
-        let (piglit_result, stdout) = match command
+        let piglit_result = match command
             .spawn()
             .with_context(|| format!("Failed to spawn {}", &test.binary))
         {
             Ok(mut child) => {
                 let stdout = child.stdout.take().context("opening stdout")?;
 
-                let mut r = parse_piglit::parse_piglit_results_with_timeout(
-                    &test.name,
-                    stdout,
-                    self.timeout,
-                );
+                let mut r = parse_piglit::parse_piglit_results_with_timeout(stdout, self.timeout);
 
                 // The child should have run to completion based on parse_piglit_results()
                 // consuming its output, but if we had a timeout then we want to kill this run.
@@ -712,8 +709,8 @@ impl Deqp for PiglitCommand {
                     match s.code() {
                         Some(0) | Some(1) => {}
                         _ => {
-                            if r.0.status != DeqpStatus::Timeout {
-                                r.0.status = DeqpStatus::Crash;
+                            if r.status != Some(DeqpStatus::Timeout) {
+                                r.status = Some(DeqpStatus::Crash);
                             }
                         }
                     };
@@ -728,18 +725,23 @@ impl Deqp for PiglitCommand {
 
                 r
             }
-            Err(e) => (
-                DeqpTestResult {
-                    name: test.name.to_string(),
-                    status: DeqpStatus::Fail,
-                    duration: std::time::Duration::new(0, 0),
-                },
-                vec![format!("Error spawning piglit command: {:?}", e)],
-            ),
+            Err(e) => PiglitTestResult {
+                status: Some(DeqpStatus::Fail),
+                duration: std::time::Duration::new(0, 0),
+                stdout: vec![format!("Error spawning piglit command: {:?}", e)],
+            },
         };
 
         let mut results = Vec::new();
-        let translated_result = self.translate_result(piglit_result, &caselist_state, &tests);
+        let translated_result = self.translate_result(
+            DeqpTestResult {
+                name: test.name.to_owned(),
+                status: piglit_result.status.unwrap_or(DeqpStatus::Crash),
+                duration: piglit_result.duration,
+            },
+            &caselist_state,
+            &tests,
+        );
 
         if translated_result.status.should_save_logs() {
             let mut file = File::create(log_path).context("opening log file")?;
@@ -764,7 +766,7 @@ impl Deqp for PiglitCommand {
                 if let Some(status) = status {
                     writeln!(file, "exit status: {}", status)?;
                 }
-                write_output(&mut file, "stdout", stdout)?;
+                write_output(&mut file, "stdout", piglit_result.stdout)?;
                 write_output(&mut file, "stderr", stderr)?;
                 Ok(())
             }()

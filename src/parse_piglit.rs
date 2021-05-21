@@ -31,7 +31,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 use timeout_readwrite::TimeoutReader;
 
-use crate::parse_deqp::{DeqpStatus, DeqpTestResult};
+use crate::parse_deqp::DeqpStatus;
 use crate::TestCase;
 
 impl DeqpStatus {
@@ -49,7 +49,22 @@ impl DeqpStatus {
     }
 }
 
-pub fn parse_piglit_results<B>(test_name: &str, piglit_output: B) -> (DeqpTestResult, Vec<String>)
+#[derive(Debug)]
+pub struct PiglitTestResult {
+    pub status: Option<DeqpStatus>,
+    pub duration: Duration,
+
+    pub stdout: Vec<String>,
+}
+
+// For comparing equality, we ignore the test runtime (particularly of use for the unit tests )
+impl PartialEq for PiglitTestResult {
+    fn eq(&self, other: &Self) -> bool {
+        self.status == other.status && self.stdout == other.stdout
+    }
+}
+
+pub fn parse_piglit_results<B>(piglit_output: B) -> PiglitTestResult
 where
     B: Read,
 {
@@ -61,7 +76,7 @@ where
         static ref STATUS_RE: Regex = Regex::new("PIGLIT: \\{\"result\": \"(.*)\" \\}").unwrap();
     }
 
-    let mut lines: Vec<String> = Vec::new();
+    let mut stdout: Vec<String> = Vec::new();
 
     // If we don't make it to the final piglit result, assume that the test
     // crashed.
@@ -73,19 +88,14 @@ where
         let line = match line {
             Ok(line) => line,
             Err(e) => {
-                return (
-                    DeqpTestResult {
-                        name: test_name.to_string(),
-                        status: if let std::io::ErrorKind::TimedOut = e.kind() {
-                            DeqpStatus::Timeout
-                        } else {
-                            error!("reading from piglit: {:?}", e);
-                            DeqpStatus::Crash
-                        },
-                        duration: startup.elapsed(),
-                    },
-                    lines,
-                );
+                if let std::io::ErrorKind::TimedOut = e.kind() {
+                    status = Some(DeqpStatus::Timeout)
+                } else {
+                    error!("reading from piglit: {:?}", e);
+                    status = Some(DeqpStatus::Crash)
+                }
+
+                break;
             }
         };
 
@@ -104,28 +114,22 @@ where
             }
         }
 
-        lines.push(line);
+        stdout.push(line);
     }
 
-    (
-        DeqpTestResult {
-            name: test_name.to_string(),
-            status: status.unwrap_or(DeqpStatus::Crash),
-            duration: startup.elapsed(),
-        },
-        lines,
-    )
+    PiglitTestResult {
+        status: status.or(Some(DeqpStatus::Crash)),
+        duration: startup.elapsed(),
+
+        stdout,
+    }
 }
 
-pub fn parse_piglit_results_with_timeout<B>(
-    test_name: &str,
-    deqp_output: B,
-    timeout: Duration,
-) -> (DeqpTestResult, Vec<String>)
+pub fn parse_piglit_results_with_timeout<B>(deqp_output: B, timeout: Duration) -> PiglitTestResult
 where
     B: Read + std::os::unix::io::AsRawFd,
 {
-    parse_piglit_results(test_name, TimeoutReader::new(deqp_output, timeout))
+    parse_piglit_results(TimeoutReader::new(deqp_output, timeout))
 }
 
 pub fn read_profile_file(
@@ -487,15 +491,12 @@ mod tests {
         Ok(())
     }
 
-    fn result(name: &str, status: DeqpStatus, orig_output: &str) -> (DeqpTestResult, Vec<String>) {
-        (
-            DeqpTestResult {
-                name: name.to_string(),
-                status,
-                duration: Duration::new(0, 0),
-            },
-            orig_output.lines().map(|x| x.to_string()).collect(),
-        )
+    fn result(status: DeqpStatus, orig_output: &str) -> PiglitTestResult {
+        PiglitTestResult {
+            status: Some(status),
+            duration: Duration::new(0, 0),
+            stdout: orig_output.lines().map(|x| x.to_string()).collect(),
+        }
     }
 
     #[test]
@@ -504,8 +505,8 @@ mod tests {
 PIGLIT: {\"result\": \"pass\" }";
 
         assert_eq!(
-            parse_piglit_results("test-name", &mut output.as_bytes()),
-            result("test-name", DeqpStatus::Pass, output),
+            parse_piglit_results(&mut output.as_bytes()),
+            result(DeqpStatus::Pass, output),
         );
     }
 
@@ -534,16 +535,12 @@ PIGLIT: {\"subtest\": {\"Check invalid float border color values\" : \"warn\"}}
 PIGLIT: {\"result\": \"pass\" }";
 
         assert_eq!(
-            parse_piglit_results("arb_bindless_texture-border-color", &mut output.as_bytes(),),
-            result(
-                "arb_bindless_texture-border-color",
-                DeqpStatus::Pass,
-                output
-            ),
+            parse_piglit_results(&mut output.as_bytes(),),
+            result(DeqpStatus::Pass, output),
         );
     }
 
-    fn timeout_test(test_name: &str, output: &str) -> Result<(DeqpTestResult, Vec<String>)> {
+    fn timeout_test(output: &str) -> Result<PiglitTestResult> {
         let mut child = Command::new("cat")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -558,8 +555,7 @@ PIGLIT: {\"result\": \"pass\" }";
 
         let stdout = child.stdout.take().context("opening stdout")?;
 
-        let result =
-            parse_piglit_results_with_timeout(test_name, stdout, Duration::new(0, 100_000_000));
+        let result = parse_piglit_results_with_timeout(stdout, Duration::new(0, 100_000_000));
 
         child.kill().context("killing cat")?;
 
@@ -574,8 +570,8 @@ PIGLIT: {\"result\": \"pass\" }";
         PIGLIT: {"subtest": {"Tessellation evaluation shader/control memory barrier test/modulus=1" : "pass"}}"#;
 
         assert_eq!(
-            parse_piglit_results("piglit@test_crash", output.as_bytes()),
-            result("piglit@test_crash", DeqpStatus::Crash, output)
+            parse_piglit_results(output.as_bytes()),
+            result(DeqpStatus::Crash, output)
         );
 
         Ok(())
@@ -584,10 +580,7 @@ PIGLIT: {\"result\": \"pass\" }";
     #[test]
     fn parse_timeout_no_result() -> Result<()> {
         let output = "Starting piglit test...\n";
-        assert_eq!(
-            timeout_test("piglit@test_timeout@no_result", &output)?,
-            result("piglit@test_timeout@no_result", DeqpStatus::Timeout, output),
-        );
+        assert_eq!(timeout_test(&output)?, result(DeqpStatus::Timeout, output),);
         Ok(())
     }
 
@@ -596,10 +589,7 @@ PIGLIT: {\"result\": \"pass\" }";
         let output = r#"PIGLIT: {"result": "pass" }
 "#;
 
-        assert_eq!(
-            timeout_test("piglit@test_timeout@result", output)?,
-            result("piglit@test_timeout@result", DeqpStatus::Timeout, output),
-        );
+        assert_eq!(timeout_test(output)?, result(DeqpStatus::Timeout, output),);
         Ok(())
     }
 }
