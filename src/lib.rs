@@ -728,6 +728,7 @@ impl Deqp for PiglitCommand {
             Err(e) => PiglitTestResult {
                 status: Some(DeqpStatus::Fail),
                 duration: std::time::Duration::new(0, 0),
+                subtests: Vec::new(),
                 stdout: vec![format!("Error spawning piglit command: {:?}", e)],
             },
         };
