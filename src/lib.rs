@@ -111,17 +111,12 @@ pub trait Deqp {
         &self,
         result: DeqpTestResult,
         caselist_state: &CaselistState,
-        tests: &[TestCase],
     ) -> RunnerResult {
-        let test = match (&tests).iter().find(|x| result.name.eq(x.name())) {
-            Some(v) => v.clone(),
-            None => panic!("Can't find test {} in test cases", result.name),
-        };
         let mut status = RunnerStatus::from_deqp(result.status)
-            .with_baseline(self.baseline_status(&test.name()));
+            .with_baseline(self.baseline_status(&result.name));
 
         if let Some(flakes) = self.flakes() {
-            if !status.is_success() && flakes.is_match(&test.name()) {
+            if !status.is_success() && flakes.is_match(&result.name) {
                 status = RunnerStatus::Flake;
             }
         }
@@ -129,14 +124,14 @@ pub trait Deqp {
         if !status.is_success() || status == RunnerStatus::Flake {
             error!(
                 "Test {}: {}: {}",
-                test.name(),
+                &result.name,
                 status,
                 self.see_more(&caselist_state)
             );
         }
 
         RunnerResult {
-            test: test.name().to_owned(),
+            test: result.name.to_owned(),
             status,
             duration: result.duration,
         }
@@ -573,7 +568,7 @@ impl Deqp for DeqpCommand {
 
         let mut results: Vec<RunnerResult> = Vec::new();
         for result in deqp_results {
-            let result = self.translate_result(result, &caselist_state, &tests);
+            let result = self.translate_result(result, &caselist_state);
 
             if !result.status.is_success() {
                 if let Err(e) = self.try_extract_qpa(&result.test, &qpa_path) {
@@ -741,7 +736,6 @@ impl Deqp for PiglitCommand {
                 duration: piglit_result.duration,
             },
             &caselist_state,
-            &tests,
         );
 
         if translated_result.status.should_save_logs() {
