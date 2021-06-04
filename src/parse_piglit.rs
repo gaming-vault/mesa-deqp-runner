@@ -73,7 +73,7 @@ where
     // We only parse the final result, not any subtests, as we don't have a
     // mechanism for reporting the subtests in the main deqp-runner lib.
     lazy_static! {
-        static ref STATUS_RE: Regex = Regex::new("PIGLIT: \\{\"result\": \"(.*)\" \\}").unwrap();
+        static ref STATUS_RE: Regex = Regex::new(r#"PIGLIT: \{"result": "(.*)" \}"#).unwrap();
     }
 
     let mut stdout: Vec<String> = Vec::new();
