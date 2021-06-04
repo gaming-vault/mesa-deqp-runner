@@ -136,6 +136,11 @@ impl PiglitMock {
         })
     }
 
+    pub fn with_baseline(&mut self, line: &str) -> &mut PiglitMock {
+        self.baseline.push(line.into());
+        self
+    }
+
     pub fn with_runner_arg(&mut self, arg: &str) -> &mut PiglitMock {
         self.runner_args.push(arg.into());
         self
@@ -219,4 +224,61 @@ fn bad_includes() {
         .run(vec!["piglit@pass"])
         .unwrap();
     assert_eq!(Some(1), results.status.code());
+}
+
+/// Test detection of a crash after piglit reported a top-level result.
+#[test]
+fn subtest_statuses() {
+    let result = PiglitMock::new()
+        .run(vec!["piglit@subtest_statuses"])
+        .unwrap();
+    assert!(!result.stderr.contains("piglit@subtest_statuses@p"));
+    assert!(!result.stderr.contains("piglit@subtest_statuses@s"));
+    assert!(result.stderr.contains("piglit@subtest_statuses@f"));
+    assert_eq!(result.status.code(), Some(1));
+
+    // One each for the subtests, plus the top-level fail result.
+    assert!(result.stdout.contains("Pass: 1"));
+    assert!(result.stdout.contains("Fail: 2"));
+    assert!(result.stdout.contains("Skip: 1"));
+
+    let result_counts = result.results.unwrap().result_counts;
+    assert_eq!(result_counts.pass, 1);
+    assert_eq!(result_counts.fail, 2);
+    assert_eq!(result_counts.skip, 1);
+}
+
+/// Test detection of a crash after piglit reported a top-level result.
+#[test]
+fn subtest_baseline() {
+    let result = PiglitMock::new()
+        .with_baseline("piglit@subtest_statuses@f,Fail")
+        .with_baseline("piglit@subtest_statuses,Fail")
+        .run(vec!["piglit@subtest_statuses"])
+        .unwrap();
+    assert!(!result.stderr.contains("piglit@subtest_statuses@p"));
+    assert!(!result.stderr.contains("piglit@subtest_statuses@s"));
+    assert!(!result.stderr.contains("piglit@subtest_statuses@f"));
+    assert_eq!(result.status.code(), Some(0));
+
+    // One each for the subtests, plus the top-level fail result.
+    assert!(result.stdout.contains("Pass: 1"));
+    assert!(result.stdout.contains("ExpectedFail: 2"));
+    assert!(result.stdout.contains("Skip: 1"));
+
+    let result_counts = result.results.unwrap().result_counts;
+    assert_eq!(result_counts.pass, 1);
+    assert_eq!(result_counts.expected_fail, 2);
+    assert_eq!(result_counts.fail, 0);
+    assert_eq!(result_counts.skip, 1);
+}
+
+/// Test detection of a crash after piglit reported a top-level result.
+#[test]
+fn subtest_dupe() {
+    let result = PiglitMock::new().run(vec!["piglit@subtest_dupe"]).unwrap();
+    assert!(result.stderr.contains("piglit@subtest_dupe@subtest"));
+    assert_eq!(result.status.code(), Some(1));
+    assert!(result.stdout.contains("Fail: 1"));
+    assert_eq!(result.results.unwrap().result_counts.fail, 1);
 }

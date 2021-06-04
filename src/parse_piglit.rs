@@ -126,11 +126,19 @@ where
                 DeqpStatus::Crash
             });
 
-            subtests.push(DeqpTestResult {
-                name: sub_name.to_owned(),
-                status: sub_status,
-                duration: Duration::from_secs_f32(0.0),
-            });
+            if let Some(pos) = subtests
+                .iter()
+                .position(|x: &DeqpTestResult| x.name == sub_name)
+            {
+                error!("Duplicate subtest found, marking test failed: {}", sub_name);
+                subtests[pos].status = DeqpStatus::Fail;
+            } else {
+                subtests.push(DeqpTestResult {
+                    name: sub_name.to_owned(),
+                    status: sub_status,
+                    duration: Duration::from_secs_f32(0.0),
+                });
+            }
         }
 
         stdout.push(line);

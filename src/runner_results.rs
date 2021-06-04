@@ -151,12 +151,13 @@ pub struct RunnerResult {
     pub test: String,
     pub status: RunnerStatus,
     pub duration: Duration,
+    pub subtest: bool,
 }
 
 // For comparing equality, we ignore the test runtime (particularly of use for the unit tests )
 impl PartialEq for RunnerResult {
     fn eq(&self, other: &Self) -> bool {
-        self.status == other.status
+        self.test == other.test && self.subtest == other.subtest && self.status == other.status
     }
 }
 
@@ -197,7 +198,6 @@ impl ResultCounts {
             RunnerStatus::UnexpectedPass => self.unexpected_pass += 1,
             RunnerStatus::Timeout => self.timeout += 1,
         }
-        self.total += 1;
     }
 
     pub fn get_count(&self, status: RunnerStatus) -> u32 {
@@ -255,6 +255,10 @@ impl RunnerResults {
 
     pub fn record_result(&mut self, result: RunnerResult) {
         self.result_counts.increment(result.status);
+        if !result.subtest {
+            self.result_counts.total += 1;
+        }
+
         self.tests.insert(result.test.clone(), result);
     }
 
@@ -358,6 +362,7 @@ impl RunnerResults {
                     test: cap[1].to_string(),
                     status: cap[2].parse()?,
                     duration: Duration::default(),
+                    subtest: false,
                 };
 
                 // If you have more than one result for a test in the CSV,
@@ -546,7 +551,8 @@ piglit@crashy@test,Crash"
             Some(RunnerResult {
                 test: "dEQP-GLES2.info.version".to_string(),
                 status: RunnerStatus::Fail,
-                duration: std::time::Duration::new(0, 0)
+                duration: std::time::Duration::new(0, 0),
+                subtest: false,
             })
             .as_ref()
         );
@@ -555,7 +561,8 @@ piglit@crashy@test,Crash"
             Some(RunnerResult {
                 test: "piglit@crashy@test".to_string(),
                 status: RunnerStatus::Crash,
-                duration: std::time::Duration::new(0, 0)
+                duration: std::time::Duration::new(0, 0),
+                subtest: false,
             })
             .as_ref()
         );

@@ -48,6 +48,14 @@ fn piglit_result(result: PiglitResult) {
     });
 }
 
+fn piglit_subtest_result(name: &str, result: PiglitResult) {
+    println!(
+        "PIGLIT: {{\"subtest\": {{\"{name}\" : \"{result}\"}}}}",
+        name = name,
+        result = result
+    );
+}
+
 pub fn mock_piglit(mock: &MockPiglit) -> Result<()> {
     if mock.test.contains("@pass") {
         piglit_result(PiglitResult::Pass);
@@ -55,6 +63,15 @@ pub fn mock_piglit(mock: &MockPiglit) -> Result<()> {
         piglit_result(PiglitResult::Skip);
     } else if mock.test.contains("@fail") {
         piglit_result(PiglitResult::Fail);
+    } else if mock.test.contains("@subtest_statuses") {
+        piglit_subtest_result("p", PiglitResult::Pass);
+        piglit_subtest_result("f", PiglitResult::Fail);
+        piglit_subtest_result("s", PiglitResult::Skip);
+        piglit_result(PiglitResult::Fail);
+    } else if mock.test.contains("@subtest_dupe") {
+        piglit_subtest_result("subtest", PiglitResult::Pass);
+        piglit_subtest_result("subtest", PiglitResult::Pass);
+        piglit_result(PiglitResult::Pass);
     } else if mock.test.contains("@flake") {
         if rand::thread_rng().gen::<bool>() {
             piglit_result(PiglitResult::Pass);

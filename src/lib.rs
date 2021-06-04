@@ -148,6 +148,9 @@ pub trait Deqp {
             match group_results {
                 Ok(group_results) => {
                     for result in group_results {
+                        if run_results.tests.contains_key(&result.test) {
+                            error!("Duplicate test result for {}", &result.test);
+                        }
                         assert!(!run_results.tests.contains_key(&result.test));
 
                         run_results.record_result(result);
@@ -225,6 +228,7 @@ pub trait Deqp {
                     test: test.name().to_owned(),
                     status: RunnerStatus::Skip,
                     duration: Default::default(),
+                    subtest: false,
                 });
             } else {
                 remaining_tests.push(test);
@@ -242,14 +246,20 @@ pub trait Deqp {
             match results {
                 Ok(results) => {
                     for result in results {
-                        remaining_tests.swap_remove(
-                            remaining_tests
-                                .iter()
-                                .position(|x| x.name() == result.test)
-                                .with_context(|| {
-                                    format!("Finding test name {} in test list", result.test)
-                                })?,
-                        );
+                        /* Remove the reported test from our list of tests to run.  If it's not in our list, then it's
+                         * a subtest.
+                         */
+                        if let Some(position) =
+                            remaining_tests.iter().position(|x| x.name() == result.test)
+                        {
+                            remaining_tests.swap_remove(position);
+                        } else if !result.subtest {
+                            error!(
+                                "Top-level test result for {} not found in list of tests to run.",
+                                &result.test
+                            );
+                        }
+
                         caselist_results.push(result);
                     }
                 }
@@ -265,6 +275,7 @@ pub trait Deqp {
                             test: test.name().to_owned(),
                             status: RunnerStatus::Missing,
                             duration: Default::default(),
+                            subtest: false,
                         });
                     }
                     break;
@@ -575,6 +586,7 @@ impl Deqp for DeqpCommand {
                 test: result.name,
                 status,
                 duration: result.duration,
+                subtest: false,
             });
         }
 
@@ -738,6 +750,31 @@ impl Deqp for PiglitCommand {
             &caselist_state,
         );
 
+        for subtest in &piglit_result.subtests {
+            let subtest_name = format!("{}@{}", test.name, subtest.name);
+
+            if self.skip_test(&subtest_name) {
+                error!(
+                    "Skip list matches subtest {}, but you can't skip execution of subtests.",
+                    &subtest_name
+                );
+            }
+
+            results.push(RunnerResult {
+                test: subtest_name.clone(),
+                status: self.translate_result(
+                    &DeqpTestResult {
+                        name: subtest_name,
+                        status: subtest.status,
+                        duration: subtest.duration,
+                    },
+                    &caselist_state,
+                ),
+                duration: subtest.duration,
+                subtest: true,
+            });
+        }
+
         if translated_result.should_save_logs() {
             let mut file = File::create(log_path).context("opening log file")?;
 
@@ -772,6 +809,7 @@ impl Deqp for PiglitCommand {
             test: test.name.to_owned(),
             status: translated_result,
             duration: piglit_result.duration,
+            subtest: false,
         });
 
         Ok(results)
@@ -935,6 +973,7 @@ mod tests {
             test: test.to_string(),
             status,
             duration: Duration::new(0, 0),
+            subtest: false,
         });
     }
 
