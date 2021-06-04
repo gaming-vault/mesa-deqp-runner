@@ -118,9 +118,8 @@ where
     }
 
     PiglitTestResult {
-        status: status.or(Some(DeqpStatus::Crash)),
+        status,
         duration: startup.elapsed(),
-
         stdout,
     }
 }
@@ -491,11 +490,15 @@ mod tests {
         Ok(())
     }
 
+    fn output_as_lines(output: &str) -> Vec<String> {
+        output.lines().map(|x| x.to_string()).collect()
+    }
+
     fn result(status: DeqpStatus, orig_output: &str) -> PiglitTestResult {
         PiglitTestResult {
             status: Some(status),
             duration: Duration::new(0, 0),
-            stdout: orig_output.lines().map(|x| x.to_string()).collect(),
+            stdout: output_as_lines(orig_output),
         }
     }
 
@@ -571,7 +574,11 @@ PIGLIT: {\"result\": \"pass\" }";
 
         assert_eq!(
             parse_piglit_results(output.as_bytes()),
-            result(DeqpStatus::Crash, output)
+            PiglitTestResult {
+                status: None,
+                stdout: output_as_lines(output),
+                duration: Duration::new(0, 0),
+            }
         );
 
         Ok(())
