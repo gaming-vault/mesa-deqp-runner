@@ -136,7 +136,7 @@ pub trait Deqp {
         }
 
         RunnerResult {
-            test,
+            test: test.name().to_owned(),
             status,
             duration: result.duration,
         }
@@ -157,7 +157,7 @@ pub trait Deqp {
             match group_results {
                 Ok(group_results) => {
                     for result in group_results {
-                        assert!(!run_results.tests.contains_key(result.test.name()));
+                        assert!(!run_results.tests.contains_key(&result.test));
 
                         run_results.record_result(result);
                     }
@@ -231,7 +231,7 @@ pub trait Deqp {
             let test = test.as_ref().clone();
             if self.skip_test(&test.name()) {
                 caselist_results.push(RunnerResult {
-                    test,
+                    test: test.name().to_owned(),
                     status: RunnerStatus::Skip,
                     duration: Default::default(),
                 });
@@ -254,9 +254,9 @@ pub trait Deqp {
                         remaining_tests.swap_remove(
                             remaining_tests
                                 .iter()
-                                .position(|x| *x == result.test)
+                                .position(|x| x.name() == result.test)
                                 .with_context(|| {
-                                    format!("Finding test name {} in test list", result.test.name())
+                                    format!("Finding test name {} in test list", result.test)
                                 })?,
                         );
                         caselist_results.push(result);
@@ -271,7 +271,7 @@ pub trait Deqp {
 
                     for test in remaining_tests {
                         caselist_results.push(RunnerResult {
-                            test,
+                            test: test.name().to_owned(),
                             status: RunnerStatus::Missing,
                             duration: Default::default(),
                         });
@@ -934,7 +934,7 @@ mod tests {
 
     fn add_result(results: &mut RunnerResults, test: &str, status: RunnerStatus) {
         results.record_result(RunnerResult {
-            test: TestCase::Deqp(test.to_string()),
+            test: test.to_string(),
             status,
             duration: Duration::new(0, 0),
         });

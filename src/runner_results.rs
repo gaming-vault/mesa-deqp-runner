@@ -1,5 +1,4 @@
 use crate::parse_deqp::DeqpStatus;
-use crate::TestCase;
 use anyhow::{Context, Result};
 use regex::Regex;
 use std::collections::HashMap;
@@ -149,7 +148,7 @@ impl fmt::Display for RunnerStatus {
 
 #[derive(Debug)]
 pub struct RunnerResult {
-    pub test: TestCase,
+    pub test: String,
     pub status: RunnerStatus,
     pub duration: Duration,
 }
@@ -256,7 +255,7 @@ impl RunnerResults {
 
     pub fn record_result(&mut self, result: RunnerResult) {
         self.result_counts.increment(result.status);
-        self.tests.insert(result.test.name().to_string(), result);
+        self.tests.insert(result.test.clone(), result);
     }
 
     pub fn is_success(&self) -> bool {
@@ -356,7 +355,7 @@ impl RunnerResults {
 
             if let Some(cap) = CSV_RE.captures(&line) {
                 let result = RunnerResult {
-                    test: TestCase::Deqp(cap[1].to_string()),
+                    test: cap[1].to_string(),
                     status: cap[2].parse()?,
                     duration: Duration::default(),
                 };
@@ -364,7 +363,7 @@ impl RunnerResults {
                 // If you have more than one result for a test in the CSV,
                 // something has gone wrong (probably human error writing a
                 // baseline list)
-                if results.tests.contains_key(result.test.name()) {
+                if results.tests.contains_key(&result.test) {
                     anyhow::bail!("Found duplicate result for {} at line {}", line, lineno);
                 }
 
@@ -545,7 +544,7 @@ piglit@crashy@test,Crash"
         assert_eq!(
             results.tests.get("dEQP-GLES2.info.version"),
             Some(RunnerResult {
-                test: TestCase::Deqp("dEQP-GLES2.info.version".to_string()),
+                test: "dEQP-GLES2.info.version".to_string(),
                 status: RunnerStatus::Fail,
                 duration: std::time::Duration::new(0, 0)
             })
@@ -554,7 +553,7 @@ piglit@crashy@test,Crash"
         assert_eq!(
             results.tests.get("piglit@crashy@test"),
             Some(RunnerResult {
-                test: TestCase::Deqp("piglit@crashy@test".to_string()),
+                test: "piglit@crashy@test".to_string(),
                 status: RunnerStatus::Crash,
                 duration: std::time::Duration::new(0, 0)
             })
