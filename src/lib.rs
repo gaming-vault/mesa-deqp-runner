@@ -109,9 +109,9 @@ pub trait Deqp {
 
     fn translate_result(
         &self,
-        result: DeqpTestResult,
+        result: &DeqpTestResult,
         caselist_state: &CaselistState,
-    ) -> RunnerResult {
+    ) -> RunnerStatus {
         let mut status = RunnerStatus::from_deqp(result.status)
             .with_baseline(self.baseline_status(&result.name));
 
@@ -130,11 +130,7 @@ pub trait Deqp {
             );
         }
 
-        RunnerResult {
-            test: result.name.to_owned(),
-            status,
-            duration: result.duration,
-        }
+        status
     }
 
     fn results_collection(
@@ -568,14 +564,18 @@ impl Deqp for DeqpCommand {
 
         let mut results: Vec<RunnerResult> = Vec::new();
         for result in deqp_results {
-            let result = self.translate_result(result, &caselist_state);
+            let status = self.translate_result(&result, &caselist_state);
 
-            if !result.status.is_success() {
-                if let Err(e) = self.try_extract_qpa(&result.test, &qpa_path) {
+            if !status.is_success() {
+                if let Err(e) = self.try_extract_qpa(&result.name, &qpa_path) {
                     warn!("Failed to extract QPA resuls: {}", e)
                 }
             }
-            results.push(result);
+            results.push(RunnerResult {
+                test: result.name,
+                status,
+                duration: result.duration,
+            });
         }
 
         // Something happens occasionally in runs (particularly with ASan) where
@@ -730,7 +730,7 @@ impl Deqp for PiglitCommand {
 
         let mut results = Vec::new();
         let translated_result = self.translate_result(
-            DeqpTestResult {
+            &DeqpTestResult {
                 name: test.name.to_owned(),
                 status: piglit_result.status.unwrap_or(DeqpStatus::Crash),
                 duration: piglit_result.duration,
@@ -738,10 +738,10 @@ impl Deqp for PiglitCommand {
             &caselist_state,
         );
 
-        if translated_result.status.should_save_logs() {
+        if translated_result.should_save_logs() {
             let mut file = File::create(log_path).context("opening log file")?;
 
-            fn write_output(file: &mut File, name: &str, out: Vec<String>) -> Result<()> {
+            fn write_output(file: &mut File, name: &str, out: &[String]) -> Result<()> {
                 if out.is_empty() {
                     writeln!(file, "{}: (empty)", name)?;
                 } else {
@@ -761,14 +761,18 @@ impl Deqp for PiglitCommand {
                 if let Some(status) = status {
                     writeln!(file, "exit status: {}", status)?;
                 }
-                write_output(&mut file, "stdout", piglit_result.stdout)?;
-                write_output(&mut file, "stderr", stderr)?;
+                write_output(&mut file, "stdout", &piglit_result.stdout)?;
+                write_output(&mut file, "stderr", &stderr)?;
                 Ok(())
             }()
             .context("writing log file")?;
         }
 
-        results.push(translated_result);
+        results.push(RunnerResult {
+            test: test.name.to_owned(),
+            status: translated_result,
+            duration: piglit_result.duration,
+        });
 
         Ok(results)
     }
