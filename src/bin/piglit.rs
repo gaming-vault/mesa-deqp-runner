@@ -21,10 +21,9 @@
 
 use anyhow::{Context, Result};
 use deqp_runner::mock_piglit::{mock_piglit, MockPiglit};
-use deqp_runner::{parallel_deqp, PiglitCommand, RunnerResults, TestCase};
+use deqp_runner::{parallel_deqp, read_lines, PiglitCommand, RunnerResults, TestCase};
 use std::fs::{self, File};
-use std::io::{self, BufRead, BufReader};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 use structopt::StructOpt;
 
@@ -69,13 +68,13 @@ pub struct Run {
         long,
         help = "path to file of regexes of tests to skip running (for runtime or stability reasons)"
     )]
-    skips: Option<PathBuf>,
+    skips: Option<Vec<PathBuf>>,
 
     #[structopt(
         long,
         help = "path to file of regexes of tests to assume any failures in those tests are flaky results (but still run them, for long-term status tracking)"
     )]
-    flakes: Option<PathBuf>,
+    flakes: Option<Vec<PathBuf>>,
 
     #[structopt(
         long,
@@ -126,15 +125,6 @@ fn parse_piglit_xml(
     parse_piglit_xml_testlist(&test_folder, &text, process_isolation)
 }
 
-fn read_lines<P>(filename: P) -> Result<io::Lines<io::BufReader<File>>>
-where
-    P: AsRef<Path>,
-{
-    let file = File::open(&filename)
-        .with_context(|| format!("opening filename: {}", filename.as_ref().display()))?;
-    Ok(BufReader::new(file).lines())
-}
-
 fn main() -> Result<()> {
     let opts = Opts::from_args();
 
@@ -179,9 +169,7 @@ fn main() -> Result<()> {
 
             let skips = match run.skips {
                 Some(skips) => {
-                    let lines = read_lines(skips)?
-                        .map(|x| x.context("reading skips list"))
-                        .collect::<Result<Vec<String>>>()?;
+                    let lines = read_lines(skips)?;
                     Some(deqp_runner::parse_regex_set(lines)?)
                 }
                 None => None,
@@ -189,9 +177,7 @@ fn main() -> Result<()> {
 
             let flakes = match run.flakes {
                 Some(flakes) => {
-                    let lines = read_lines(flakes)?
-                        .map(|x| x.context("reading flakes list"))
-                        .collect::<Result<Vec<String>>>()?;
+                    let lines = read_lines(flakes)?;
                     Some(deqp_runner::parse_regex_set(lines)?)
                 }
                 None => None,

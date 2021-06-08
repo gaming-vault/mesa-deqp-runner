@@ -861,6 +861,25 @@ where
     .context("Parsing regex set")
 }
 
+pub fn read_lines<P, I: IntoIterator<Item = P>>(files: I) -> Result<Vec<String>>
+where
+    P: AsRef<Path>,
+{
+    let mut lines: Vec<String> = Vec::new();
+
+    for path in files {
+        for line in BufReader::new(
+            File::open(&path)
+                .with_context(|| format!("opening path: {}", path.as_ref().display()))?,
+        )
+        .lines()
+        {
+            lines.push(line.context("reading line")?);
+        }
+    }
+    Ok(lines)
+}
+
 #[derive(Default)]
 // Mock dEQP runner with behavior based on the test name.
 pub struct DeqpMock {

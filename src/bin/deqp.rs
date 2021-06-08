@@ -1,10 +1,9 @@
 use anyhow::{Context, Result};
 use deqp_runner::mock_deqp::{mock_deqp, MockDeqp};
 use deqp_runner::JunitGeneratorOptions;
-use deqp_runner::{parallel_deqp, DeqpCommand, RunnerResults, TestCase};
+use deqp_runner::{parallel_deqp, read_lines, DeqpCommand, RunnerResults, TestCase};
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 use structopt::StructOpt;
 
@@ -127,25 +126,6 @@ pub struct Junit {
 
     #[structopt(flatten)]
     junit_generator_options: JunitGeneratorOptions,
-}
-
-fn read_lines<P, I: IntoIterator<Item = P>>(files: I) -> Result<Vec<String>>
-where
-    P: AsRef<Path>,
-{
-    let mut lines: Vec<String> = Vec::new();
-
-    for path in files {
-        for line in BufReader::new(
-            File::open(&path)
-                .with_context(|| format!("opening path: {}", path.as_ref().display()))?,
-        )
-        .lines()
-        {
-            lines.push(line.context("reading line")?);
-        }
-    }
-    Ok(lines)
 }
 
 fn main() -> Result<()> {
