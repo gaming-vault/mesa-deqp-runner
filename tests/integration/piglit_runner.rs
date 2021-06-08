@@ -203,7 +203,9 @@ fn includes() {
         .with_runner_arg("-t")
         .with_runner_arg("piglit@p.*")
         .run(vec!["piglit@pass@1", "piglit@fail@2"])
-        .unwrap().results.unwrap();
+        .unwrap()
+        .results
+        .unwrap();
     assert_eq!(results.result_counts.pass, 1);
     assert_eq!(results.result_counts.fail, 0);
     assert_eq!(results.result_counts.total, 1);

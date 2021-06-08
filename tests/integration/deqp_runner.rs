@@ -426,3 +426,27 @@ fn missing_flakes() {
     assert_eq!(Some(1), results.status.code());
     println!("{}", results.stderr);
 }
+
+#[test]
+fn includes() {
+    let results = DeqpMock::new()
+        .with_runner_arg("-t")
+        .with_runner_arg("dEQP-GLES2.test.p.*")
+        .run(vec!["dEQP-GLES2.test.p.1", "dEQP-GLES2.test.f.2"])
+        .unwrap()
+        .results
+        .unwrap();
+    assert_eq!(results.result_counts.pass, 1);
+    assert_eq!(results.result_counts.fail, 0);
+    assert_eq!(results.result_counts.total, 1);
+}
+
+#[test]
+fn bad_includes() {
+    let results = DeqpMock::new()
+        .with_runner_arg("-t")
+        .with_runner_arg("*")
+        .run(vec!["dEQP-GLES2.test.p"])
+        .unwrap();
+    assert_eq!(Some(1), results.status.code());
+}
