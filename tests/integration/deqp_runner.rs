@@ -10,6 +10,7 @@ struct DeqpMock {
     baseline: Vec<String>,
     skips: Vec<String>,
     flakes: Vec<String>,
+    runner_args: Vec<String>,
 }
 
 impl DeqpMock {
@@ -77,6 +78,10 @@ impl DeqpMock {
             None
         };
 
+        for arg in &self.runner_args {
+            child.arg(arg);
+        }
+
         child.arg("--");
         child.arg("mock-deqp"); // Passed as the first arg of the "deqp" binary (the deqp-runner we passed as --deqp!) to trigger its mock-deqp mode
 
@@ -128,6 +133,11 @@ impl DeqpMock {
         for line in flakes.as_ref().lines() {
             self.flakes.push(line.to_string());
         }
+        self
+    }
+
+    pub fn with_runner_arg(&mut self, arg: &str) -> &mut DeqpMock {
+        self.runner_args.push(arg.into());
         self
     }
 }
@@ -393,4 +403,26 @@ fn results_serialization() {
         results.result_counts.crash,
         read_results.result_counts.crash
     );
+}
+
+#[test]
+fn missing_skips() {
+    let results = DeqpMock::new()
+        .with_runner_arg("--skips")
+        .with_runner_arg("/does-not-exist.txt")
+        .run(vec!["dEQP-GLES2.test.p.1"])
+        .unwrap();
+    assert_eq!(Some(1), results.status.code());
+    println!("{}", results.stderr);
+}
+
+#[test]
+fn missing_flakes() {
+    let results = DeqpMock::new()
+        .with_runner_arg("--flakes")
+        .with_runner_arg("/does-not-exist.txt")
+        .run(vec!["dEQP-GLES2.test.p.1"])
+        .unwrap();
+    assert_eq!(Some(1), results.status.code());
+    println!("{}", results.stderr);
 }

@@ -9,6 +9,7 @@ struct PiglitMock {
     baseline: Vec<String>,
     skips: Vec<String>,
     flakes: Vec<String>,
+    runner_args: Vec<String>,
 }
 
 pub fn temp_piglit<S: AsRef<str>>(runner: &str, tests: Vec<S>) -> Result<tempfile::TempDir> {
@@ -103,6 +104,10 @@ impl PiglitMock {
             None
         };
 
+        for arg in &self.runner_args {
+            child.arg(arg);
+        }
+
         let output = child
             .spawn()
             .with_context(|| format!("Spawning {:?}", piglit_runner))?
@@ -129,6 +134,11 @@ impl PiglitMock {
             stderr: String::from_utf8(output.stderr).context("UTF-8 of stderr")?,
             results,
         })
+    }
+
+    pub fn with_runner_arg(&mut self, arg: &str) -> &mut PiglitMock {
+        self.runner_args.push(arg.into());
+        self
     }
 }
 
@@ -163,4 +173,26 @@ fn late_crash() {
     assert_eq!(result.status.code(), Some(1));
     assert!(result.stdout.contains("Crash: 1"));
     assert_eq!(result.results.unwrap().result_counts.crash, 1);
+}
+
+#[test]
+fn missing_skips() {
+    let results = PiglitMock::new()
+        .with_runner_arg("--skips")
+        .with_runner_arg("/does-not-exist.txt")
+        .run(vec!["piglit@pass"])
+        .unwrap();
+    assert_eq!(Some(1), results.status.code());
+    println!("{}", results.stderr);
+}
+
+#[test]
+fn missing_flakes() {
+    let results = PiglitMock::new()
+        .with_runner_arg("--flakes")
+        .with_runner_arg("/does-not-exist.txt")
+        .run(vec!["piglit@pass"])
+        .unwrap();
+    assert_eq!(Some(1), results.status.code());
+    println!("{}", results.stderr);
 }
