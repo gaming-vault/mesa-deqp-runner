@@ -196,3 +196,25 @@ fn missing_flakes() {
     assert_eq!(Some(1), results.status.code());
     println!("{}", results.stderr);
 }
+
+#[test]
+fn includes() {
+    let results = PiglitMock::new()
+        .with_runner_arg("-t")
+        .with_runner_arg("piglit@p.*")
+        .run(vec!["piglit@pass@1", "piglit@fail@2"])
+        .unwrap().results.unwrap();
+    assert_eq!(results.result_counts.pass, 1);
+    assert_eq!(results.result_counts.fail, 0);
+    assert_eq!(results.result_counts.total, 1);
+}
+
+#[test]
+fn bad_includes() {
+    let results = PiglitMock::new()
+        .with_runner_arg("-t")
+        .with_runner_arg("*")
+        .run(vec!["piglit@pass"])
+        .unwrap();
+    assert_eq!(Some(1), results.status.code());
+}
