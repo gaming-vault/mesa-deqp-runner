@@ -68,6 +68,16 @@ pub fn mock_piglit(mock: &MockPiglit) -> Result<()> {
         piglit_subtest_result("f", PiglitResult::Fail);
         piglit_subtest_result("s", PiglitResult::Skip);
         piglit_result(PiglitResult::Fail);
+    } else if mock.test.contains("@subtest_commas") {
+        piglit_subtest_result(
+            "GL_INTENSITY12, swizzled, border color only",
+            PiglitResult::Fail,
+        );
+        piglit_subtest_result(
+            "GL_INTENSITY16, swizzled, border color only",
+            PiglitResult::Fail,
+        );
+        piglit_result(PiglitResult::Fail);
     } else if mock.test.contains("@subtest_dupe") {
         piglit_subtest_result("subtest", PiglitResult::Pass);
         piglit_subtest_result("subtest", PiglitResult::Pass);

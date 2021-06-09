@@ -273,7 +273,7 @@ fn subtest_baseline() {
     assert_eq!(result_counts.skip, 1);
 }
 
-/// Test detection of a crash after piglit reported a top-level result.
+/// Test clean handling of a duplicated subtest (a somewhat common piglit test bug)
 #[test]
 fn subtest_dupe() {
     let result = PiglitMock::new().run(vec!["piglit@subtest_dupe"]).unwrap();
@@ -281,4 +281,25 @@ fn subtest_dupe() {
     assert_eq!(result.status.code(), Some(1));
     assert!(result.stdout.contains("Fail: 1"));
     assert_eq!(result.results.unwrap().result_counts.fail, 1);
+}
+
+/// Test handling of piglit subtests with commas in them (can be trouble for the .csvs)
+#[test]
+fn subtest_commas() {
+    let result = PiglitMock::new()
+        .with_baseline("piglit@subtest_commas@GL_INTENSITY16- swizzled- border color only,Fail")
+        .with_baseline("piglit@subtest_commas,Fail")
+        .run(vec!["piglit@subtest_commas"])
+        .unwrap();
+    assert!(result
+        .stderr
+        .contains("piglit@subtest_commas@GL_INTENSITY12")); // not in baseline
+    assert!(!result
+        .stderr
+        .contains("piglit@subtest_commas@GL_INTENSITY16")); // in baseline
+    assert_eq!(result.status.code(), Some(1));
+    assert!(result.stdout.contains("Fail: 1"));
+    let results = result.results.unwrap();
+    assert_eq!(results.result_counts.expected_fail, 2);
+    assert_eq!(results.result_counts.fail, 1);
 }
