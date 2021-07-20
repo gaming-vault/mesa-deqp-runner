@@ -198,23 +198,21 @@ pub trait Deqp {
         mut tests: Vec<TestCase>,
         tests_per_group: usize,
         min_tests_per_group: usize,
-    ) -> Vec<(&Self, u32, Vec<TestCase>)> {
+    ) -> Vec<(&Self, Vec<TestCase>)> {
         // Shuffle the test groups using a deterministic RNG so that every run gets the same shuffle.
         tests.shuffle(&mut StdRng::from_seed([0x3bu8; 32]));
 
         // Make test groups of tests_per_group() (512) tests, or if
         // min_tests_per_group() is lower than that, then 1/32nd of the
         // remaining tests down to that limit.
-        let mut test_groups: Vec<(&Self, u32, Vec<TestCase>)> = Vec::new();
+        let mut test_groups: Vec<(&Self, Vec<TestCase>)> = Vec::new();
         let mut remaining = tests.len();
-        let mut i = 0u32;
         while remaining != 0 {
             let min = usize::min(min_tests_per_group, remaining);
             let group_len = usize::min(usize::max(remaining / 32, min), tests_per_group);
             remaining -= group_len;
 
-            test_groups.push((self, i, tests.split_off(remaining)));
-            i += 1;
+            test_groups.push((self, tests.split_off(remaining)));
         }
 
         test_groups
@@ -783,7 +781,7 @@ fn results_collection<W: Write>(
 // a separate thread
 pub fn parallel_deqp<D, W>(
     status_output: W,
-    test_groups: Vec<(&D, u32, Vec<TestCase>)>,
+    test_groups: Vec<(&D, Vec<TestCase>)>,
 ) -> Result<RunnerResults>
 where
     D: Deqp,
@@ -792,7 +790,7 @@ where
     W: Sync,
     W: Send,
 {
-    let test_count = test_groups.iter().map(|x| x.2.len() as u32).sum();
+    let test_count = test_groups.iter().map(|x| x.1.len() as u32).sum();
 
     let mut run_results = RunnerResults::new();
 
@@ -811,9 +809,10 @@ where
         // pool.
         test_groups
             .into_iter()
+            .enumerate()
             .par_bridge()
-            .try_for_each_with(sender, |sender, (deqp, i, tests)| {
-                sender.send(deqp.process_caselist(tests, i))
+            .try_for_each_with(sender, |sender, (i, (deqp, tests))| {
+                sender.send(deqp.process_caselist(tests, i as u32))
             })
             .unwrap();
 
