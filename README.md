@@ -45,6 +45,40 @@ other developers).  Additionally, you can pass a --flakes argument to
 a list of regexes of known flaky tests, to reduce the chance of
 spurious failures in a CI pipeline.
 
+### Deqp Suite support
+
+The VK-GL-CTS comes with multiple dEQP binaries (deqp-gles2, deqp-gles3,
+deqp-egl, deqp-vk, glcts), and the basic "run" syntax only supports running a
+single binary.  The suite subcommand lets you specify a toml file with most of
+the same arguments as the run command as keys, such as this snippet for part of
+a setup for the softpipe driver.
+
+```
+[[deqp]]
+deqp = "~/src/VK-GL-CTS-build/modules/gles2/deqp-gles2"
+caselists = ["~/src/VK-GL-CTS-build/external/openglcts/modules/gl_cts/data/mustpass/gles/aosp_mustpass/3.2.6.x/gles2-master.txt"]
+baseline = "~/src/mesa/src/gallium/drivers/softpipe/ci/deqp-softpipe-fails.txt"
+skips = ["~/src/mesa/.gitlab-ci/deqp-all-skips.txt", "~/src/mesa/src/gallium/drivers/softpipe/ci/deqp-softpipe-skips.txt"]
+deqp_args = [
+    "--deqp-surface-width=256", "--deqp-surface-height=256",
+    "--deqp-surface-type=pbuffer", "--deqp-gl-config-name=rgba8888d24s8ms0", "--deqp-visibility=hidden"
+]
+
+[[deqp]]
+deqp = "~/src/VK-GL-CTS-build/modules/gles3/deqp-gles3"
+caselists = ["~/src/VK-GL-CTS-build/external/openglcts/modules/gl_cts/data/mustpass/gles/aosp_mustpass/3.2.6.x/gles3-master.txt"]
+baseline = "~/src/mesa/src/gallium/drivers/softpipe/ci/deqp-softpipe-fails.txt"
+skips = ["~/src/mesa/.gitlab-ci/deqp-all-skips.txt", "~/src/mesa/src/gallium/drivers/softpipe/ci/deqp-softpipe-skips.txt"]
+deqp_args = [
+    "--deqp-surface-width=256", "--deqp-surface-height=256",
+    "--deqp-surface-type=pbuffer", "--deqp-gl-config-name=rgba8888d24s8ms0", "--deqp-visibility=hidden"
+]
+```
+
+The testlog-to-xml is specified on the command line, and fractions can be
+specified on both the command line (for sharding between runners) and on the
+deqp definition (for only running some fraction of the test suite).
+
 ### Piglit support
 
 deqp-runner now contains experimental support for running piglit tests.  An

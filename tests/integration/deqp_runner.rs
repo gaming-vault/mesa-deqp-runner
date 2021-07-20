@@ -7,11 +7,11 @@ use std::process::{Command, Stdio};
 /// Builder for a mocked deqp-runner invocation
 #[derive(Default)]
 struct DeqpMock {
-    caselists: Vec<tempfile::TempPath>,
-    baselines: Vec<tempfile::TempPath>,
-    skips: Vec<tempfile::TempPath>,
-    flakes: Vec<tempfile::TempPath>,
-    runner_args: Vec<String>,
+    pub caselists: Vec<tempfile::TempPath>,
+    pub baselines: Vec<tempfile::TempPath>,
+    pub skips: Vec<tempfile::TempPath>,
+    pub flakes: Vec<tempfile::TempPath>,
+    pub runner_args: Vec<String>,
 }
 
 impl DeqpMock {
@@ -140,6 +140,108 @@ fn mocked_deqp_runner<S: AsRef<str>>(tests: Vec<S>) -> RunnerResults {
 
 fn result_status<S: AsRef<str>>(results: &RunnerResults, test: S) -> RunnerStatus {
     results.tests.get(test.as_ref()).unwrap().status
+}
+
+#[derive(Default)]
+struct DeqpSuite {
+    deqps: Vec<DeqpMock>,
+}
+
+fn write_file_list_toml<W: Write>(
+    file: &mut W,
+    key: &str,
+    files: &[tempfile::TempPath],
+) -> Result<()> {
+    if !files.is_empty() {
+        write!(file, "{} = [", key).context("writing file list")?;
+        for f in files {
+            write!(file, "\"{}\"", f.display()).context("writing file list")?;
+        }
+        writeln!(file, "]").context("writing file list")?;
+    }
+
+    Ok(())
+}
+
+impl DeqpSuite {
+    pub fn new() -> DeqpSuite {
+        Default::default()
+    }
+
+    pub fn run(&self) -> Result<RunnerCommandResult> {
+        let output_dir = tempfile::tempdir().context("Creating output dir")?;
+
+        // Get the location of our deqp-runner binary from rustc
+        let deqp_runner = env!("CARGO_BIN_EXE_deqp-runner");
+
+        let mut toml = tempfile::NamedTempFile::new().context("creating toml tempfile")?;
+
+        // Use a closure to wrap all the try operator paths with one .context().
+        || -> Result<()> {
+            for deqp in &self.deqps {
+                writeln!(toml, "[[deqp]]")?;
+                writeln!(toml, r#"deqp = "{}""#, deqp_runner)?;
+
+                write_file_list_toml(&mut toml, "caselists", &deqp.caselists)?;
+                write_file_list_toml(&mut toml, "skips", &deqp.skips)?;
+                write_file_list_toml(&mut toml, "flakes", &deqp.flakes)?;
+                if !deqp.baselines.is_empty() {
+                    assert!(deqp.baselines.len() == 1);
+                    writeln!(toml, r#"baseline = "{}""#, deqp.baselines[0].display())?;
+                }
+
+                // Passed as the first arg of the "deqp" binary (the deqp-runner we passed as "deqp ="!) to trigger its mock-deqp mode
+                writeln!(toml, r#"deqp_args = ["mock-deqp"]"#)?;
+
+                //for arg in &deqp.runner_args {
+                //    child.arg(arg);
+                //}
+
+                writeln!(toml, "timeout = 1.0")?;
+
+                writeln!(toml)?;
+            }
+            Ok(())
+        }()
+        .context("writing toml file")?;
+
+        //println!("toml: {}", std::fs::read_to_string(toml.path()).context("readback")?);
+
+        let mut cmd = Command::new(&deqp_runner);
+        let child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+        let child = child.arg("suite");
+
+        let child = child.arg("--output");
+        let child = child.arg(output_dir.path());
+
+        let child = child.arg("--suite");
+        let child = child.arg(toml.path());
+
+        let output = child
+            .spawn()
+            .with_context(|| format!("Spawning {:?}", deqp_runner))?
+            .wait_with_output()
+            .context("waiting for deqp-runner")?;
+
+        let results_path = output_dir.path().to_owned().join("results.csv");
+        let results = std::fs::File::open(&results_path)
+            .with_context(|| format!("opening {:?}", &results_path))
+            .and_then(|mut f| RunnerResults::from_csv(&mut f).context("reading results.csv"));
+
+        output_dir.close().context("deleting temp output dir")?;
+
+        Ok(RunnerCommandResult {
+            status: output.status,
+            stdout: String::from_utf8(output.stdout).context("UTF-8 of stdout")?,
+            stderr: String::from_utf8(output.stderr).context("UTF-8 of stderr")?,
+            results,
+        })
+    }
+
+    pub fn with_deqp(&mut self, deqp: DeqpMock) -> &mut DeqpSuite {
+        self.deqps.push(deqp);
+        self
+    }
 }
 
 #[test]
@@ -448,4 +550,36 @@ fn bad_includes() {
         .run()
         .unwrap();
     assert_eq!(Some(1), results.status.code());
+}
+
+#[test]
+fn suite_pass() {
+    let mut deqp1 = DeqpMock::new();
+    deqp1.with_cases(vec!["dEQP-GLES2.test.p.1"]);
+    let mut deqp2 = DeqpMock::new();
+    deqp2.with_cases(vec!["dEQP-GLES2.test.p.2"]);
+    let results = DeqpSuite::new()
+        .with_deqp(deqp1)
+        .with_deqp(deqp2)
+        .run()
+        .unwrap();
+    assert_eq!(Some(0), results.status.code());
+    assert_eq!(results.results.unwrap().result_counts.pass, 2);
+}
+
+#[test]
+fn suite_fail() {
+    let mut deqp1 = DeqpMock::new();
+    deqp1.with_cases(vec!["dEQP-GLES2.test.p.1"]);
+    let mut deqp2 = DeqpMock::new();
+    deqp2.with_cases(vec!["dEQP-GLES2.test.f.2"]);
+    let results = DeqpSuite::new()
+        .with_deqp(deqp1)
+        .with_deqp(deqp2)
+        .run()
+        .unwrap();
+    assert_eq!(Some(1), results.status.code());
+    let counts = results.results.unwrap().result_counts;
+    assert_eq!(counts.pass, 1);
+    assert_eq!(counts.fail, 1);
 }
