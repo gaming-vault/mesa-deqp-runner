@@ -23,6 +23,7 @@ deqp-runner run \
       --caselist ~/src/VK-GL-CTS/external/openglcts/data/mustpass/gles/aosp_mustpass/3.2.6.x/gles2-master.txt \
       --output new-run  \
       --baseline last-run/failures.csv \
+      --testlog-to-xml ~/src/VK-GL-CTS-build/executor/testlog-to-xml \
       -- \
       --deqp-surface-width=256 --deqp-surface-height=256 \
       --deqp-surface-type=pbuffer \
@@ -30,11 +31,12 @@ deqp-runner run \
       --deqp-visibility=hidden
 ```
 
-You will get summary output as tests are run and results collected,
-with failing tests logged to stderr with references of where to find
-the associated caselists (and the full QPA file next to them).  The
-failing tests will also be extracted to testname.qpa which you can run
-dEQP's testlog-to-xml on for visualizing the failure.
+You will get summary output as tests are run and results collected, with failing
+tests logged to stderr with references of where to find the associated caselists
+(and the full QPA file next to them).  The failing tests will also be extracted
+to testname.xml which can be combined the VK-GL-CTS's testlog-stylesheet and
+served through a simple http server (such as cargo install simple-http-server;
+simple-http-server outputdir/) for visualizing the failure.
 
 Unexpectedly failing tests will be automatically rerun to detect flaky
 tests, which will be treated as success of the pipeline (this is
