@@ -213,6 +213,35 @@ fn main() -> Result<()> {
                     run.tests_per_group,
                 ),
             );
+
+            let min_tests_per_group = if let Some(min_tests_per_group) = run.min_tests_per_group {
+                if min_tests_per_group == 0 {
+                    eprintln!("--min_tests_per_group must be >= 1.");
+                    std::process::exit(1);
+                }
+                min_tests_per_group
+            } else {
+                // This runner has clever code I inherited from the parallel-deqp-runner
+                // project to, near the end of the list of test of tests to shard out, make
+                // smaller groups of tests so that you don't end up with a long test list
+                // left in one deqp process limiting your total runtime.
+                //
+                // The problem that cleverness faces is this table of deqp startup time:
+                //
+                //             freedreno  radeon
+                // deqp-gles2  0.2s       0.08s
+                // deqp-vk     2.0s       0.6s
+                //
+                // Even if all the slowest tests I have (a few deqp-vks on radeon at 6-7s)
+                // land in the same test list near the end of the run, you're still going to
+                // end up spawning a ton of extra deqp processes trying to be clever, costing
+                // more than your tests.
+                //
+                // So, disable it by default by using our normal group size the whole time
+                // unless someone sets the option to something else.
+                run.tests_per_group
+            };
+
             println!(
                 "Running dEQP on {} threads in {}-test groups",
                 rayon_threads, tests_per_group
@@ -227,36 +256,11 @@ fn main() -> Result<()> {
                 baseline,
                 timeout: Duration::from_secs_f32(run.timeout),
                 qpa_to_xml: run.testlog_to_xml,
-                tests_per_group,
-                min_tests_per_group: if let Some(min_tests_per_group) = run.min_tests_per_group {
-                    if min_tests_per_group == 0 {
-                        eprintln!("--min_tests_per_group must be >= 1.");
-                        std::process::exit(1);
-                    }
-                    min_tests_per_group
-                } else {
-                    // This runner has clever code I inherited from the parallel-deqp-runner
-                    // project to, near the end of the list of test of tests to shard out, make
-                    // smaller groups of tests so that you don't end up with a long test list
-                    // left in one deqp process limiting your total runtime.
-                    //
-                    // The problem that cleverness faces is this table of deqp startup time:
-                    //
-                    //             freedreno  radeon
-                    // deqp-gles2  0.2s       0.08s
-                    // deqp-vk     2.0s       0.6s
-                    //
-                    // Even if all the slowest tests I have (a few deqp-vks on radeon at 6-7s)
-                    // land in the same test list near the end of the run, you're still going to
-                    // end up spawning a ton of extra deqp processes trying to be clever, costing
-                    // more than your tests.
-                    //
-                    // So, disable it by default by using our normal group size the whole time
-                    // unless someone sets the option to something else.
-                    run.tests_per_group
-                },
             };
-            let results = parallel_deqp(std::io::stdout(), deqp.split_tests_to_groups(test_names))?;
+            let results = parallel_deqp(
+                std::io::stdout(),
+                deqp.split_tests_to_groups(test_names, tests_per_group, min_tests_per_group),
+            )?;
             results.write_results(&mut File::create(&run.output_dir.join("results.csv"))?)?;
             results.write_failures(&mut File::create(&run.output_dir.join("failures.csv"))?)?;
 

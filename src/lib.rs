@@ -43,13 +43,6 @@ pub trait Deqp {
 
     fn baseline(&self) -> &RunnerResults;
 
-    fn min_tests_per_group(&self) -> usize {
-        20
-    }
-    fn tests_per_group(&self) -> usize {
-        500
-    }
-
     fn qpa_to_xml(&self) -> Option<&PathBuf> {
         None
     }
@@ -200,7 +193,12 @@ pub trait Deqp {
         Ok(caselist_results)
     }
 
-    fn split_tests_to_groups(&self, mut tests: Vec<TestCase>) -> Vec<(&Self, u32, Vec<TestCase>)> {
+    fn split_tests_to_groups(
+        &self,
+        mut tests: Vec<TestCase>,
+        tests_per_group: usize,
+        min_tests_per_group: usize,
+    ) -> Vec<(&Self, u32, Vec<TestCase>)> {
         // Shuffle the test groups using a deterministic RNG so that every run gets the same shuffle.
         tests.shuffle(&mut StdRng::from_seed([0x3bu8; 32]));
 
@@ -211,8 +209,8 @@ pub trait Deqp {
         let mut remaining = tests.len();
         let mut i = 0u32;
         while remaining != 0 {
-            let min = usize::min(self.min_tests_per_group(), remaining);
-            let group_len = usize::min(usize::max(remaining / 32, min), self.tests_per_group());
+            let min = usize::min(min_tests_per_group, remaining);
+            let group_len = usize::min(usize::max(remaining / 32, min), tests_per_group);
             remaining -= group_len;
 
             test_groups.push((self, i, tests.split_off(remaining)));
@@ -232,8 +230,6 @@ pub struct DeqpCommand {
     pub qpa_to_xml: Option<PathBuf>,
     pub baseline: RunnerResults,
     pub timeout: Duration,
-    pub tests_per_group: usize,
-    pub min_tests_per_group: usize,
 }
 
 pub struct PiglitCommand {
@@ -547,14 +543,6 @@ impl Deqp for DeqpCommand {
         &self.baseline
     }
 
-    fn tests_per_group(&self) -> usize {
-        self.tests_per_group
-    }
-
-    fn min_tests_per_group(&self) -> usize {
-        self.min_tests_per_group
-    }
-
     fn qpa_to_xml(&self) -> Option<&PathBuf> {
         self.qpa_to_xml.as_ref()
     }
@@ -574,7 +562,7 @@ impl Deqp for PiglitCommand {
         // We only run one piglit command in a test group.  This means that
         // flake detection doesn't have to run irrelevant tests, and makes our
         // log file handling easier.
-        assert!(self.tests_per_group() == 1);
+        assert_eq!(tests.len(), 1);
         let test = &tests[0];
 
         let test = match test {
@@ -751,10 +739,6 @@ impl Deqp for PiglitCommand {
 
     fn baseline(&self) -> &RunnerResults {
         &self.baseline
-    }
-
-    fn tests_per_group(&self) -> usize {
-        1
     }
 }
 

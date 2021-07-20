@@ -227,7 +227,8 @@ fn main() -> Result<()> {
                 baseline,
                 timeout: Duration::from_secs_f32(run.timeout),
             };
-            let results = parallel_deqp(std::io::stdout(), deqp.split_tests_to_groups(tests))?;
+            let results =
+                parallel_deqp(std::io::stdout(), deqp.split_tests_to_groups(tests, 1, 1))?;
             results.write_results(&mut File::create(&run.output_dir.join("results.csv"))?)?;
             results.write_failures(&mut File::create(&run.output_dir.join("failures.csv"))?)?;
 
