@@ -5,6 +5,7 @@ use deqp_runner::{
     parallel_deqp, parse_regex_set, read_lines, Deqp, DeqpCommand, RunnerResults, TestCase,
 };
 use serde::Deserialize;
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -36,6 +37,19 @@ enum SubCommand {
         help = "deqp-runner internal mock deqp binary for testing"
     )]
     MockDeqp(MockDeqp),
+}
+
+fn parse_key_val<T, U>(s: &str) -> Result<(T, U), Box<dyn std::error::Error>>
+where
+    T: std::str::FromStr,
+    T::Err: std::error::Error + 'static,
+    U: std::str::FromStr,
+    U::Err: std::error::Error + 'static,
+{
+    let pos = s
+        .find('=')
+        .ok_or_else(|| format!("invalid KEY=value: no `=` found in `{}`", s))?;
+    Ok((s[..pos].parse()?, s[pos + 1..].parse()?))
 }
 
 #[derive(Debug, StructOpt)]
@@ -125,6 +139,13 @@ pub struct Run {
     )]
     testlog_to_xml: Option<PathBuf>,
 
+    #[structopt(
+        parse(try_from_str = parse_key_val),
+        long = "env",
+        help = "Environment variables to set when invoking the dEQP process"
+    )]
+    env: Vec<(String, String)>,
+
     #[structopt(help = "arguments to deqp binary")]
     deqp_args: Vec<String>,
 }
@@ -197,6 +218,12 @@ pub struct Suite {
         help = "Optional path to executor/testlog-to-xml, for converting QPA files to usable XML"
     )]
     testlog_to_xml: Option<PathBuf>,
+
+    #[structopt(
+        parse(try_from_str = parse_key_val),
+        help = "Environment variables to set when invoking the dEQP process"
+    )]
+    env: Vec<(String, String)>,
 }
 
 // Common structure for configuring a deqp run between Run (single run) and Suite (muliple Runs)
@@ -235,6 +262,9 @@ struct DeqpConfig {
 
     #[serde(default)]
     fraction_start: usize,
+
+    #[serde(default)]
+    env: HashMap<String, String>,
 }
 
 impl DeqpConfig {
@@ -268,6 +298,7 @@ impl DeqpConfig {
             baseline,
             timeout: Duration::from_secs_f32(self.timeout),
             qpa_to_xml,
+            env: self.env.clone(),
         })
     }
 
@@ -407,6 +438,7 @@ fn main() -> Result<()> {
                 min_tests_per_group: run.min_tests_per_group,
                 fraction_start: run.fraction_start,
                 fraction: run.fraction,
+                env: run.env.into_iter().collect(),
             };
             let deqp = config.deqp(&run.output_dir, run.testlog_to_xml)?;
 
@@ -471,6 +503,10 @@ fn main() -> Result<()> {
 
                 if config.timeout == 0.0 {
                     config.timeout = 60.0;
+                }
+
+                for (var, data) in &suite.env {
+                    config.env.insert(var.to_owned(), data.to_owned());
                 }
 
                 configs.push(config);

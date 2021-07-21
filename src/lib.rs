@@ -17,7 +17,7 @@ use rand::seq::SliceRandom;
 use rand::SeedableRng;
 use rayon::prelude::*;
 use regex::RegexSet;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::prelude::*;
 use std::io::{BufReader, BufWriter};
@@ -228,6 +228,7 @@ pub struct DeqpCommand {
     pub qpa_to_xml: Option<PathBuf>,
     pub baseline: RunnerResults,
     pub timeout: Duration,
+    pub env: HashMap<String, String>,
 }
 
 pub struct PiglitCommand {
@@ -449,6 +450,7 @@ impl Deqp for DeqpCommand {
             // otherwise fills the logs with warnings about GL errors that are
             // thrown (you're running deqp!  Of course it makes GL errors!)
             .env("MESA_DEBUG", "silent")
+            .envs(self.env.iter())
             .spawn()
             .with_context(|| format!("Failed to spawn {}", &self.deqp.display()))?;
 
