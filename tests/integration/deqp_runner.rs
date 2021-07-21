@@ -7,9 +7,10 @@ use std::process::{Command, Stdio};
 /// Builder for a mocked deqp-runner invocation
 #[derive(Default)]
 struct DeqpMock {
-    baseline: Vec<String>,
-    skips: Vec<String>,
-    flakes: Vec<String>,
+    caselists: Vec<tempfile::TempPath>,
+    baselines: Vec<tempfile::TempPath>,
+    skips: Vec<tempfile::TempPath>,
+    flakes: Vec<tempfile::TempPath>,
     runner_args: Vec<String>,
 }
 
@@ -18,9 +19,7 @@ impl DeqpMock {
         Default::default()
     }
 
-    pub fn run<S: AsRef<str>>(&self, tests: Vec<S>) -> Result<RunnerCommandResult> {
-        let caselist = lines_tempfile(&tests).context("caselist file")?;
-
+    pub fn run(&self) -> Result<RunnerCommandResult> {
         let output_dir = tempfile::tempdir().context("Creating output dir")?;
 
         // Get the location of our deqp-runner binary from rustc
@@ -36,47 +35,28 @@ impl DeqpMock {
         let child = child.arg("--output");
         let child = child.arg(output_dir.path());
 
-        let child = child.arg("--caselist");
-        let child = child.arg(&caselist);
-
         let child = child.arg("--timeout");
         let child = child.arg("1");
 
-        #[allow(unused_variables)]
-        let baseline_file = if !self.baseline.is_empty() {
-            let baseline_file = lines_tempfile(&self.baseline).context("baseline file")?;
+        for caselist_file in &self.caselists {
+            child.arg("--caselist");
+            child.arg(&caselist_file);
+        }
 
+        for baseline_file in &self.baselines {
             child.arg("--baseline");
             child.arg(&baseline_file);
+        }
 
-            Some(baseline_file)
-        } else {
-            None
-        };
-
-        #[allow(unused_variables)]
-        let skips_file = if !self.skips.is_empty() {
-            let skips_file = lines_tempfile(&self.skips).context("skips file")?;
-
+        for skips_file in &self.skips {
             child.arg("--skips");
             child.arg(&skips_file);
+        }
 
-            Some(skips_file)
-        } else {
-            None
-        };
-
-        #[allow(unused_variables)]
-        let flakes_file = if !self.flakes.is_empty() {
-            let flakes_file = lines_tempfile(&self.flakes).context("flakes file")?;
-
+        for flakes_file in &self.flakes {
             child.arg("--flakes");
             child.arg(&flakes_file);
-
-            Some(flakes_file)
-        } else {
-            None
-        };
+        }
 
         for arg in &self.runner_args {
             child.arg(arg);
@@ -106,33 +86,40 @@ impl DeqpMock {
         })
     }
 
-    pub fn with_baseline<S>(&mut self, baseline: S) -> &mut DeqpMock
+    pub fn with_cases<S, I>(&mut self, lines: I) -> &mut DeqpMock
     where
         S: AsRef<str>,
+        I: IntoIterator<Item = S>,
     {
-        for line in baseline.as_ref().lines() {
-            self.baseline.push(line.to_string());
-        }
+        self.caselists
+            .push(lines_tempfile(lines).context("writing caselist").unwrap());
         self
     }
 
-    pub fn with_skips<S>(&mut self, skips: S) -> &mut DeqpMock
+    pub fn with_baseline<S>(&mut self, data: S) -> &mut DeqpMock
     where
         S: AsRef<str>,
     {
-        for line in skips.as_ref().lines() {
-            self.skips.push(line.to_string());
-        }
+        self.baselines
+            .push(tempfile(data).context("writing baseline").unwrap());
         self
     }
 
-    pub fn with_flakes<S>(&mut self, flakes: S) -> &mut DeqpMock
+    pub fn with_skips<S>(&mut self, data: S) -> &mut DeqpMock
     where
         S: AsRef<str>,
     {
-        for line in flakes.as_ref().lines() {
-            self.flakes.push(line.to_string());
-        }
+        self.skips
+            .push(tempfile(data).context("writing skips").unwrap());
+        self
+    }
+
+    pub fn with_flakes<S>(&mut self, data: S) -> &mut DeqpMock
+    where
+        S: AsRef<str>,
+    {
+        self.flakes
+            .push(tempfile(data).context("writing flakes").unwrap());
         self
     }
 
@@ -143,7 +130,12 @@ impl DeqpMock {
 }
 
 fn mocked_deqp_runner<S: AsRef<str>>(tests: Vec<S>) -> RunnerResults {
-    DeqpMock::new().run(tests).unwrap().results.unwrap()
+    DeqpMock::new()
+        .with_cases(tests)
+        .run()
+        .unwrap()
+        .results
+        .unwrap()
 }
 
 fn result_status<S: AsRef<str>>(results: &RunnerResults, test: S) -> RunnerStatus {
@@ -157,7 +149,7 @@ fn many_passes() {
         tests.push(format!("dEQP-GLES2.test.p.{}", i));
     }
 
-    let result = DeqpMock::new().run(tests).unwrap();
+    let result = DeqpMock::new().with_cases(tests).run().unwrap();
     assert_eq!(result.stderr, "");
     assert_eq!(result.status.code(), Some(0));
     assert!(result.stdout.contains("Pass: 1000"));
@@ -240,7 +232,8 @@ fn skip_crash() {
 dEQP-GLES2.test.c.*
 ",
         )
-        .run(tests)
+        .with_cases(tests)
+        .run()
         .unwrap()
         .results
         .unwrap();
@@ -291,7 +284,8 @@ fn flake_handling() {
             let results = DeqpMock::new()
                 .with_flakes("dEQP-GLES2.test.flaky.*\n")
                 .with_baseline("dEQP-GLES2.test.flaky.1,Fail")
-                .run(tests.clone())
+                .with_cases(tests.clone())
+                .run()
                 .unwrap()
                 .results
                 .unwrap();
@@ -338,7 +332,8 @@ dEQP-GLES2.test.f.2,Fail
 dEQP-GLES2.test.f.3,Fail
 dEQP-GLES2.test.c.1,Crash",
         )
-        .run(tests)
+        .with_cases(tests)
+        .run()
         .unwrap()
         .results
         .unwrap();
@@ -410,7 +405,8 @@ fn missing_skips() {
     let results = DeqpMock::new()
         .with_runner_arg("--skips")
         .with_runner_arg("/does-not-exist.txt")
-        .run(vec!["dEQP-GLES2.test.p.1"])
+        .with_cases(vec!["dEQP-GLES2.test.p.1"])
+        .run()
         .unwrap();
     assert_eq!(Some(1), results.status.code());
     println!("{}", results.stderr);
@@ -421,7 +417,8 @@ fn missing_flakes() {
     let results = DeqpMock::new()
         .with_runner_arg("--flakes")
         .with_runner_arg("/does-not-exist.txt")
-        .run(vec!["dEQP-GLES2.test.p.1"])
+        .with_cases(vec!["dEQP-GLES2.test.p.1"])
+        .run()
         .unwrap();
     assert_eq!(Some(1), results.status.code());
     println!("{}", results.stderr);
@@ -432,7 +429,8 @@ fn includes() {
     let results = DeqpMock::new()
         .with_runner_arg("-t")
         .with_runner_arg("dEQP-GLES2.test.p.*")
-        .run(vec!["dEQP-GLES2.test.p.1", "dEQP-GLES2.test.f.2"])
+        .with_cases(vec!["dEQP-GLES2.test.p.1", "dEQP-GLES2.test.f.2"])
+        .run()
         .unwrap()
         .results
         .unwrap();
@@ -446,7 +444,8 @@ fn bad_includes() {
     let results = DeqpMock::new()
         .with_runner_arg("-t")
         .with_runner_arg("*")
-        .run(vec!["dEQP-GLES2.test.p"])
+        .with_cases(vec!["dEQP-GLES2.test.p"])
+        .run()
         .unwrap();
     assert_eq!(Some(1), results.status.code());
 }
