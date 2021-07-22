@@ -265,6 +265,9 @@ struct DeqpConfig {
 
     #[serde(default)]
     env: HashMap<String, String>,
+
+    #[serde(default)]
+    prefix: String,
 }
 
 impl DeqpConfig {
@@ -299,6 +302,7 @@ impl DeqpConfig {
             timeout: Duration::from_secs_f32(self.timeout),
             qpa_to_xml,
             env: self.env.clone(),
+            prefix: self.prefix.to_owned(),
         })
     }
 
@@ -439,6 +443,7 @@ fn main() -> Result<()> {
                 fraction_start: run.fraction_start,
                 fraction: run.fraction,
                 env: run.env.into_iter().collect(),
+                prefix: "".to_owned(),
             };
             let deqp = config.deqp(&run.output_dir, run.testlog_to_xml)?;
 

@@ -12,6 +12,7 @@ struct DeqpMock {
     pub skips: Vec<tempfile::TempPath>,
     pub flakes: Vec<tempfile::TempPath>,
     pub runner_args: Vec<String>,
+    pub prefix: String,
 }
 
 impl DeqpMock {
@@ -21,6 +22,8 @@ impl DeqpMock {
 
     pub fn run(&self) -> Result<RunnerCommandResult> {
         let output_dir = tempfile::tempdir().context("Creating output dir")?;
+
+        assert!(self.prefix.is_empty());
 
         // Get the location of our deqp-runner binary from rustc
         let deqp_runner = env!("CARGO_BIN_EXE_deqp-runner");
@@ -127,6 +130,11 @@ impl DeqpMock {
         self.runner_args.push(arg.into());
         self
     }
+
+    pub fn with_prefix(&mut self, arg: &str) -> &mut DeqpMock {
+        self.prefix = arg.to_owned();
+        self
+    }
 }
 
 fn mocked_deqp_runner<S: AsRef<str>>(tests: Vec<S>) -> RunnerResults {
@@ -198,6 +206,10 @@ impl DeqpSuite {
                 //}
 
                 writeln!(toml, "timeout = 1.0")?;
+
+                if !deqp.prefix.is_empty() {
+                    writeln!(toml, "prefix = \"{}\"", deqp.prefix)?;
+                }
 
                 writeln!(toml)?;
             }
@@ -604,4 +616,51 @@ fn suite_dupe_test() {
     assert_eq!(counts.fail, 1);
     // Since our counts come from reloading the csv, we won't see the first pass of the test.
     assert_eq!(counts.pass, 0);
+}
+
+// Using a prefix to distinguish the same test
+#[test]
+fn suite_prefix_test() {
+    let mut deqp1 = DeqpMock::new();
+    deqp1.with_cases(vec!["dEQP-GLES2.test.p.1"]);
+    let mut deqp2 = DeqpMock::new();
+    deqp2.with_cases(vec!["dEQP-GLES2.test.p.1", "dEQP-GLES2.test.p.2"]);
+    deqp2.with_skips("variant1-dEQP-GLES2.*.p.2");
+    deqp2.with_prefix("variant1-");
+    let mut deqp3 = DeqpMock::new();
+    deqp3.with_cases(vec!["dEQP-GLES2.test.p.1"]);
+    deqp3.with_prefix("variant2-");
+    deqp3.with_baseline("variant2-dEQP-GLES2.test.p.1,Fail");
+
+    let results = DeqpSuite::new()
+        .with_deqp(deqp1)
+        .with_deqp(deqp2)
+        .with_deqp(deqp3)
+        .run()
+        .unwrap();
+    println!("{}", results.stdout);
+    println!("{}", results.stderr);
+    assert_eq!(Some(1), results.status.code());
+    assert!(results
+        .stdout
+        .contains("Pass: 2, UnexpectedPass: 1, Skip: 1"));
+
+    let results = results.results.unwrap();
+    assert_eq!(results.result_counts.pass, 2);
+    assert_eq!(results.result_counts.unexpected_pass, 1);
+
+    assert_eq!(
+        results.tests["dEQP-GLES2.test.p.1"].status,
+        RunnerStatus::Pass
+    );
+    assert_eq!(
+        results.tests["variant1-dEQP-GLES2.test.p.1"].status,
+        RunnerStatus::Pass
+    );
+    assert_eq!(
+        results.tests["variant2-dEQP-GLES2.test.p.1"].status,
+        RunnerStatus::UnexpectedPass
+    );
+
+    assert!(!results.tests.contains_key("variant1-dEQP-GLES2.test.p.2"));
 }

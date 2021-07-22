@@ -130,7 +130,7 @@ pub trait Deqp {
         let mut remaining_tests = Vec::new();
         for test in tests {
             let test = test.as_ref().clone();
-            if self.skip_test(&test.name()) {
+            if self.skip_test(format!("{}{}", self.prefix(), &test.name()).as_str()) {
                 caselist_results.push(RunnerResult {
                     test: test.name().to_owned(),
                     status: RunnerStatus::Skip,
@@ -156,9 +156,9 @@ pub trait Deqp {
                         /* Remove the reported test from our list of tests to run.  If it's not in our list, then it's
                          * a subtest.
                          */
-                        if let Some(position) =
-                            remaining_tests.iter().position(|x| x.name() == result.test)
-                        {
+                        if let Some(position) = remaining_tests.iter().position(|x| {
+                            x.name() == result.test.strip_prefix(self.prefix()).unwrap()
+                        }) {
                             remaining_tests.swap_remove(position);
                         } else if !result.subtest {
                             error!(
@@ -217,6 +217,10 @@ pub trait Deqp {
 
         test_groups
     }
+
+    fn prefix(&self) -> &str {
+        ""
+    }
 }
 
 pub struct DeqpCommand {
@@ -229,6 +233,7 @@ pub struct DeqpCommand {
     pub baseline: RunnerResults,
     pub timeout: Duration,
     pub env: HashMap<String, String>,
+    pub prefix: String,
 }
 
 pub struct PiglitCommand {
@@ -466,6 +471,10 @@ impl Deqp for DeqpCommand {
 
         let mut deqp_results = deqp_results.context("parsing results")?;
 
+        for result in &mut deqp_results {
+            result.name = format!("{}{}", self.prefix, result.name);
+        }
+
         let stderr = BufReader::new(child.stderr.as_mut().context("opening stderr")?);
         for line in stderr.lines().flatten() {
             // If the driver has ASan enabled and it detected leaks, then mark
@@ -545,6 +554,10 @@ impl Deqp for DeqpCommand {
 
     fn qpa_to_xml(&self) -> Option<&PathBuf> {
         self.qpa_to_xml.as_ref()
+    }
+
+    fn prefix(&self) -> &str {
+        &self.prefix
     }
 }
 
