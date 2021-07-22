@@ -583,3 +583,25 @@ fn suite_fail() {
     assert_eq!(counts.pass, 1);
     assert_eq!(counts.fail, 1);
 }
+
+// Same-named test between deqps should be a fail since you can't distinguish them.
+#[test]
+fn suite_dupe_test() {
+    let mut deqp1 = DeqpMock::new();
+    deqp1.with_cases(vec!["dEQP-GLES2.test.p.1"]);
+    let mut deqp2 = DeqpMock::new();
+    deqp2.with_cases(vec!["dEQP-GLES2.test.p.1"]);
+    let results = DeqpSuite::new()
+        .with_deqp(deqp1)
+        .with_deqp(deqp2)
+        .run()
+        .unwrap();
+    println!("{}", results.stdout);
+    println!("{}", results.stderr);
+    assert_eq!(Some(1), results.status.code());
+    let counts = results.results.unwrap().result_counts;
+    assert!(results.stdout.contains("Pass: 1, Fail: 1"));
+    assert_eq!(counts.fail, 1);
+    // Since our counts come from reloading the csv, we won't see the first pass of the test.
+    assert_eq!(counts.pass, 0);
+}
