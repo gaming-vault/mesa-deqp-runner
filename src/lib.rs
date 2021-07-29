@@ -498,7 +498,9 @@ impl Deqp for DeqpCommand {
             let status = self.translate_result(&result, &caselist_state);
 
             if !status.is_success() {
-                if let Err(e) = self.try_extract_qpa(&result.name, &qpa_path) {
+                if let Err(e) =
+                    self.try_extract_qpa(result.name.trim_start_matches(&self.prefix), &qpa_path)
+                {
                     warn!("Failed to extract QPA resuls: {}", e)
                 }
             }
