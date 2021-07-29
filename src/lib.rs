@@ -132,7 +132,7 @@ pub trait Deqp {
             let test = test.as_ref().clone();
             if self.skip_test(format!("{}{}", self.prefix(), &test.name()).as_str()) {
                 caselist_results.push(RunnerResult {
-                    test: test.name().to_owned(),
+                    test: format!("{}{}", self.prefix(), test.name()),
                     status: RunnerStatus::Skip,
                     duration: Default::default(),
                     subtest: false,
