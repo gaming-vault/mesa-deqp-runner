@@ -180,7 +180,7 @@ pub trait Deqp {
 
                     for test in remaining_tests {
                         caselist_results.push(RunnerResult {
-                            test: test.name().to_owned(),
+                            test: format!("{}{}", self.prefix(), &test.name()),
                             status: RunnerStatus::Missing,
                             duration: Default::default(),
                             subtest: false,

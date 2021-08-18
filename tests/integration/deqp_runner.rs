@@ -698,3 +698,23 @@ fn suite_prefix_skips() {
         RunnerStatus::Skip
     );
 }
+
+#[test]
+fn suite_missing() {
+    let mut deqp = DeqpMock::new();
+    deqp.with_cases(vec!["dEQP-GLES2.test.m.1"]);
+    deqp.with_prefix("variant-");
+
+    let results = DeqpSuite::new().with_deqp(deqp).run().unwrap();
+    assert_eq!(Some(1), results.status.code());
+    assert!(results.stdout.contains("Missing: 1"));
+
+    let results = results.results.unwrap();
+    assert_eq!(results.result_counts.missing, 1);
+    assert_eq!(results.result_counts.fail, 0);
+
+    assert_eq!(
+        results.tests["variant-dEQP-GLES2.test.m.1"].status,
+        RunnerStatus::Missing
+    );
+}
