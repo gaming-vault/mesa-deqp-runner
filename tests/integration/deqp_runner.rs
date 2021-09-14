@@ -28,6 +28,8 @@ struct DeqpMock {
     pub flakes: Vec<tempfile::TempPath>,
     pub runner_args: Vec<String>,
     pub prefix: String,
+    pub renderer_check: String,
+    pub version_check: String,
 }
 
 impl DeqpMock {
@@ -74,6 +76,16 @@ impl DeqpMock {
         for flakes_file in &self.flakes {
             child.arg("--flakes");
             child.arg(&flakes_file);
+        }
+
+        if !self.renderer_check.is_empty() {
+            child.arg("--renderer-check");
+            child.arg(&self.renderer_check);
+        }
+
+        if !self.version_check.is_empty() {
+            child.arg("--version-check");
+            child.arg(&self.version_check);
         }
 
         for arg in &self.runner_args {
@@ -156,6 +168,15 @@ impl DeqpMock {
         self.prefix = arg.to_owned();
         self
     }
+
+    pub fn with_renderer_check(&mut self, arg: &str) -> &mut DeqpMock {
+        self.renderer_check = arg.to_owned();
+        self
+    }
+    pub fn with_version_check(&mut self, arg: &str) -> &mut DeqpMock {
+        self.version_check = arg.to_owned();
+        self
+    }
 }
 
 fn mocked_deqp_runner<S: AsRef<str>>(tests: Vec<S>) -> RunnerResults {
@@ -218,6 +239,13 @@ impl DeqpSuite {
                 if !deqp.baselines.is_empty() {
                     assert!(deqp.baselines.len() == 1);
                     writeln!(toml, r#"baseline = "{}""#, deqp.baselines[0].display())?;
+                }
+
+                if !deqp.renderer_check.is_empty() {
+                    writeln!(toml, r#"renderer_check = "{}""#, &deqp.renderer_check)?;
+                }
+                if !deqp.version_check.is_empty() {
+                    writeln!(toml, r#"version_check = "{}""#, &deqp.version_check)?;
                 }
 
                 // Passed as the first arg of the "deqp" binary (the deqp-runner we passed as "deqp ="!) to trigger its mock-deqp mode
@@ -763,4 +791,126 @@ fn suite_missing() {
         results.tests["variant-dEQP-GLES2.test.m.1"].status,
         RunnerStatus::Missing
     );
+}
+
+#[test]
+fn renderer_version_check() {
+    let mut deqp = DeqpMock::new();
+    deqp.with_cases(vec!["dEQP-GLES2.test.p.1"]);
+    deqp.with_renderer_check("Intel.*CFL");
+    deqp.with_version_check("OpenGL ES 3.2.*git-6a274846ba");
+
+    let results = deqp.run().unwrap();
+
+    assert!(results
+        .stdout
+        .contains("renderer: Mesa Intel(R) UHD Graphics 630 (CFL GT2)"));
+    assert!(results
+        .stdout
+        .contains("version: OpenGL ES 3.2 Mesa 21.3.0-devel (git-6a274846ba)"));
+
+    assert_eq!(Some(0), results.status.code());
+
+    let results = results.results.unwrap();
+    assert_eq!(results.result_counts.pass, 1);
+    assert_eq!(results.result_counts.fail, 0);
+}
+
+#[test]
+fn renderer_check_fail() {
+    let mut deqp = DeqpMock::new();
+    deqp.with_cases(vec!["dEQP-GLES2.test.p.1"]);
+    deqp.with_renderer_check("AMD");
+    deqp.with_version_check("OpenGL ES 3.2.*git-6a274846ba");
+
+    let results = deqp.run().unwrap();
+
+    assert!(results
+        .stdout
+        .contains("renderer: Mesa Intel(R) UHD Graphics 630 (CFL GT2)"));
+    assert!(results
+        .stdout
+        .contains("version: OpenGL ES 3.2 Mesa 21.3.0-devel (git-6a274846ba)"));
+    assert_eq!(Some(1), results.status.code());
+}
+
+#[test]
+fn version_check_fail() {
+    let mut deqp = DeqpMock::new();
+    deqp.with_cases(vec!["dEQP-GLES2.test.p.1"]);
+    deqp.with_renderer_check("Intel.*CFL");
+    deqp.with_version_check("OpenGL ES 3.1.*git-6a274846ba");
+
+    let results = deqp.run().unwrap();
+
+    assert!(results
+        .stdout
+        .contains("renderer: Mesa Intel(R) UHD Graphics 630 (CFL GT2)"));
+    assert!(results
+        .stdout
+        .contains("version: OpenGL ES 3.2 Mesa 21.3.0-devel (git-6a274846ba)"));
+    assert_eq!(Some(1), results.status.code());
+}
+
+#[test]
+fn vk_renderer_version_check() {
+    let mut deqp = DeqpMock::new();
+    deqp.with_cases(vec!["dEQP-VK.test.p.1"]);
+    deqp.with_renderer_check("AMD RADV");
+
+    let results = deqp.run().unwrap();
+
+    assert!(results.stdout.contains("renderer: AMD RADV VEGA10"));
+
+    assert_eq!(Some(0), results.status.code());
+
+    let results = results.results.unwrap();
+    assert_eq!(results.result_counts.pass, 1);
+    assert_eq!(results.result_counts.fail, 0);
+}
+
+#[test]
+fn vk_renderer_check_fail() {
+    let mut deqp = DeqpMock::new();
+    deqp.with_cases(vec!["dEQP-VK.test.p.1"]);
+    deqp.with_renderer_check("Intel");
+
+    let results = deqp.run().unwrap();
+
+    assert!(results.stdout.contains("renderer: AMD RADV VEGA10"));
+    assert_eq!(Some(1), results.status.code());
+}
+
+#[test]
+fn suite_renderer_version_check() {
+    let mut deqp = DeqpMock::new();
+    deqp.with_cases(vec!["dEQP-GLES2.test.p.1"]);
+    deqp.with_renderer_check("Intel.*CFL");
+    deqp.with_version_check("OpenGL ES 3.2.*git-6a274846ba");
+
+    let results = DeqpSuite::new().with_deqp(deqp).run().unwrap();
+
+    assert!(results
+        .stdout
+        .contains("renderer: Mesa Intel(R) UHD Graphics 630 (CFL GT2)"));
+    assert_eq!(Some(0), results.status.code());
+
+    let results = results.results.unwrap();
+    assert_eq!(results.result_counts.pass, 1);
+    assert_eq!(results.result_counts.fail, 0);
+}
+
+#[test]
+fn suite_renderer_check_fail() {
+    let mut deqp = DeqpMock::new();
+    deqp.with_cases(vec!["dEQP-GLES2.test.p.1"]);
+    deqp.with_renderer_check("AMD");
+    deqp.with_version_check("OpenGL ES 3.2.*git-6a274846ba");
+
+    let results = DeqpSuite::new().with_deqp(deqp).run().unwrap();
+
+    assert!(results
+        .stdout
+        .contains("renderer: Mesa Intel(R) UHD Graphics 630 (CFL GT2)"));
+    assert_eq!(Some(1), results.status.code());
 }

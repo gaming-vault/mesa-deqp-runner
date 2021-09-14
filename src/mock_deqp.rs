@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use rand::Rng;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::{fs::File, path::PathBuf};
 use structopt::StructOpt;
 
@@ -10,7 +10,10 @@ use structopt::StructOpt;
 #[derive(Debug, StructOpt)]
 pub struct MockDeqp {
     #[structopt(long, help = "Path to the caselist file")]
-    deqp_caselist_file: PathBuf,
+    deqp_caselist_file: Option<PathBuf>,
+
+    #[structopt(long, default_value = "", help = "individual deqp case")]
+    deqp_case: String,
 
     #[structopt(long, help = "Path to the QPA log output")]
     deqp_log_filename: PathBuf,
@@ -18,7 +21,7 @@ pub struct MockDeqp {
     #[structopt(long)]
     deqp_log_flush: bool,
 
-    #[structopt(long, help = "Path to the .shader_cache output")]
+    #[structopt(long, default_value = "", help = "Path to the .shader_cache output")]
     deqp_shadercache_filename: PathBuf,
 
     #[structopt(long)]
@@ -26,15 +29,19 @@ pub struct MockDeqp {
 }
 
 pub fn mock_deqp(mock: &MockDeqp) -> Result<()> {
-    let file = File::open(&mock.deqp_caselist_file)
-        .with_context(|| format!("Opening {:?}", &mock.deqp_caselist_file))?;
+    let tests = if let Some(path) = &mock.deqp_caselist_file {
+        let file =
+            File::open(path).with_context(|| format!("Opening {:?}", &mock.deqp_caselist_file))?;
 
-    let tests = BufReader::new(file)
-        .lines()
-        .collect::<std::result::Result<Vec<String>, std::io::Error>>()
-        .context("reading test caselist")?;
+        BufReader::new(file)
+            .lines()
+            .collect::<std::result::Result<Vec<String>, std::io::Error>>()
+            .context("reading test caselist")?
+    } else {
+        vec![mock.deqp_case.clone()]
+    };
 
-    File::create(&mock.deqp_log_filename).context("Creating QPA file")?;
+    let qpa = File::create(&mock.deqp_log_filename).context("Creating QPA file")?;
 
     for test_name in tests {
         // Missing tests won't appear in the output at all.
@@ -68,6 +75,21 @@ pub fn mock_deqp(mock: &MockDeqp) -> Result<()> {
             // the process returns an error code.  parse_deqp_results() just
             // handles the deqp output unexpectedly ending as a crash.
             break;
+        } else if test_name == "dEQP-GLES2.info.renderer" {
+            BufWriter::new(&qpa)
+                .write(include_bytes!("test_data/deqp-gles2-renderer.qpa"))
+                .context("writing QPA")?;
+            println!("  Pass (success case)");
+        } else if test_name == "dEQP-GLES2.info.version" {
+            BufWriter::new(&qpa)
+                .write(include_bytes!("test_data/deqp-gles2-version.qpa"))
+                .context("writing QPA")?;
+            println!("  Pass (success case)");
+        } else if test_name == "dEQP-VK.info.device" {
+            BufWriter::new(&qpa)
+                .write(include_bytes!("test_data/deqp-vk-info-device.qpa"))
+                .context("writing QPA")?;
+            println!("  Pass (success case)");
         } else {
             unimplemented!("unknown mock test name {}", test_name)
         }

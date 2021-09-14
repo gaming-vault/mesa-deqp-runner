@@ -1,0 +1,35 @@
+#sessionInfo releaseName git-39e5966401d69eba352d71404827230b90d3063b
+#sessionInfo releaseId 0x39e59664
+#sessionInfo targetName "Surfaceless"
+#sessionInfo vendorID 0x1002
+#sessionInfo deviceID 0x687f
+#sessionInfo commandLineParameters "--deqp-log-images=enable --deqp-log-filename=/home/anholt/TestResults.qpa --deqp-surface-type=pbuffer --deqp-surface-width=256 --deqp-surface-height=256 --deqp-gl-config-name=rgba8888d24s8ms0 --deqp-case=dEQP-VK.info.device"
+
+#beginSession
+
+#beginTestCaseResult dEQP-VK.info.device
+<?xml version="1.0" encoding="UTF-8"?>
+<TestCaseResult Version="0.3.4" CasePath="dEQP-VK.info.device" CaseType="SelfValidate">
+ <Text>Using --deqp-vk-device-id=1</Text>
+ <Text>apiVersion: 1.2.190
+driverVersion: 0x05402063
+deviceName: AMD RADV VEGA10
+vendorID: 0x00001002
+deviceID: 0x0000687f
+</Text>
+ <Number Name="TestDuration" Description="Test case duration in microseconds" Tag="Time" Unit="us">24</Number>
+ <Result StatusCode="Pass">Not validated</Result>
+</TestCaseResult>
+
+#endTestCaseResult
+
+#beginTestsCasesTime
+<?xml version="1.0" encoding="UTF-8"?>
+<TestsCasesTime>
+ <Number Name="dEQP-VK" Description="Total tests case duration in microseconds" Tag="Time" Unit="us">59530</Number>
+ <Number Name="dEQP-VK.info" Description="The test group case duration in microseconds" Tag="Time" Unit="us">150</Number>
+</TestsCasesTime>
+
+#endTestsCasesTime
+
+#endSession
