@@ -2,12 +2,27 @@ use super::*;
 use ::deqp_runner::{RunnerResults, RunnerStatus};
 use anyhow::{Context, Result};
 use std::io::Cursor;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+
+enum MaybeTempFile {
+    Temp(tempfile::TempPath),
+    File(PathBuf),
+}
+
+impl AsRef<Path> for MaybeTempFile {
+    fn as_ref(&self) -> &Path {
+        match self {
+            MaybeTempFile::Temp(t) => t,
+            MaybeTempFile::File(path) => path,
+        }
+    }
+}
 
 /// Builder for a mocked deqp-runner invocation
 #[derive(Default)]
 struct DeqpMock {
-    pub caselists: Vec<tempfile::TempPath>,
+    pub caselists: Vec<MaybeTempFile>,
     pub baselines: Vec<tempfile::TempPath>,
     pub skips: Vec<tempfile::TempPath>,
     pub flakes: Vec<tempfile::TempPath>,
@@ -43,7 +58,7 @@ impl DeqpMock {
 
         for caselist_file in &self.caselists {
             child.arg("--caselist");
-            child.arg(&caselist_file);
+            child.arg(caselist_file.as_ref());
         }
 
         for baseline_file in &self.baselines {
@@ -94,8 +109,14 @@ impl DeqpMock {
         S: AsRef<str>,
         I: IntoIterator<Item = S>,
     {
-        self.caselists
-            .push(lines_tempfile(lines).context("writing caselist").unwrap());
+        self.caselists.push(MaybeTempFile::Temp(
+            lines_tempfile(lines).context("writing caselist").unwrap(),
+        ));
+        self
+    }
+
+    pub fn with_caselist_file(&mut self, file: &Path) -> &mut DeqpMock {
+        self.caselists.push(MaybeTempFile::File(file.to_path_buf()));
         self
     }
 
@@ -155,15 +176,16 @@ struct DeqpSuite {
     deqps: Vec<DeqpMock>,
 }
 
-fn write_file_list_toml<W: Write>(
+fn write_file_list_toml<W: Write, P: AsRef<Path>>(
     file: &mut W,
     key: &str,
-    files: &[tempfile::TempPath],
+    files: &[P],
 ) -> Result<()> {
     if !files.is_empty() {
         write!(file, "{} = [", key).context("writing file list")?;
         for f in files {
-            write!(file, "\"{}\"", f.display()).context("writing file list")?;
+            let path = f.as_ref().to_str().context("formatting path")?;
+            write!(file, "\"{}\"", path).context("writing file list")?;
         }
         writeln!(file, "]").context("writing file list")?;
     }
@@ -551,6 +573,30 @@ fn includes() {
     assert_eq!(results.result_counts.pass, 1);
     assert_eq!(results.result_counts.fail, 0);
     assert_eq!(results.result_counts.total, 1);
+}
+
+#[test]
+fn caselist_subdir() {
+    let mut caselist = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    caselist.push("resources/test/caselist-subdir.txt");
+
+    let results = DeqpMock::new().with_caselist_file(&caselist).run().unwrap();
+
+    println!("stdout: {}", results.stdout);
+    println!("stderr: {}", results.stderr);
+    let results = results.results.unwrap();
+
+    assert_eq!(results.result_counts.pass, 2);
+    assert_eq!(results.result_counts.fail, 0);
+    assert_eq!(results.result_counts.total, 2);
+    assert_eq!(
+        result_status(&results, "dEQP-GLES2.p.1"),
+        RunnerStatus::Pass
+    );
+    assert_eq!(
+        result_status(&results, "dEQP-GLES2.p.2"),
+        RunnerStatus::Pass
+    );
 }
 
 #[test]

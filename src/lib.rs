@@ -862,13 +862,26 @@ where
     let mut lines: Vec<String> = Vec::new();
 
     for path in files {
+        let path = path.as_ref();
         for line in BufReader::new(
-            File::open(&path)
-                .with_context(|| format!("opening path: {}", path.as_ref().display()))?,
+            File::open(&path).with_context(|| format!("opening path: {}", path.display()))?,
         )
         .lines()
         {
-            lines.push(line.context("reading line")?);
+            let line = line.with_context(|| format!("reading line from {}", path.display()))?;
+            // In newer dEQP, vk-master.txt just contains a list of .txt
+            // caselist files relative to its current path, so recursively read
+            // thoseand append their contents.
+            if line.ends_with(".txt") {
+                let sub_path = path.parent().context("Getting path parent dir")?.join(line);
+
+                lines.extend_from_slice(
+                    &read_lines(&[sub_path.as_path()])
+                        .with_context(|| format!("reading sub-caselist {}", sub_path.display()))?,
+                );
+            } else {
+                lines.push(line)
+            }
         }
     }
     Ok(lines)
