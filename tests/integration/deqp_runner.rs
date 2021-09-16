@@ -19,6 +19,15 @@ impl AsRef<Path> for MaybeTempFile {
     }
 }
 
+pub fn add_includes(cmd: &mut Command, includes: &[String]) {
+    if !includes.is_empty() {
+        cmd.arg("--include-tests");
+        for i in includes {
+            cmd.arg(i);
+        }
+    }
+}
+
 /// Builder for a mocked deqp-runner invocation
 #[derive(Default)]
 struct DeqpMock {
@@ -30,6 +39,7 @@ struct DeqpMock {
     pub prefix: String,
     pub renderer_check: String,
     pub version_check: String,
+    pub includes: Vec<String>,
 }
 
 impl DeqpMock {
@@ -56,7 +66,7 @@ impl DeqpMock {
         let child = child.arg(output_dir.path());
 
         let child = child.arg("--timeout");
-        let child = child.arg("1");
+        let mut child = child.arg("1");
 
         for caselist_file in &self.caselists {
             child.arg("--caselist");
@@ -87,6 +97,8 @@ impl DeqpMock {
             child.arg("--version-check");
             child.arg(&self.version_check);
         }
+
+        add_includes(&mut child, &self.includes);
 
         for arg in &self.runner_args {
             child.arg(arg);
@@ -169,6 +181,11 @@ impl DeqpMock {
         self
     }
 
+    pub fn with_includes(&mut self, arg: &str) -> &mut DeqpMock {
+        self.includes.push(arg.to_owned());
+        self
+    }
+
     pub fn with_renderer_check(&mut self, arg: &str) -> &mut DeqpMock {
         self.renderer_check = arg.to_owned();
         self
@@ -195,6 +212,7 @@ fn result_status<S: AsRef<str>>(results: &RunnerResults, test: S) -> RunnerStatu
 #[derive(Default)]
 struct DeqpSuite {
     deqps: Vec<DeqpMock>,
+    includes: Vec<String>,
 }
 
 fn write_file_list_toml<W: Write, P: AsRef<Path>>(
@@ -248,6 +266,13 @@ impl DeqpSuite {
                     writeln!(toml, r#"version_check = "{}""#, &deqp.version_check)?;
                 }
 
+                if !deqp.includes.is_empty() {
+                    write!(toml, r#"include = ["#,)?;
+                    for i in &deqp.includes {
+                        write!(toml, r#""{}", "#, i)?;
+                    }
+                    writeln!(toml, "]")?;
+                }
                 // Passed as the first arg of the "deqp" binary (the deqp-runner we passed as "deqp ="!) to trigger its mock-deqp mode
                 writeln!(toml, r#"deqp_args = ["mock-deqp"]"#)?;
 
@@ -277,7 +302,9 @@ impl DeqpSuite {
         let child = child.arg(output_dir.path());
 
         let child = child.arg("--suite");
-        let child = child.arg(toml.path());
+        let mut child = child.arg(toml.path());
+
+        add_includes(&mut child, &self.includes);
 
         let output = child
             .spawn()
@@ -302,6 +329,11 @@ impl DeqpSuite {
 
     pub fn with_deqp(&mut self, deqp: DeqpMock) -> &mut DeqpSuite {
         self.deqps.push(deqp);
+        self
+    }
+
+    pub fn with_includes(&mut self, arg: &str) -> &mut DeqpSuite {
+        self.includes.push(arg.to_owned());
         self
     }
 }
@@ -591,8 +623,7 @@ fn missing_flakes() {
 #[test]
 fn includes() {
     let results = DeqpMock::new()
-        .with_runner_arg("-t")
-        .with_runner_arg("dEQP-GLES2.test.p.*")
+        .with_includes("dEQP-GLES2.test.p.*")
         .with_cases(vec!["dEQP-GLES2.test.p.1", "dEQP-GLES2.test.f.2"])
         .run()
         .unwrap()
@@ -630,8 +661,7 @@ fn caselist_subdir() {
 #[test]
 fn bad_includes() {
     let results = DeqpMock::new()
-        .with_runner_arg("-t")
-        .with_runner_arg("*")
+        .with_includes("*")
         .with_cases(vec!["dEQP-GLES2.test.p"])
         .run()
         .unwrap();
@@ -790,6 +820,31 @@ fn suite_missing() {
     assert_eq!(
         results.tests["variant-dEQP-GLES2.test.m.1"].status,
         RunnerStatus::Missing
+    );
+}
+
+#[test]
+fn suite_includes() {
+    let mut deqp = DeqpMock::new();
+    deqp.with_cases(vec![
+        "dEQP-GLES2.test.p.1.a.b",
+        "dEQP-GLES2.test.p.1.a.c",
+        "dEQP-GLES2.test.p.1.a.d",
+        "dEQP-GLES2.test.p.1.a.e",
+    ]);
+    deqp.with_includes(".a");
+
+    let results = DeqpSuite::new()
+        .with_deqp(deqp)
+        .with_includes(".c")
+        .run()
+        .unwrap();
+    assert_eq!(Some(0), results.status.code());
+    let results = results.results.unwrap();
+    assert_eq!(results.result_counts.pass, 1);
+    assert_eq!(
+        results.tests["dEQP-GLES2.test.p.1.a.c"].status,
+        RunnerStatus::Pass
     );
 }
 

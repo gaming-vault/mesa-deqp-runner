@@ -81,7 +81,7 @@ pub struct Run {
         long = "include-tests",
         help = "regexes of tests to include (non-matching tests are skipped)"
     )]
-    include: Option<Vec<String>>,
+    include: Vec<String>,
 
     #[structopt(
         long,
@@ -200,6 +200,13 @@ pub struct Suite {
     )]
     flakes: Option<Vec<PathBuf>>,
 
+    #[structopt(
+        short = "t",
+        long = "include-tests",
+        help = "regexes of tests to include (non-matching tests are skipped)"
+    )]
+    include: Vec<String>,
+
     #[structopt(long, default_value = "1", help = "Runs 1 out of every N tests.")]
     fraction: usize,
 
@@ -258,7 +265,7 @@ struct DeqpConfig {
     baseline: Option<PathBuf>,
 
     #[serde(default)]
-    include: Option<Vec<String>>,
+    include: Vec<String>,
 
     #[serde(default)]
     deqp_args: Vec<String>,
@@ -330,6 +337,7 @@ impl DeqpConfig {
     fn test_groups<'d>(
         &self,
         deqp: &'d DeqpCommand,
+        filters: &[String],
     ) -> Result<Vec<(&'d DeqpCommand, Vec<TestCase>)>> {
         if self.tests_per_group < 1 {
             eprintln!("tests_per_group must be >= 1.");
@@ -338,23 +346,21 @@ impl DeqpConfig {
 
         let rayon_threads = rayon::current_num_threads();
 
-        let include_filter = if let Some(include) = &self.include {
-            Some(parse_regex_set(include).context("compiling include filters")?)
-        } else {
-            None
-        };
+        let mut include_filters = Vec::new();
+        if !self.include.is_empty() {
+            include_filters
+                .push(parse_regex_set(&self.include).context("compiling include filters")?);
+        }
+        if !filters.is_empty() {
+            include_filters.push(parse_regex_set(filters).context("compiling include filters")?);
+        }
+
         let test_names: Vec<TestCase> = read_lines(&self.caselists)?
             .into_iter()
             .map(TestCase::Deqp)
             .skip(self.fraction_start - 1)
             .step_by(self.fraction)
-            .filter(|test| {
-                if let Some(include_filter) = &include_filter {
-                    include_filter.is_match(test.name())
-                } else {
-                    true
-                }
-            })
+            .filter(|test| include_filters.iter().all(|x| x.is_match(test.name())))
             .collect::<Vec<TestCase>>();
 
         let tests_per_group = usize::max(
@@ -537,7 +543,7 @@ fn main() -> Result<()> {
             };
             let deqp = config.deqp(&run.output_dir, run.testlog_to_xml)?;
 
-            let results = parallel_deqp(std::io::stdout(), config.test_groups(&deqp)?)?;
+            let results = parallel_deqp(std::io::stdout(), config.test_groups(&deqp, &[])?)?;
             process_results(&results, &run.output_dir, run.summary_limit)?;
         }
 
@@ -614,7 +620,7 @@ fn main() -> Result<()> {
 
             let mut test_groups = Vec::new();
             for (config, deqp) in configs.iter().zip(deqp.iter()) {
-                let mut groups = config.test_groups(deqp)?;
+                let mut groups = config.test_groups(deqp, &suite.include)?;
                 test_groups.append(&mut groups);
             }
 
