@@ -550,6 +550,8 @@ fn main() -> Result<()> {
         SubCommand::Suite(suite) => {
             set_jobs(suite.jobs);
 
+            fs::create_dir_all(&suite.output_dir).context("creating output directory")?;
+
             let toml_str = std::fs::read_to_string(&suite.suite).context("Reading config TOML")?;
             let suite_config =
                 toml::from_str::<SuiteConfig>(toml_str.as_str()).context("Parsing config TOML")?;
