@@ -1,26 +1,21 @@
 use crate::parse_deqp::{parse_deqp_results_with_timeout, DeqpStatus};
 use crate::runner_results::*;
-use crate::{TestCase, TestCommand};
+use crate::{TestCase, TestCommand, TestConfiguration};
 use anyhow::{Context, Result};
 use log::*;
-use regex::{Regex, RegexSet};
+use regex::Regex;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::prelude::*;
 use std::io::{BufReader, BufWriter};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::Duration;
 
 pub struct DeqpCommand {
     pub deqp: PathBuf,
     pub args: Vec<String>,
-    pub output_dir: PathBuf,
-    pub skips: Option<RegexSet>,
-    pub flakes: Option<RegexSet>,
+    pub config: TestConfiguration,
     pub qpa_to_xml: Option<PathBuf>,
-    pub baseline: RunnerResults,
-    pub timeout: Duration,
     pub env: HashMap<String, String>,
     pub prefix: String,
 }
@@ -51,7 +46,7 @@ fn add_filename_arg(args: &mut Vec<String>, arg: &str, path: &Path) -> Result<()
 impl DeqpCommand {
     fn caselist_file_path(&self, caselist_state: &CaselistState, suffix: &str) -> Result<PathBuf> {
         // deqp must be run from its directory, so make sure all the filenames we pass in are absolute.
-        let output_dir = self.output_dir.canonicalize()?;
+        let output_dir = self.config.output_dir.canonicalize()?;
 
         Ok(output_dir.join(format!(
             "c{}.r{}.{}",
@@ -105,7 +100,7 @@ impl DeqpCommand {
     pub fn qpa_text_check(&self, testcase: &str, regex: &str, log_name: &str) -> Result<bool> {
         let regex = Regex::new(regex)
             .with_context(|| format!("Compiling QPA text check RE '{}'", regex))?;
-        let qpa_path = self.output_dir.join(format!("{}.qpa", testcase));
+        let qpa_path = self.config.output_dir.join(format!("{}.qpa", testcase));
 
         let mut args: Vec<String> = Vec::new();
 
@@ -189,6 +184,7 @@ impl TestCommand for DeqpCommand {
             .caselist_file_path(&caselist_state, "qpa")
             .context("qpa path")?;
         let cache_path = self
+            .config
             .output_dir
             .canonicalize()
             .context("cache path")?
@@ -238,7 +234,7 @@ impl TestCommand for DeqpCommand {
             .with_context(|| format!("Failed to spawn {}", &self.deqp.display()))?;
 
         let stdout = child.stdout.take().context("opening stdout")?;
-        let deqp_results = parse_deqp_results_with_timeout(stdout, self.timeout);
+        let deqp_results = parse_deqp_results_with_timeout(stdout, self.config.timeout);
 
         // The child should have run to completion based on parse_deqp_results() consuming its output,
         // but if we had a timeout or parse failure then we want to kill this run.
@@ -310,7 +306,7 @@ impl TestCommand for DeqpCommand {
 
     fn see_more(&self, _name: &str, caselist_state: &CaselistState) -> String {
         // This is the same as run() did, so we should be safe to unwrap.
-        let qpa_path = self.output_dir.join(
+        let qpa_path = self.config.output_dir.join(
             format!(
                 "c{}.r{}.caselist.txt",
                 caselist_state.caselist_id, caselist_state.run_id
@@ -320,16 +316,8 @@ impl TestCommand for DeqpCommand {
         format!("See {:?}", qpa_path)
     }
 
-    fn skips(&self) -> Option<&RegexSet> {
-        self.skips.as_ref()
-    }
-
-    fn flakes(&self) -> Option<&RegexSet> {
-        self.flakes.as_ref()
-    }
-
-    fn baseline(&self) -> &RunnerResults {
-        &self.baseline
+    fn config(&self) -> &TestConfiguration {
+        &self.config
     }
 
     fn prefix(&self) -> &str {

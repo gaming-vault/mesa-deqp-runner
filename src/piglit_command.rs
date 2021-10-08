@@ -2,26 +2,20 @@ use crate::parse_deqp::{DeqpStatus, DeqpTestResult};
 use crate::parse_piglit::{
     parse_piglit_results_with_timeout, piglit_sanitize_test_name, PiglitTestResult,
 };
-use crate::runner_results::*;
+use crate::{runner_results::*, TestConfiguration};
 use crate::{TestCase, TestCommand};
 use anyhow::{Context, Result};
 use log::*;
-use regex::RegexSet;
 use std::fs::File;
 use std::io::prelude::*;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::Duration;
 
 pub struct PiglitCommand {
+    pub config: TestConfiguration,
     pub piglit_folder: PathBuf,
     pub profile: String,
-    pub output_dir: PathBuf,
-    pub skips: Option<RegexSet>,
-    pub flakes: Option<RegexSet>,
-    pub baseline: RunnerResults,
-    pub timeout: Duration,
 }
 
 #[derive(Debug, Eq, PartialEq, Clone)]
@@ -54,6 +48,7 @@ impl TestCommand for PiglitCommand {
         };
 
         let log_path = self
+            .config
             .output_dir
             .join(format!("piglit.{}.log", test.name).as_str());
 
@@ -79,7 +74,7 @@ impl TestCommand for PiglitCommand {
             Ok(mut child) => {
                 let stdout = child.stdout.take().context("opening stdout")?;
 
-                let mut r = parse_piglit_results_with_timeout(stdout, self.timeout);
+                let mut r = parse_piglit_results_with_timeout(stdout, self.config.timeout);
 
                 // The child should have run to completion based on parse_piglit_results()
                 // consuming its output, but if we had a timeout then we want to kill this run.
@@ -199,20 +194,13 @@ impl TestCommand for PiglitCommand {
 
     fn see_more(&self, test_name: &str, _caselist_state: &CaselistState) -> String {
         let log_path = self
+            .config
             .output_dir
             .join(format!("piglit.{}.log", test_name).as_str());
         format!("See {:?}", log_path)
     }
 
-    fn skips(&self) -> Option<&RegexSet> {
-        self.skips.as_ref()
-    }
-
-    fn flakes(&self) -> Option<&RegexSet> {
-        self.flakes.as_ref()
-    }
-
-    fn baseline(&self) -> &RunnerResults {
-        &self.baseline
+    fn config(&self) -> &TestConfiguration {
+        &self.config
     }
 }

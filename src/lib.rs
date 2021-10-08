@@ -22,14 +22,22 @@ use regex::RegexSet;
 use std::fs::File;
 use std::io::prelude::*;
 use std::io::BufReader;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver};
 use std::time::Duration;
 use std::time::Instant;
 
+pub struct TestConfiguration {
+    pub output_dir: PathBuf,
+    pub skips: Option<RegexSet>,
+    pub flakes: Option<RegexSet>,
+    pub baseline: RunnerResults,
+    pub timeout: Duration,
+}
+
 pub trait TestCommand {
-    fn skips(&self) -> Option<&RegexSet>;
-    fn flakes(&self) -> Option<&RegexSet>;
+    fn config(&self) -> &TestConfiguration;
+
     fn run<S: AsRef<TestCase>, I: IntoIterator<Item = S>>(
         &self,
         caselist_state: &CaselistState,
@@ -40,7 +48,17 @@ pub trait TestCommand {
         "".to_string()
     }
 
-    fn baseline(&self) -> &RunnerResults;
+    fn skips(&self) -> Option<&RegexSet> {
+        self.config().skips.as_ref()
+    }
+
+    fn flakes(&self) -> Option<&RegexSet> {
+        self.config().flakes.as_ref()
+    }
+
+    fn baseline(&self) -> &RunnerResults {
+        &self.config().baseline
+    }
 
     fn baseline_status<S: AsRef<str>>(&self, test: S) -> Option<RunnerStatus> {
         self.baseline().tests.get(test.as_ref()).map(|x| x.status)

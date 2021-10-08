@@ -24,6 +24,7 @@ use deqp_runner::mock_piglit::{mock_piglit, MockPiglit};
 use deqp_runner::piglit_command::PiglitCommand;
 use deqp_runner::{
     parallel_test, parse_regex_set, read_lines, RunnerResults, TestCase, TestCommand,
+    TestConfiguration,
 };
 use std::fs::{self, File};
 use std::path::PathBuf;
@@ -222,11 +223,13 @@ fn main() -> Result<()> {
             let deqp = PiglitCommand {
                 piglit_folder: run.piglit_folder,
                 profile: run.profile,
-                output_dir: run.output_dir.clone(),
-                skips,
-                flakes,
-                baseline,
-                timeout: Duration::from_secs_f32(run.timeout),
+                config: TestConfiguration {
+                    output_dir: run.output_dir.clone(),
+                    skips,
+                    flakes,
+                    baseline,
+                    timeout: Duration::from_secs_f32(run.timeout),
+                },
             };
             let results =
                 parallel_test(std::io::stdout(), deqp.split_tests_to_groups(tests, 1, 1))?;

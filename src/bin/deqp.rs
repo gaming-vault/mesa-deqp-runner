@@ -1,10 +1,10 @@
 use anyhow::{Context, Result};
 use deqp_runner::deqp_command::DeqpCommand;
 use deqp_runner::mock_deqp::{mock_deqp, MockDeqp};
-use deqp_runner::JunitGeneratorOptions;
 use deqp_runner::{
     parallel_test, parse_regex_set, read_lines, RunnerResults, TestCase, TestCommand,
 };
+use deqp_runner::{JunitGeneratorOptions, TestConfiguration};
 use log::*;
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -324,11 +324,13 @@ impl DeqpConfig {
         Ok(DeqpCommand {
             deqp: self.deqp.clone(),
             args: self.deqp_args.clone(),
-            output_dir: output_dir.to_path_buf(),
-            skips,
-            flakes,
-            baseline,
-            timeout: Duration::from_secs_f32(self.timeout),
+            config: TestConfiguration {
+                output_dir: output_dir.to_path_buf(),
+                skips,
+                flakes,
+                baseline,
+                timeout: Duration::from_secs_f32(self.timeout),
+            },
             qpa_to_xml,
             env: self.env.clone(),
             prefix: self.prefix.to_owned(),
