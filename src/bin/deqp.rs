@@ -3,7 +3,7 @@ use deqp_runner::deqp_command::DeqpCommand;
 use deqp_runner::mock_deqp::{mock_deqp, MockDeqp};
 use deqp_runner::JunitGeneratorOptions;
 use deqp_runner::{
-    parallel_deqp, parse_regex_set, read_lines, RunnerResults, TestCase, TestCommand,
+    parallel_test, parse_regex_set, read_lines, RunnerResults, TestCase, TestCommand,
 };
 use log::*;
 use serde::Deserialize;
@@ -544,7 +544,7 @@ fn main() -> Result<()> {
             };
             let deqp = config.deqp(&run.output_dir, run.testlog_to_xml)?;
 
-            let results = parallel_deqp(std::io::stdout(), config.test_groups(&deqp, &[])?)?;
+            let results = parallel_test(std::io::stdout(), config.test_groups(&deqp, &[])?)?;
             process_results(&results, &run.output_dir, run.summary_limit)?;
         }
 
@@ -625,7 +625,7 @@ fn main() -> Result<()> {
                 test_groups.append(&mut groups);
             }
 
-            let results = parallel_deqp(std::io::stdout(), test_groups)?;
+            let results = parallel_test(std::io::stdout(), test_groups)?;
             process_results(&results, &suite.output_dir, suite.summary_limit)?;
         }
 

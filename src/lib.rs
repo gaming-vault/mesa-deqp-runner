@@ -293,7 +293,7 @@ fn results_collection<W: Write>(
 
 // Splits the list of tests to groups and parallelize them across all cores, collecting results in
 // a separate thread
-pub fn parallel_deqp<D, W>(
+pub fn parallel_test<D, W>(
     status_output: W,
     test_groups: Vec<(&D, Vec<TestCase>)>,
 ) -> Result<RunnerResults>
