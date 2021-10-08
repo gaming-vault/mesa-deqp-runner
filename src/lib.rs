@@ -254,10 +254,7 @@ impl TestCase {
 
 impl AsRef<str> for TestCase {
     fn as_ref(&self) -> &str {
-        match self {
-            TestCase::Deqp(name) => &name,
-            TestCase::Piglit(test) => &test.name,
-        }
+        self.name()
     }
 }
 
