@@ -18,6 +18,10 @@ name = "deqp-runner"
 path = "src/bin/deqp.rs"
 
 [[bin]]
+name = "gtest-runner"
+path = "src/bin/gtest.rs"
+
+[[bin]]
 name = "piglit-runner"
 path = "src/bin/piglit.rs"
 

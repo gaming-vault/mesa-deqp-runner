@@ -4,6 +4,7 @@ use std::io::prelude::*;
 
 /// Integration test binary.  See https://matklad.github.io/2021/02/27/delete-cargo-integration-tests.html
 mod deqp_runner;
+mod gtest_runner;
 mod piglit_runner;
 
 // All the output we capture from an invocation of deqp-runner

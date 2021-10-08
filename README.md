@@ -125,6 +125,23 @@ It has some known issues:
 - No piglit subtest result tracking (includes shader_tests in from no_isolation)
 - No fast skipping based on extensions enabled
 
+### gtest support
+
+deqp-runner now contains experimental support for running gtest tests.  An
+example run might look like:
+
+```
+gtest-runner run \
+      --output new-run \
+      --bin test-binary \
+      --baseline last-run/failures.csv
+```
+
+It has some known issues:
+
+- gtest is slow at handling the long gtest_filter arguments we create.
+  (https://github.com/google/googletest/issues/3614)
+
 ### Cross building for your embedded device
 
 Add the following to ~/.cargo/config:

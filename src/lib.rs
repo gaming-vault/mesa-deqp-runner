@@ -1,7 +1,9 @@
 #[macro_use]
 extern crate lazy_static;
 pub mod deqp_command;
+pub mod gtest_command;
 pub mod mock_deqp;
+pub mod mock_gtest;
 pub mod mock_piglit;
 mod parse_deqp;
 pub mod parse_piglit;
@@ -396,6 +398,7 @@ pub trait TestCommand {
 #[derive(Clone, Debug, PartialEq)]
 pub enum TestCase {
     Deqp(String),
+    GTest(String),
     Piglit(PiglitTest),
 }
 
@@ -403,6 +406,7 @@ impl TestCase {
     pub fn name(&self) -> &str {
         match self {
             TestCase::Deqp(name) => &name,
+            TestCase::GTest(name) => &name,
             TestCase::Piglit(test) => &test.name,
         }
     }
