@@ -21,9 +21,8 @@
 
 use anyhow::{Context, Result};
 use deqp_runner::mock_piglit::{mock_piglit, MockPiglit};
-use deqp_runner::{
-    parallel_deqp, parse_regex_set, read_lines, Deqp, PiglitCommand, RunnerResults, TestCase,
-};
+use deqp_runner::piglit_command::PiglitCommand;
+use deqp_runner::{parallel_deqp, parse_regex_set, read_lines, Deqp, RunnerResults, TestCase};
 use std::fs::{self, File};
 use std::path::PathBuf;
 use std::time::Duration;
