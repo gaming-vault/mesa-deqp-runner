@@ -170,6 +170,10 @@ impl DeqpCommand {
 
         Ok(regex.is_match(renderer))
     }
+
+    fn qpa_to_xml(&self) -> Option<&PathBuf> {
+        self.qpa_to_xml.as_ref()
+    }
 }
 
 impl Deqp for DeqpCommand {
@@ -326,10 +330,6 @@ impl Deqp for DeqpCommand {
 
     fn baseline(&self) -> &RunnerResults {
         &self.baseline
-    }
-
-    fn qpa_to_xml(&self) -> Option<&PathBuf> {
-        self.qpa_to_xml.as_ref()
     }
 
     fn prefix(&self) -> &str {

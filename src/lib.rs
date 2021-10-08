@@ -23,7 +23,7 @@ use std::collections::HashSet;
 use std::fs::File;
 use std::io::prelude::*;
 use std::io::BufReader;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -43,10 +43,6 @@ pub trait Deqp {
     }
 
     fn baseline(&self) -> &RunnerResults;
-
-    fn qpa_to_xml(&self) -> Option<&PathBuf> {
-        None
-    }
 
     fn baseline_status<S: AsRef<str>>(&self, test: S) -> Option<RunnerStatus> {
         self.baseline().tests.get(test.as_ref()).map(|x| x.status)
