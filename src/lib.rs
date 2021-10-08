@@ -29,7 +29,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use std::time::Instant;
 
-pub trait Deqp {
+pub trait TestCommand {
     fn skips(&self) -> Option<&RegexSet>;
     fn flakes(&self) -> Option<&RegexSet>;
     fn run<S: AsRef<TestCase>, I: IntoIterator<Item = S>>(
@@ -300,7 +300,7 @@ pub fn parallel_deqp<D, W>(
     test_groups: Vec<(&D, Vec<TestCase>)>,
 ) -> Result<RunnerResults>
 where
-    D: Deqp,
+    D: TestCommand,
     D: Sync,
     W: Write,
     W: Sync,

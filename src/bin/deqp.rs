@@ -2,7 +2,9 @@ use anyhow::{Context, Result};
 use deqp_runner::deqp_command::DeqpCommand;
 use deqp_runner::mock_deqp::{mock_deqp, MockDeqp};
 use deqp_runner::JunitGeneratorOptions;
-use deqp_runner::{parallel_deqp, parse_regex_set, read_lines, Deqp, RunnerResults, TestCase};
+use deqp_runner::{
+    parallel_deqp, parse_regex_set, read_lines, RunnerResults, TestCase, TestCommand,
+};
 use log::*;
 use serde::Deserialize;
 use std::collections::HashMap;

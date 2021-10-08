@@ -1,6 +1,6 @@
 use crate::parse_deqp::{parse_deqp_results_with_timeout, DeqpStatus};
 use crate::runner_results::*;
-use crate::{Deqp, TestCase};
+use crate::{TestCase, TestCommand};
 use anyhow::{Context, Result};
 use log::*;
 use regex::{Regex, RegexSet};
@@ -176,7 +176,7 @@ impl DeqpCommand {
     }
 }
 
-impl Deqp for DeqpCommand {
+impl TestCommand for DeqpCommand {
     fn run<S: AsRef<TestCase>, I: IntoIterator<Item = S>>(
         &self,
         caselist_state: &CaselistState,

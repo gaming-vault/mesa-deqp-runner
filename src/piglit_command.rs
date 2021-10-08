@@ -3,7 +3,7 @@ use crate::parse_piglit::{
     parse_piglit_results_with_timeout, piglit_sanitize_test_name, PiglitTestResult,
 };
 use crate::runner_results::*;
-use crate::{Deqp, TestCase};
+use crate::{TestCase, TestCommand};
 use anyhow::{Context, Result};
 use log::*;
 use regex::RegexSet;
@@ -31,7 +31,7 @@ pub struct PiglitTest {
     pub args: Vec<String>,
 }
 
-impl Deqp for PiglitCommand {
+impl TestCommand for PiglitCommand {
     fn run<S: AsRef<TestCase>, I: IntoIterator<Item = S>>(
         &self,
         caselist_state: &CaselistState,
