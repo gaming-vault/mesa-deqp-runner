@@ -19,13 +19,11 @@ use rand::seq::SliceRandom;
 use rand::SeedableRng;
 use rayon::prelude::*;
 use regex::RegexSet;
-use std::collections::HashSet;
 use std::fs::File;
 use std::io::prelude::*;
 use std::io::BufReader;
 use std::path::Path;
 use std::sync::mpsc::{channel, Receiver};
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use std::time::Instant;
 
@@ -386,50 +384,4 @@ where
         }
     }
     Ok(lines)
-}
-
-#[derive(Default)]
-// Mock dEQP runner with behavior based on the test name.
-pub struct DeqpMock {
-    pub skips: Option<RegexSet>,
-    pub flakes: Option<RegexSet>,
-    pub baseline: RunnerResults,
-    pub caselists_seen: Arc<Mutex<HashSet<CaselistState>>>,
-}
-
-impl DeqpMock {
-    pub fn new() -> DeqpMock {
-        Default::default()
-    }
-    pub fn skips(&self) -> Option<&RegexSet> {
-        self.skips.as_ref()
-    }
-    pub fn flakes(&self) -> Option<&RegexSet> {
-        self.flakes.as_ref()
-    }
-
-    pub fn with_skips<S>(&mut self, skips: S) -> &mut DeqpMock
-    where
-        S: AsRef<str>,
-    {
-        self.skips = Some(parse_regex_set(skips.as_ref().lines()).unwrap());
-        self
-    }
-
-    pub fn with_flakes<S>(&mut self, flakes: S) -> &mut DeqpMock
-    where
-        S: AsRef<str>,
-    {
-        self.flakes = Some(parse_regex_set(flakes.as_ref().lines()).unwrap());
-        self
-    }
-
-    pub fn with_baseline<S>(&mut self, baseline: S) -> &mut DeqpMock
-    where
-        S: AsRef<str>,
-    {
-        self.baseline =
-            RunnerResults::from_csv(&mut std::io::Cursor::new(baseline.as_ref())).unwrap();
-        self
-    }
 }
