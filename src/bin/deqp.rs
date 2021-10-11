@@ -107,70 +107,14 @@ pub struct Suite {
     #[structopt(long, help = "Path to suite.toml")]
     suite: PathBuf,
 
-    #[structopt(
-        long,
-        help = "path to baseline results (such as output/failures.csv from another run)"
-    )]
-    baseline: Option<PathBuf>,
-
-    #[structopt(
-        long,
-        help = "path to file of regexes of tests to skip running (for runtime or stability reasons)"
-    )]
-    skips: Option<Vec<PathBuf>>,
-
-    #[structopt(
-        long,
-        help = "path to file of regexes of tests to assume any failures in those tests are flaky results (but still run them, for long-term status tracking)"
-    )]
-    flakes: Option<Vec<PathBuf>>,
-
-    #[structopt(
-        short = "t",
-        long = "include-tests",
-        help = "regexes of tests to include (non-matching tests are skipped)"
-    )]
-    include: Vec<String>,
-
-    #[structopt(long, default_value = "1", help = "Runs 1 out of every N tests.")]
-    fraction: usize,
-
-    #[structopt(
-        long,
-        default_value = "1",
-        help = "Skips the first N-1 tests in the test list before applying --fraction (useful for running N/M fraciton of the test list across multiple devices)."
-    )]
-    fraction_start: usize,
-
-    #[structopt(long = "output", help = "path to output directory")]
-    output_dir: PathBuf,
-
-    #[structopt(
-        short = "j",
-        long,
-        default_value = "0",
-        help = "Number of dEQP processes to invoke in parallel (default 0 = number of CPUs in system)"
-    )]
-    jobs: usize,
-
-    #[structopt(
-        long,
-        default_value = "25",
-        help = "Number of fails or flakes to print in the summary line (0 = no limit)"
-    )]
-    summary_limit: usize,
+    #[structopt(flatten)]
+    common: CommandLineRunOptions,
 
     #[structopt(
         long,
         help = "Optional path to executor/testlog-to-xml, for converting QPA files to usable XML"
     )]
     testlog_to_xml: Option<PathBuf>,
-
-    #[structopt(
-        parse(try_from_str = deqp_runner::parse_key_val),
-        help = "Environment variables to set when invoking the dEQP process"
-    )]
-    env: Vec<(String, String)>,
 }
 
 // Common structure for configuring a deqp run between Run (single run) and Suite (muliple Runs)
@@ -404,15 +348,6 @@ struct SuiteConfig {
     deqp: Vec<DeqpConfig>,
 }
 
-fn set_jobs(jobs: usize) {
-    if jobs > 0 {
-        rayon::ThreadPoolBuilder::new()
-            .num_threads(jobs)
-            .build_global()
-            .unwrap();
-    }
-}
-
 fn main() -> Result<()> {
     stderrlog::new().module(module_path!()).init().unwrap();
 
@@ -447,20 +382,11 @@ fn main() -> Result<()> {
         }
 
         SubCommand::Suite(suite) => {
-            set_jobs(suite.jobs);
+            suite.common.setup()?;
 
             let toml_str = std::fs::read_to_string(&suite.suite).context("Reading config TOML")?;
             let suite_config =
                 toml::from_str::<SuiteConfig>(toml_str.as_str()).context("Parsing config TOML")?;
-
-            if suite.fraction < 1 {
-                eprintln!("fraction must be >= 1.");
-                std::process::exit(1);
-            }
-            if suite.fraction_start < 1 {
-                eprintln!("fraction_start must be >= 1.");
-                std::process::exit(1);
-            }
 
             // Apply defaults to the configs.
             let mut configs = Vec::new();
@@ -475,19 +401,15 @@ fn main() -> Result<()> {
                     config.fraction_start = 1;
                 }
 
-                if let Some(files) = suite.skips.as_ref() {
-                    for f in files {
-                        config.skips.push(f.clone());
-                    }
+                for f in &suite.common.skips {
+                    config.skips.push(f.clone());
                 }
 
-                if let Some(files) = suite.flakes.as_ref() {
-                    for f in files {
-                        config.flakes.push(f.clone());
-                    }
+                for f in &suite.common.flakes {
+                    config.flakes.push(f.clone());
                 }
 
-                if let Some(run_baseline) = suite.baseline.as_ref() {
+                if let Some(run_baseline) = suite.common.baseline.as_ref() {
                     if config.baseline.is_some() {
                         eprintln!(
                             "baseline may only be set on either the command line or per-deqp."
@@ -498,14 +420,14 @@ fn main() -> Result<()> {
                 }
 
                 // Apply global fraction to the suite's internal fraction.
-                config.fraction *= suite.fraction;
-                config.fraction_start += suite.fraction_start - 1;
+                config.fraction *= suite.common.fraction;
+                config.fraction_start += suite.common.fraction_start - 1;
 
                 if config.timeout == 0.0 {
                     config.timeout = 60.0;
                 }
 
-                for (var, data) in &suite.env {
+                for (var, data) in &suite.common.env {
                     config.env.insert(var.to_owned(), data.to_owned());
                 }
 
@@ -514,17 +436,21 @@ fn main() -> Result<()> {
 
             let mut deqp = Vec::new();
             for config in &configs {
-                deqp.push(config.deqp(&suite.output_dir, suite.testlog_to_xml.clone())?);
+                deqp.push(config.deqp(&suite.common.output_dir, suite.testlog_to_xml.clone())?);
             }
 
             let mut test_groups = Vec::new();
             for (config, deqp) in configs.iter().zip(deqp.iter()) {
-                let mut groups = config.test_groups(deqp, &suite.include)?;
+                let mut groups = config.test_groups(deqp, &suite.common.include)?;
                 test_groups.append(&mut groups);
             }
 
             let results = parallel_test(std::io::stdout(), test_groups)?;
-            process_results(&results, &suite.output_dir, suite.summary_limit)?;
+            process_results(
+                &results,
+                &suite.common.output_dir,
+                suite.common.summary_limit,
+            )?;
         }
 
         SubCommand::Junit(junit) => {
