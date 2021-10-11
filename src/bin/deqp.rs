@@ -42,19 +42,6 @@ enum SubCommand {
     MockDeqp(MockDeqp),
 }
 
-fn parse_key_val<T, U>(s: &str) -> Result<(T, U), Box<dyn std::error::Error>>
-where
-    T: std::str::FromStr,
-    T::Err: std::error::Error + 'static,
-    U: std::str::FromStr,
-    U::Err: std::error::Error + 'static,
-{
-    let pos = s
-        .find('=')
-        .ok_or_else(|| format!("invalid KEY=value: no `=` found in `{}`", s))?;
-    Ok((s[..pos].parse()?, s[pos + 1..].parse()?))
-}
-
 #[derive(Debug, StructOpt)]
 pub struct Run {
     #[structopt(long, help = "path to deqp binary")]
@@ -84,13 +71,6 @@ pub struct Run {
         help = "Optional path to executor/testlog-to-xml, for converting QPA files to usable XML"
     )]
     testlog_to_xml: Option<PathBuf>,
-
-    #[structopt(
-        parse(try_from_str = parse_key_val),
-        long = "env",
-        help = "Environment variables to set when invoking the dEQP process"
-    )]
-    env: Vec<(String, String)>,
 
     #[structopt(
         long,
@@ -187,7 +167,7 @@ pub struct Suite {
     testlog_to_xml: Option<PathBuf>,
 
     #[structopt(
-        parse(try_from_str = parse_key_val),
+        parse(try_from_str = deqp_runner::parse_key_val),
         help = "Environment variables to set when invoking the dEQP process"
     )]
     env: Vec<(String, String)>,
@@ -274,9 +254,9 @@ impl DeqpConfig {
                 flakes,
                 baseline,
                 timeout: Duration::from_secs_f32(self.timeout),
+                env: self.env.clone(),
             },
             qpa_to_xml,
-            env: self.env.clone(),
             prefix: self.prefix.to_owned(),
         })
     }
@@ -455,7 +435,7 @@ fn main() -> Result<()> {
                 min_tests_per_group: run.min_tests_per_group,
                 fraction_start: run.common.fraction_start,
                 fraction: run.common.fraction,
-                env: run.env.into_iter().collect(),
+                env: run.common.env.into_iter().collect(),
                 prefix: "".to_owned(),
                 renderer_check: run.renderer_check,
                 version_check: run.version_check,

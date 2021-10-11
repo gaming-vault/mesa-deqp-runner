@@ -155,6 +155,7 @@ fn main() -> Result<()> {
                     flakes,
                     baseline,
                     timeout: Duration::from_secs_f32(run.common.timeout),
+                    env: run.common.env.into_iter().collect(),
                 },
             };
             let results =

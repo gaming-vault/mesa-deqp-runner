@@ -19,6 +19,7 @@ use rand::seq::SliceRandom;
 use rand::SeedableRng;
 use rayon::prelude::*;
 use regex::RegexSet;
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::prelude::*;
 use std::io::BufReader;
@@ -27,6 +28,19 @@ use std::sync::mpsc::{channel, Receiver};
 use std::time::Duration;
 use std::time::Instant;
 use structopt::StructOpt;
+
+pub fn parse_key_val<T, U>(s: &str) -> Result<(T, U), Box<dyn std::error::Error>>
+where
+    T: std::str::FromStr,
+    T::Err: std::error::Error + 'static,
+    U: std::str::FromStr,
+    U::Err: std::error::Error + 'static,
+{
+    let pos = s
+        .find('=')
+        .ok_or_else(|| format!("invalid KEY=value: no `=` found in `{}`", s))?;
+    Ok((s[..pos].parse()?, s[pos + 1..].parse()?))
+}
 
 #[derive(Debug, StructOpt)]
 pub struct CommandLineRunOptions {
@@ -84,6 +98,13 @@ pub struct CommandLineRunOptions {
     pub fraction_start: usize,
 
     #[structopt(
+        parse(try_from_str = parse_key_val),
+        long = "env",
+        help = "Environment variables to set when invoking the test process"
+    )]
+    pub env: Vec<(String, String)>,
+
+    #[structopt(
         long,
         default_value = "25",
         help = "Number of fails or flakes to print in the summary line (0 = no limit)"
@@ -121,6 +142,7 @@ pub struct TestConfiguration {
     pub flakes: Option<RegexSet>,
     pub baseline: RunnerResults,
     pub timeout: Duration,
+    pub env: HashMap<String, String>,
 }
 
 pub trait TestCommand {

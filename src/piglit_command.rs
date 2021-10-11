@@ -60,7 +60,8 @@ impl TestCommand for PiglitCommand {
             .stdin(Stdio::null())
             .args(&test.args)
             .env("MESA_DEBUG", "silent")
-            .env("PIGLIT_SOURCE_DIR", &self.piglit_folder);
+            .env("PIGLIT_SOURCE_DIR", &self.piglit_folder)
+            .envs(self.config.env.iter());
 
         let command_line = format!("{:?}", command);
 

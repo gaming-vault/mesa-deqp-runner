@@ -4,7 +4,6 @@ use crate::{TestCase, TestCommand, TestConfiguration};
 use anyhow::{Context, Result};
 use log::*;
 use regex::Regex;
-use std::collections::HashMap;
 use std::fs::File;
 use std::io::prelude::*;
 use std::io::{BufReader, BufWriter};
@@ -16,7 +15,6 @@ pub struct DeqpCommand {
     pub args: Vec<String>,
     pub config: TestConfiguration,
     pub qpa_to_xml: Option<PathBuf>,
-    pub env: HashMap<String, String>,
     pub prefix: String,
 }
 
@@ -123,7 +121,7 @@ impl DeqpCommand {
             // otherwise fills the logs with warnings about GL errors that are
             // thrown (you're running deqp!  Of course it makes GL errors!)
             .env("MESA_DEBUG", "silent")
-            .envs(self.env.iter())
+            .envs(self.config.env.iter())
             .output()
             .with_context(|| format!("Failed to spawn {}", &self.deqp.display()))?;
 
@@ -229,7 +227,7 @@ impl TestCommand for DeqpCommand {
             // otherwise fills the logs with warnings about GL errors that are
             // thrown (you're running deqp!  Of course it makes GL errors!)
             .env("MESA_DEBUG", "silent")
-            .envs(self.env.iter())
+            .envs(self.config.env.iter())
             .spawn()
             .with_context(|| format!("Failed to spawn {}", &self.deqp.display()))?;
 
