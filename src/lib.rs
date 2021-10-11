@@ -146,6 +146,14 @@ impl CommandLineRunOptions {
     pub fn flakes_regex(&self) -> Result<RegexSet> {
         parse_regex_set(read_lines(&self.flakes)?).context("compiling flakes regexes")
     }
+
+    pub fn includes_regex(&self) -> Result<RegexSet> {
+        if self.include.is_empty() {
+            RegexSet::new(vec![""]).context("compiling all-tests include RE")
+        } else {
+            parse_regex_set(&self.include).context("compiling include filters")
+        }
+    }
 }
 
 pub struct TestConfiguration {

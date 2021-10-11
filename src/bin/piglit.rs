@@ -23,8 +23,7 @@ use anyhow::{Context, Result};
 use deqp_runner::mock_piglit::{mock_piglit, MockPiglit};
 use deqp_runner::piglit_command::PiglitCommand;
 use deqp_runner::{
-    parallel_test, parse_regex_set, process_results, CommandLineRunOptions, TestCase, TestCommand,
-    TestConfiguration,
+    parallel_test, process_results, CommandLineRunOptions, TestCase, TestCommand, TestConfiguration,
 };
 use std::path::PathBuf;
 use std::time::Duration;
@@ -94,11 +93,7 @@ fn main() -> Result<()> {
 
             run.common.setup()?;
 
-            let include_filter = if !run.common.include.is_empty() {
-                Some(parse_regex_set(&run.common.include).context("compiling include filters")?)
-            } else {
-                None
-            };
+            let include_filter = run.common.includes_regex()?;
 
             let tests: Vec<TestCase> =
                 parse_piglit_xml(&run.piglit_folder, &run.profile, run.process_isolation)
@@ -106,13 +101,7 @@ fn main() -> Result<()> {
                     .into_iter()
                     .skip(run.common.fraction_start - 1)
                     .step_by(run.common.fraction)
-                    .filter(|test| {
-                        if let Some(include_filter) = &include_filter {
-                            include_filter.is_match(test.name())
-                        } else {
-                            true
-                        }
-                    })
+                    .filter(|x| include_filter.is_match(x.name()))
                     .collect();
 
             println!(
