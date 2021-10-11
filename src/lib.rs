@@ -135,6 +135,10 @@ impl CommandLineRunOptions {
         Ok(())
     }
 
+    pub fn baseline(&self) -> Result<RunnerResults> {
+        read_baseline(self.baseline.as_ref())
+    }
+
     pub fn skips_regex(&self) -> Result<RegexSet> {
         parse_regex_set(read_lines(&self.skips)?).context("compiling skips regexes")
     }
@@ -532,4 +536,14 @@ pub fn process_results(
     }
 
     Ok(())
+}
+
+pub fn read_baseline(path: Option<&PathBuf>) -> Result<RunnerResults> {
+    match path {
+        Some(path) => {
+            let mut file = File::open(path).context("Reading baseline")?;
+            RunnerResults::from_csv(&mut file)
+        }
+        None => Ok(RunnerResults::new()),
+    }
 }

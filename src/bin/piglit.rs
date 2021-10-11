@@ -23,10 +23,9 @@ use anyhow::{Context, Result};
 use deqp_runner::mock_piglit::{mock_piglit, MockPiglit};
 use deqp_runner::piglit_command::PiglitCommand;
 use deqp_runner::{
-    parallel_test, parse_regex_set, process_results, CommandLineRunOptions, RunnerResults,
-    TestCase, TestCommand, TestConfiguration,
+    parallel_test, parse_regex_set, process_results, CommandLineRunOptions, TestCase, TestCommand,
+    TestConfiguration,
 };
-use std::fs::File;
 use std::path::PathBuf;
 use std::time::Duration;
 use structopt::StructOpt;
@@ -122,14 +121,6 @@ fn main() -> Result<()> {
                 rayon::current_num_threads()
             );
 
-            let baseline = match &run.common.baseline {
-                Some(path) => {
-                    let mut file = File::open(path).context("Reading baseline")?;
-                    RunnerResults::from_csv(&mut file)?
-                }
-                None => RunnerResults::new(),
-            };
-
             let deqp = PiglitCommand {
                 piglit_folder: run.piglit_folder,
                 profile: run.profile,
@@ -137,7 +128,7 @@ fn main() -> Result<()> {
                     output_dir: run.common.output_dir.clone(),
                     skips: run.common.skips_regex()?,
                     flakes: run.common.flakes_regex()?,
-                    baseline,
+                    baseline: run.common.baseline()?,
                     timeout: Duration::from_secs_f32(run.common.timeout),
                     env: run.common.env.into_iter().collect(),
                 },

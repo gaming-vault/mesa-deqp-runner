@@ -2,8 +2,8 @@ use anyhow::{Context, Result};
 use deqp_runner::deqp_command::DeqpCommand;
 use deqp_runner::mock_deqp::{mock_deqp, MockDeqp};
 use deqp_runner::{
-    parallel_test, parse_regex_set, process_results, read_lines, CommandLineRunOptions,
-    RunnerResults, TestCase, TestCommand,
+    parallel_test, parse_regex_set, process_results, read_baseline, read_lines,
+    CommandLineRunOptions, RunnerResults, TestCase, TestCommand,
 };
 use deqp_runner::{JunitGeneratorOptions, TestConfiguration};
 use log::*;
@@ -169,14 +169,6 @@ struct DeqpConfig {
 
 impl DeqpConfig {
     fn deqp(&self, output_dir: &Path, qpa_to_xml: Option<PathBuf>) -> Result<DeqpCommand> {
-        let baseline = match &self.baseline {
-            Some(path) => {
-                let mut file = File::open(path).context("Reading baseline")?;
-                RunnerResults::from_csv(&mut file)?
-            }
-            None => RunnerResults::new(),
-        };
-
         Ok(DeqpCommand {
             deqp: self.deqp.clone(),
             args: self.deqp_args.clone(),
@@ -184,7 +176,7 @@ impl DeqpConfig {
                 output_dir: output_dir.to_path_buf(),
                 skips: parse_regex_set(read_lines(&self.skips)?)?,
                 flakes: parse_regex_set(read_lines(&self.flakes)?)?,
-                baseline,
+                baseline: read_baseline(self.baseline.as_ref())?,
                 timeout: Duration::from_secs_f32(self.timeout),
                 env: self.env.clone(),
             },
