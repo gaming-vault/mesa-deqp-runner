@@ -2,13 +2,14 @@ use anyhow::{Context, Result};
 use deqp_runner::deqp_command::DeqpCommand;
 use deqp_runner::mock_deqp::{mock_deqp, MockDeqp};
 use deqp_runner::{
-    parallel_test, parse_regex_set, read_lines, RunnerResults, TestCase, TestCommand,
+    parallel_test, parse_regex_set, read_lines, CommandLineRunOptions, RunnerResults, TestCase,
+    TestCommand,
 };
 use deqp_runner::{JunitGeneratorOptions, TestConfiguration};
 use log::*;
 use serde::Deserialize;
 use std::collections::HashMap;
-use std::fs::{self, File};
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use structopt::StructOpt;
@@ -62,65 +63,8 @@ pub struct Run {
     #[structopt(long, help = "path to deqp caselist (such as *-mustpass.txt)")]
     caselist: Vec<PathBuf>,
 
-    #[structopt(long = "output", help = "path to output directory")]
-    output_dir: PathBuf,
-
-    #[structopt(
-        long,
-        help = "path to baseline results (such as output/failures.csv from another run)"
-    )]
-    baseline: Option<PathBuf>,
-
-    #[structopt(
-        long,
-        help = "path to file of regexes of tests to skip running (for runtime or stability reasons)"
-    )]
-    skips: Option<Vec<PathBuf>>,
-
-    #[structopt(
-        short = "t",
-        long = "include-tests",
-        help = "regexes of tests to include (non-matching tests are skipped)"
-    )]
-    include: Vec<String>,
-
-    #[structopt(
-        long,
-        help = "path to file of regexes of tests to assume any failures in those tests are flaky results (but still run them, for long-term status tracking)"
-    )]
-    flakes: Option<Vec<PathBuf>>,
-
-    #[structopt(
-        long,
-        default_value = "60.0",
-        help = "per-test timeout in floating point seconds"
-    )]
-    timeout: f32,
-
-    #[structopt(
-        short = "j",
-        long,
-        default_value = "0",
-        help = "Number of dEQP processes to invoke in parallel (default 0 = number of CPUs in system)"
-    )]
-    jobs: usize,
-
-    #[structopt(
-        long,
-        default_value = "25",
-        help = "Number of fails or flakes to print in the summary line (0 = no limit)"
-    )]
-    summary_limit: usize,
-
-    #[structopt(long, default_value = "1", help = "Runs 1 out of every N tests.")]
-    fraction: usize,
-
-    #[structopt(
-        long,
-        default_value = "1",
-        help = "Skips the first N-1 tests in the test list before applying --fraction (useful for running N/M fraciton of the test list across multiple devices)."
-    )]
-    fraction_start: usize,
+    #[structopt(flatten)]
+    common: CommandLineRunOptions,
 
     #[structopt(
         long,
@@ -513,41 +457,30 @@ fn main() -> Result<()> {
 
     match opts.subcmd {
         SubCommand::Run(run) => {
-            set_jobs(run.jobs);
-
-            fs::create_dir_all(&run.output_dir).context("creating output directory")?;
-
-            if run.fraction < 1 {
-                eprintln!("fraction must be >= 1.");
-                std::process::exit(1);
-            }
-            if run.fraction_start < 1 {
-                eprintln!("fraction_start must be >= 1.");
-                std::process::exit(1);
-            }
+            run.common.setup()?;
 
             let config = DeqpConfig {
                 deqp: run.deqp,
                 deqp_args: run.deqp_args,
                 caselists: run.caselist,
-                baseline: run.baseline,
-                include: run.include,
-                timeout: run.timeout,
-                skips: run.skips.unwrap_or_else(Vec::new),
-                flakes: run.flakes.unwrap_or_else(Vec::new),
+                baseline: run.common.baseline,
+                include: run.common.include,
+                timeout: run.common.timeout,
+                skips: run.common.skips,
+                flakes: run.common.flakes,
                 tests_per_group: run.tests_per_group,
                 min_tests_per_group: run.min_tests_per_group,
-                fraction_start: run.fraction_start,
-                fraction: run.fraction,
+                fraction_start: run.common.fraction_start,
+                fraction: run.common.fraction,
                 env: run.env.into_iter().collect(),
                 prefix: "".to_owned(),
                 renderer_check: run.renderer_check,
                 version_check: run.version_check,
             };
-            let deqp = config.deqp(&run.output_dir, run.testlog_to_xml)?;
+            let deqp = config.deqp(&run.common.output_dir, run.testlog_to_xml)?;
 
             let results = parallel_test(std::io::stdout(), config.test_groups(&deqp, &[])?)?;
-            process_results(&results, &run.output_dir, run.summary_limit)?;
+            process_results(&results, &run.common.output_dir, run.common.summary_limit)?;
         }
 
         SubCommand::Suite(suite) => {

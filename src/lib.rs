@@ -26,6 +26,94 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver};
 use std::time::Duration;
 use std::time::Instant;
+use structopt::StructOpt;
+
+#[derive(Debug, StructOpt)]
+pub struct CommandLineRunOptions {
+    #[structopt(long = "output", help = "path to output directory")]
+    pub output_dir: PathBuf,
+
+    #[structopt(
+        long,
+        help = "path to baseline results (such as output/failures.csv from another run)"
+    )]
+    pub baseline: Option<PathBuf>,
+
+    #[structopt(
+        long,
+        help = "path to file of regexes of tests to skip running (for runtime or stability reasons)"
+    )]
+    pub skips: Vec<PathBuf>,
+
+    #[structopt(
+        short = "t",
+        long = "include-tests",
+        help = "regexes of tests to include (non-matching tests are skipped)"
+    )]
+    pub include: Vec<String>,
+
+    #[structopt(
+        long,
+        help = "path to file of regexes of tests to assume any failures in those tests are flaky results (but still run them, for long-term status tracking)"
+    )]
+    pub flakes: Vec<PathBuf>,
+
+    #[structopt(
+        long,
+        default_value = "60.0",
+        help = "per-test timeout in floating point seconds"
+    )]
+    pub timeout: f32,
+
+    #[structopt(
+        short = "j",
+        long,
+        default_value = "0",
+        help = "Number of processes to invoke in parallel (default 0 = number of CPUs in system)"
+    )]
+    pub jobs: usize,
+
+    #[structopt(long, default_value = "1", help = "Runs 1 out of every N tests.")]
+    pub fraction: usize,
+
+    #[structopt(
+        long,
+        default_value = "1",
+        help = "Skips the first N-1 tests in the test list before applying --fraction (useful for running N/M fraciton of the test list across multiple devices)."
+    )]
+    pub fraction_start: usize,
+
+    #[structopt(
+        long,
+        default_value = "25",
+        help = "Number of fails or flakes to print in the summary line (0 = no limit)"
+    )]
+    pub summary_limit: usize,
+}
+
+impl CommandLineRunOptions {
+    pub fn setup(&self) -> Result<()> {
+        if self.jobs > 0 {
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(self.jobs)
+                .build_global()
+                .unwrap();
+        }
+
+        if self.fraction < 1 {
+            eprintln!("--fraction must be >= 1.");
+            std::process::exit(1);
+        }
+        if self.fraction_start < 1 {
+            eprintln!("--fraction_start must be >= 1.");
+            std::process::exit(1);
+        }
+
+        std::fs::create_dir_all(&self.output_dir).context("creating output directory")?;
+
+        Ok(())
+    }
+}
 
 pub struct TestConfiguration {
     pub output_dir: PathBuf,
