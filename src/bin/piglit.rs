@@ -23,8 +23,8 @@ use anyhow::{Context, Result};
 use deqp_runner::mock_piglit::{mock_piglit, MockPiglit};
 use deqp_runner::piglit_command::PiglitCommand;
 use deqp_runner::{
-    parallel_test, parse_regex_set, read_lines, CommandLineRunOptions, RunnerResults, TestCase,
-    TestCommand, TestConfiguration,
+    parallel_test, parse_regex_set, process_results, read_lines, CommandLineRunOptions,
+    RunnerResults, TestCase, TestCommand, TestConfiguration,
 };
 use std::fs::File;
 use std::path::PathBuf;
@@ -159,22 +159,7 @@ fn main() -> Result<()> {
             };
             let results =
                 parallel_test(std::io::stdout(), deqp.split_tests_to_groups(tests, 1, 1))?;
-            results.write_results(&mut File::create(
-                &run.common.output_dir.join("results.csv"),
-            )?)?;
-            results.write_failures(&mut File::create(
-                &run.common.output_dir.join("failures.csv"),
-            )?)?;
-
-            results.print_summary(if run.common.summary_limit == 0 {
-                std::usize::MAX
-            } else {
-                run.common.summary_limit
-            });
-
-            if !results.is_success() {
-                std::process::exit(1);
-            }
+            process_results(&results, &run.common.output_dir, run.common.summary_limit)?;
         }
 
         SubCommand::MockPiglit(mock) => {

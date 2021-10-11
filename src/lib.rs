@@ -488,3 +488,24 @@ where
     }
     Ok(lines)
 }
+
+pub fn process_results(
+    results: &RunnerResults,
+    output_dir: &Path,
+    summary_limit: usize,
+) -> Result<()> {
+    results.write_results(&mut File::create(&output_dir.join("results.csv"))?)?;
+    results.write_failures(&mut File::create(&output_dir.join("failures.csv"))?)?;
+
+    results.print_summary(if summary_limit == 0 {
+        std::usize::MAX
+    } else {
+        summary_limit
+    });
+
+    if !results.is_success() {
+        std::process::exit(1);
+    }
+
+    Ok(())
+}

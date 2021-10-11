@@ -2,8 +2,8 @@ use anyhow::{Context, Result};
 use deqp_runner::deqp_command::DeqpCommand;
 use deqp_runner::mock_deqp::{mock_deqp, MockDeqp};
 use deqp_runner::{
-    parallel_test, parse_regex_set, read_lines, CommandLineRunOptions, RunnerResults, TestCase,
-    TestCommand,
+    parallel_test, parse_regex_set, process_results, read_lines, CommandLineRunOptions,
+    RunnerResults, TestCase, TestCommand,
 };
 use deqp_runner::{JunitGeneratorOptions, TestConfiguration};
 use log::*;
@@ -422,23 +422,6 @@ impl DeqpConfig {
 #[derive(Deserialize)]
 struct SuiteConfig {
     deqp: Vec<DeqpConfig>,
-}
-
-fn process_results(results: &RunnerResults, output_dir: &Path, summary_limit: usize) -> Result<()> {
-    results.write_results(&mut File::create(&output_dir.join("results.csv"))?)?;
-    results.write_failures(&mut File::create(&output_dir.join("failures.csv"))?)?;
-
-    results.print_summary(if summary_limit == 0 {
-        std::usize::MAX
-    } else {
-        summary_limit
-    });
-
-    if !results.is_success() {
-        std::process::exit(1);
-    }
-
-    Ok(())
 }
 
 fn set_jobs(jobs: usize) {
