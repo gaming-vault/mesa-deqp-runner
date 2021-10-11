@@ -23,8 +23,8 @@ use anyhow::{Context, Result};
 use deqp_runner::mock_piglit::{mock_piglit, MockPiglit};
 use deqp_runner::piglit_command::PiglitCommand;
 use deqp_runner::{
-    parallel_test, parse_regex_set, process_results, read_lines, CommandLineRunOptions,
-    RunnerResults, TestCase, TestCommand, TestConfiguration,
+    parallel_test, parse_regex_set, process_results, CommandLineRunOptions, RunnerResults,
+    TestCase, TestCommand, TestConfiguration,
 };
 use std::fs::File;
 use std::path::PathBuf;
@@ -122,23 +122,7 @@ fn main() -> Result<()> {
                 rayon::current_num_threads()
             );
 
-            let skips = if !run.common.skips.is_empty() {
-                Some(deqp_runner::parse_regex_set(read_lines(
-                    &run.common.skips,
-                )?)?)
-            } else {
-                None
-            };
-
-            let flakes = if !run.common.flakes.is_empty() {
-                Some(deqp_runner::parse_regex_set(read_lines(
-                    &run.common.flakes,
-                )?)?)
-            } else {
-                None
-            };
-
-            let baseline = match run.common.baseline {
+            let baseline = match &run.common.baseline {
                 Some(path) => {
                     let mut file = File::open(path).context("Reading baseline")?;
                     RunnerResults::from_csv(&mut file)?
@@ -151,8 +135,8 @@ fn main() -> Result<()> {
                 profile: run.profile,
                 config: TestConfiguration {
                     output_dir: run.common.output_dir.clone(),
-                    skips,
-                    flakes,
+                    skips: run.common.skips_regex()?,
+                    flakes: run.common.flakes_regex()?,
                     baseline,
                     timeout: Duration::from_secs_f32(run.common.timeout),
                     env: run.common.env.into_iter().collect(),

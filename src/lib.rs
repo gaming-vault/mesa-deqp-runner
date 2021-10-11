@@ -134,12 +134,20 @@ impl CommandLineRunOptions {
 
         Ok(())
     }
+
+    pub fn skips_regex(&self) -> Result<RegexSet> {
+        parse_regex_set(read_lines(&self.skips)?).context("compiling skips regexes")
+    }
+
+    pub fn flakes_regex(&self) -> Result<RegexSet> {
+        parse_regex_set(read_lines(&self.flakes)?).context("compiling flakes regexes")
+    }
 }
 
 pub struct TestConfiguration {
     pub output_dir: PathBuf,
-    pub skips: Option<RegexSet>,
-    pub flakes: Option<RegexSet>,
+    pub skips: RegexSet,
+    pub flakes: RegexSet,
     pub baseline: RunnerResults,
     pub timeout: Duration,
     pub env: HashMap<String, String>,
@@ -158,12 +166,12 @@ pub trait TestCommand {
         "".to_string()
     }
 
-    fn skips(&self) -> Option<&RegexSet> {
-        self.config().skips.as_ref()
+    fn skips(&self) -> &RegexSet {
+        &self.config().skips
     }
 
-    fn flakes(&self) -> Option<&RegexSet> {
-        self.config().flakes.as_ref()
+    fn flakes(&self) -> &RegexSet {
+        &self.config().flakes
     }
 
     fn baseline(&self) -> &RunnerResults {
@@ -182,10 +190,8 @@ pub trait TestCommand {
         let mut status = RunnerStatus::from_deqp(result.status)
             .with_baseline(self.baseline_status(&result.name));
 
-        if let Some(flakes) = self.flakes() {
-            if !status.is_success() && flakes.is_match(&result.name) {
-                status = RunnerStatus::Flake;
-            }
+        if !status.is_success() && self.flakes().is_match(&result.name) {
+            status = RunnerStatus::Flake;
         }
 
         if !status.is_success() || status == RunnerStatus::Flake {
@@ -201,11 +207,7 @@ pub trait TestCommand {
     }
 
     fn skip_test(&self, test: &str) -> bool {
-        if let Some(skips) = self.skips() {
-            skips.is_match(test)
-        } else {
-            false
-        }
+        self.skips().is_match(test)
     }
 
     fn run_caselist_and_flake_detect(

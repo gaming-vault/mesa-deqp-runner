@@ -177,25 +177,13 @@ impl DeqpConfig {
             None => RunnerResults::new(),
         };
 
-        let skips = if !self.skips.is_empty() {
-            Some(deqp_runner::parse_regex_set(read_lines(&self.skips)?)?)
-        } else {
-            None
-        };
-
-        let flakes = if !self.flakes.is_empty() {
-            Some(deqp_runner::parse_regex_set(read_lines(&self.flakes)?)?)
-        } else {
-            None
-        };
-
         Ok(DeqpCommand {
             deqp: self.deqp.clone(),
             args: self.deqp_args.clone(),
             config: TestConfiguration {
                 output_dir: output_dir.to_path_buf(),
-                skips,
-                flakes,
+                skips: parse_regex_set(read_lines(&self.skips)?)?,
+                flakes: parse_regex_set(read_lines(&self.flakes)?)?,
                 baseline,
                 timeout: Duration::from_secs_f32(self.timeout),
                 env: self.env.clone(),
