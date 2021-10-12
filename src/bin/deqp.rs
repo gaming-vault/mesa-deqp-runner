@@ -297,20 +297,20 @@ impl DeqpConfig {
             }
         }
 
-        let tests =
+        let groups =
             deqp.split_tests_to_groups(test_names, self.tests_per_group, self.min_tests_per_group)?;
 
         println!(
             "Running dEQP on {} threads in {}-test groups",
             rayon_threads,
-            if let Some((_, tests)) = tests.get(0) {
+            if let Some((_, tests)) = groups.get(0) {
                 tests.len()
             } else {
                 0
             }
         );
 
-        Ok(tests)
+        Ok(groups)
     }
 }
 

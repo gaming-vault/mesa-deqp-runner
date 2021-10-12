@@ -98,7 +98,12 @@ impl DeqpCommand {
     pub fn qpa_text_check(&self, testcase: &str, regex: &str, log_name: &str) -> Result<bool> {
         let regex = Regex::new(regex)
             .with_context(|| format!("Compiling QPA text check RE '{}'", regex))?;
-        let qpa_path = self.config.output_dir.join(format!("{}.qpa", testcase));
+        let qpa_path = self
+            .config
+            .output_dir
+            .canonicalize()
+            .context("qpa check canonicalize")?
+            .join(format!("{}.qpa", testcase));
 
         let mut args: Vec<String> = Vec::new();
 
