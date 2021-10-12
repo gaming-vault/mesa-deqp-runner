@@ -8,6 +8,7 @@ pub mod parse_piglit;
 pub mod piglit_command;
 mod runner_results;
 
+use anyhow::bail;
 pub use runner_results::*;
 
 use anyhow::{Context, Result};
@@ -336,7 +337,28 @@ pub trait TestCommand {
         mut tests: Vec<TestCase>,
         tests_per_group: usize,
         min_tests_per_group: usize,
-    ) -> Vec<(&Self, Vec<TestCase>)> {
+    ) -> Result<Vec<(&Self, Vec<TestCase>)>> {
+        if tests_per_group < 1 {
+            bail!("tests_per_group must be >= 1.");
+        }
+
+        // If you haven't requested the scaling-down behavior, make all groups
+        // the same size.
+        let min_tests_per_group = if min_tests_per_group == 0 {
+            tests_per_group
+        } else {
+            min_tests_per_group
+        };
+
+        let rayon_threads = rayon::current_num_threads();
+        let tests_per_group = usize::max(
+            1,
+            usize::min(
+                (tests.len() + rayon_threads - 1) / rayon_threads,
+                tests_per_group,
+            ),
+        );
+
         // Shuffle the test groups using a deterministic RNG so that every run gets the same shuffle.
         tests.shuffle(&mut StdRng::from_seed([0x3bu8; 32]));
 
@@ -353,7 +375,7 @@ pub trait TestCommand {
             test_groups.push((self, tests.split_off(remaining)));
         }
 
-        test_groups
+        Ok(test_groups)
     }
 
     fn prefix(&self) -> &str {

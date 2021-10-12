@@ -123,7 +123,7 @@ fn main() -> Result<()> {
                 },
             };
             let results =
-                parallel_test(std::io::stdout(), deqp.split_tests_to_groups(tests, 1, 1))?;
+                parallel_test(std::io::stdout(), deqp.split_tests_to_groups(tests, 1, 1)?)?;
             process_results(&results, &run.common.output_dir, run.common.summary_limit)?;
         }
 

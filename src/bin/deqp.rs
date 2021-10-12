@@ -60,11 +60,30 @@ pub struct Run {
     )]
     tests_per_group: usize,
 
+    // The runner  corehas clever code I inherited from the parallel-deqp-runner
+    // project to, near the end of the list of test of tests to shard out, make
+    // smaller groups of tests so that you don't end up with a long test list
+    // left in one deqp process limiting your total runtime.
+    //
+    // The problem that cleverness faces is this table of deqp startup time:
+    //
+    //             freedreno  radeon
+    // deqp-gles2  0.2s       0.08s
+    // deqp-vk     2.0s       0.6s
+    //
+    // Even if all the slowest tests I have (a few deqp-vks on radeon at 6-7s)
+    // land in the same test list near the end of the run, you're still going to
+    // end up spawning a ton of extra deqp processes trying to be clever, costing
+    // more than your tests.
+    //
+    // So, disable it by default by using our normal group size the whole time
+    // unless someone sets the option to something else.
     #[structopt(
         long,
-        help = "Minimum number of tests to scale down to in each deqp invocation (defaults to tests_per_group)"
+        default_value = "0",
+        help = "Minimum number of tests to scale down to in each deqp invocation (defaults to 0 to match tests_per_group)"
     )]
-    min_tests_per_group: Option<usize>,
+    min_tests_per_group: usize,
 
     #[structopt(
         long,
@@ -143,7 +162,7 @@ struct DeqpConfig {
     timeout: f32,
 
     #[serde(default)]
-    min_tests_per_group: Option<usize>,
+    min_tests_per_group: usize,
 
     #[serde(default)]
     tests_per_group: usize,
@@ -214,42 +233,6 @@ impl DeqpConfig {
             .filter(|test| include_filters.iter().all(|x| x.is_match(test.name())))
             .collect::<Vec<TestCase>>();
 
-        let tests_per_group = usize::max(
-            1,
-            usize::min(
-                (test_names.len() + rayon_threads - 1) / rayon_threads,
-                self.tests_per_group,
-            ),
-        );
-
-        let min_tests_per_group = if let Some(min_tests_per_group) = self.min_tests_per_group {
-            if min_tests_per_group == 0 {
-                eprintln!("--min_tests_per_group must be >= 1.");
-                std::process::exit(1);
-            }
-            min_tests_per_group
-        } else {
-            // This runner has clever code I inherited from the parallel-deqp-runner
-            // project to, near the end of the list of test of tests to shard out, make
-            // smaller groups of tests so that you don't end up with a long test list
-            // left in one deqp process limiting your total runtime.
-            //
-            // The problem that cleverness faces is this table of deqp startup time:
-            //
-            //             freedreno  radeon
-            // deqp-gles2  0.2s       0.08s
-            // deqp-vk     2.0s       0.6s
-            //
-            // Even if all the slowest tests I have (a few deqp-vks on radeon at 6-7s)
-            // land in the same test list near the end of the run, you're still going to
-            // end up spawning a ton of extra deqp processes trying to be clever, costing
-            // more than your tests.
-            //
-            // So, disable it by default by using our normal group size the whole time
-            // unless someone sets the option to something else.
-            self.tests_per_group
-        };
-
         if !test_names.is_empty()
             && (!self.renderer_check.is_empty() || !self.version_check.is_empty())
         {
@@ -314,12 +297,20 @@ impl DeqpConfig {
             }
         }
 
+        let tests =
+            deqp.split_tests_to_groups(test_names, self.tests_per_group, self.min_tests_per_group)?;
+
         println!(
             "Running dEQP on {} threads in {}-test groups",
-            rayon_threads, tests_per_group
+            rayon_threads,
+            if let Some((_, tests)) = tests.get(0) {
+                tests.len()
+            } else {
+                0
+            }
         );
 
-        Ok(deqp.split_tests_to_groups(test_names, tests_per_group, min_tests_per_group))
+        Ok(tests)
     }
 }
 
