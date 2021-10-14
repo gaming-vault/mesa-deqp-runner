@@ -378,6 +378,16 @@ pub trait TestCommand {
         Ok(test_groups)
     }
 
+    fn caselist_file_path(&self, caselist_state: &CaselistState, suffix: &str) -> Result<PathBuf> {
+        // deqp must be run from its directory, so make sure all the filenames we pass in are absolute.
+        let output_dir = self.config().output_dir.canonicalize()?;
+
+        Ok(output_dir.join(format!(
+            "c{}.r{}.{}",
+            caselist_state.caselist_id, caselist_state.run_id, suffix
+        )))
+    }
+
     fn prefix(&self) -> &str {
         ""
     }

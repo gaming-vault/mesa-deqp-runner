@@ -42,16 +42,6 @@ fn add_filename_arg(args: &mut Vec<String>, arg: &str, path: &Path) -> Result<()
 }
 
 impl DeqpCommand {
-    fn caselist_file_path(&self, caselist_state: &CaselistState, suffix: &str) -> Result<PathBuf> {
-        // deqp must be run from its directory, so make sure all the filenames we pass in are absolute.
-        let output_dir = self.config.output_dir.canonicalize()?;
-
-        Ok(output_dir.join(format!(
-            "c{}.r{}.{}",
-            caselist_state.caselist_id, caselist_state.run_id, suffix
-        )))
-    }
-
     fn try_extract_qpa<S: AsRef<str>, P: AsRef<Path>>(&self, test: S, qpa_path: P) -> Result<()> {
         let qpa_path = qpa_path.as_ref();
         let test = test.as_ref();
