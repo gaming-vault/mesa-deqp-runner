@@ -320,8 +320,6 @@ struct SuiteConfig {
 }
 
 fn main() -> Result<()> {
-    stderrlog::new().module(module_path!()).init().unwrap();
-
     let opts = Opts::from_args();
 
     match opts.subcmd {
@@ -425,6 +423,8 @@ fn main() -> Result<()> {
         }
 
         SubCommand::Junit(junit) => {
+            stderrlog::new().module(module_path!()).init().unwrap();
+
             let results = RunnerResults::from_csv(&mut File::open(&junit.results)?)
                 .context("Reading in results csv")?;
 
@@ -435,6 +435,8 @@ fn main() -> Result<()> {
         }
 
         SubCommand::MockDeqp(mock) => {
+            stderrlog::new().module(module_path!()).init().unwrap();
+
             mock_deqp(&mock)?;
         }
     }

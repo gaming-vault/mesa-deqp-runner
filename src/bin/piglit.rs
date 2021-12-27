@@ -62,9 +62,6 @@ pub struct Run {
 
     #[structopt(long = "process-isolation")]
     pub process_isolation: bool,
-
-    #[structopt(short = "v", long = "verbose", parse(from_occurrences))]
-    pub verbose: usize,
 }
 
 fn parse_piglit_xml(
@@ -82,15 +79,6 @@ fn main() -> Result<()> {
 
     match opts.subcmd {
         SubCommand::Run(run) => {
-            stderrlog::new()
-                .module(module_path!())
-                .module("deqp_runner")
-                .module("runner_results")
-                .module("parse_piglit")
-                .verbosity(run.verbose)
-                .init()
-                .unwrap();
-
             run.common.setup()?;
 
             let include_filter = run.common.includes_regex()?;
@@ -128,6 +116,8 @@ fn main() -> Result<()> {
         }
 
         SubCommand::MockPiglit(mock) => {
+            stderrlog::new().module(module_path!()).init().unwrap();
+
             mock_piglit(&mock)?;
         }
     }

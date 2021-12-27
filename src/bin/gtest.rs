@@ -56,12 +56,6 @@ pub struct Run {
 }
 
 fn main() -> Result<()> {
-    stderrlog::new()
-        .module(module_path!())
-        .module("deqp_runner")
-        .init()
-        .unwrap();
-
     let opts = Opts::from_args();
 
     match opts.subcmd {
@@ -109,6 +103,8 @@ fn main() -> Result<()> {
         }
 
         SubCommand::MockGTest(mock) => {
+            stderrlog::new().module(module_path!()).init().unwrap();
+
             mock.run();
         }
     }
