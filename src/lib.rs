@@ -182,6 +182,7 @@ impl CommandLineRunOptions {
     }
 }
 
+// Common runtime configuration of a test suite sub-run.
 pub struct TestConfiguration {
     pub output_dir: PathBuf,
     pub skips: RegexSet,
@@ -190,6 +191,20 @@ pub struct TestConfiguration {
     pub timeout: Duration,
     pub env: HashMap<String, String>,
     pub save_xfail_logs: bool,
+}
+
+impl TestConfiguration {
+    pub fn from_cli(run: &CommandLineRunOptions) -> Result<TestConfiguration> {
+        Ok(TestConfiguration {
+            output_dir: run.output_dir.clone(),
+            skips: run.skips_regex()?,
+            flakes: run.flakes_regex()?,
+            baseline: run.baseline()?,
+            timeout: Duration::from_secs_f32(run.timeout),
+            env: run.env.clone().into_iter().collect(),
+            save_xfail_logs: run.save_xfail_logs,
+        })
+    }
 }
 
 pub trait TestCommand {

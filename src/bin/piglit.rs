@@ -26,7 +26,6 @@ use deqp_runner::{
     parallel_test, process_results, CommandLineRunOptions, TestCase, TestCommand, TestConfiguration,
 };
 use std::path::PathBuf;
-use std::time::Duration;
 use structopt::StructOpt;
 
 use deqp_runner::parse_piglit::{parse_piglit_xml_testlist, read_profile_file};
@@ -101,15 +100,7 @@ fn main() -> Result<()> {
             let deqp = PiglitCommand {
                 piglit_folder: run.piglit_folder,
                 profile: run.profile,
-                config: TestConfiguration {
-                    output_dir: run.common.output_dir.clone(),
-                    skips: run.common.skips_regex()?,
-                    flakes: run.common.flakes_regex()?,
-                    baseline: run.common.baseline()?,
-                    timeout: Duration::from_secs_f32(run.common.timeout),
-                    env: run.common.env.into_iter().collect(),
-                    save_xfail_logs: run.common.save_xfail_logs,
-                },
+                config: TestConfiguration::from_cli(&run.common)?,
             };
             let results =
                 parallel_test(std::io::stdout(), deqp.split_tests_to_groups(tests, 1, 1)?)?;
