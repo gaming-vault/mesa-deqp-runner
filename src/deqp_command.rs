@@ -212,6 +212,11 @@ impl TestCommand for DeqpCommand {
             .context("adding cache to args")?;
         args.push("--deqp-shadercache-truncate=disable".to_string());
 
+        debug!(
+            "Begin caselist c{}.r{}",
+            caselist_state.caselist_id, caselist_state.run_id
+        );
+
         let mut child = Command::new(&self.deqp)
             .current_dir(self.deqp.parent().unwrap_or_else(|| Path::new("/")))
             .stdout(Stdio::piped())
@@ -293,6 +298,11 @@ impl TestCommand for DeqpCommand {
         {
             error!("{:?}", e);
         };
+
+        debug!(
+            "End caselist c{}.r{}",
+            caselist_state.caselist_id, caselist_state.run_id
+        );
 
         Ok(results)
     }

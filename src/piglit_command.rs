@@ -68,6 +68,8 @@ impl TestCommand for PiglitCommand {
         let mut stderr = Vec::new();
         let mut status = None;
 
+        debug!("Begin test {}", test.name);
+
         let piglit_result = match command
             .spawn()
             .with_context(|| format!("Failed to spawn {}", &test.binary))
@@ -189,6 +191,8 @@ impl TestCommand for PiglitCommand {
             duration: piglit_result.duration,
             subtest: false,
         });
+
+        debug!("End test {}", test.name);
 
         Ok(results)
     }
