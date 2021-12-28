@@ -647,7 +647,7 @@ dEQP-GLES2.info.version,Pass"
         assert_eq!(format!("{}", HMSDuration(Duration::new(70, 20))), "1:10");
         assert_eq!(format!("{}", HMSDuration(Duration::new(69, 20))), "1:09");
         assert_eq!(
-            format!("{}", HMSDuration(Duration::new(1 * 60 * 60 + 3, 20))),
+            format!("{}", HMSDuration(Duration::new(60 * 60 + 3, 20))),
             "1:00:03"
         );
         assert_eq!(
