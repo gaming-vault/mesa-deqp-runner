@@ -73,6 +73,7 @@ fn main() -> Result<()> {
                     baseline: run.common.baseline()?,
                     timeout: Duration::from_secs_f32(run.common.timeout),
                     env: run.common.env.into_iter().collect(),
+                    save_xfail_logs: run.common.save_xfail_logs,
                 },
                 args: run.gtest_args,
             };

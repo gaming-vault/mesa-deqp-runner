@@ -81,8 +81,10 @@ impl RunnerStatus {
         }
     }
 
-    pub fn should_save_logs(&self) -> bool {
-        !self.is_success() || *self == RunnerStatus::Flake
+    pub fn should_save_logs(&self, save_xfail_logs: bool) -> bool {
+        !self.is_success()
+            || *self == RunnerStatus::Flake
+            || (*self == RunnerStatus::ExpectedFail && save_xfail_logs)
     }
 
     pub fn from_deqp(status: DeqpStatus) -> RunnerStatus {

@@ -124,6 +124,11 @@ pub struct CommandLineRunOptions {
 
     #[structopt(long, help = "Enable log timestamps (sec, ms, ns)")]
     pub timestamp: Option<stderrlog::Timestamp>,
+    #[structopt(
+        long,
+        help = "Saves log files for expected failures along with new ones"
+    )]
+    pub save_xfail_logs: bool,
 }
 
 impl CommandLineRunOptions {
@@ -184,6 +189,7 @@ pub struct TestConfiguration {
     pub baseline: RunnerResults,
     pub timeout: Duration,
     pub env: HashMap<String, String>,
+    pub save_xfail_logs: bool,
 }
 
 pub trait TestCommand {

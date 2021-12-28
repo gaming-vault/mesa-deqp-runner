@@ -279,7 +279,7 @@ impl TestCommand for DeqpCommand {
         for result in deqp_results {
             let status = self.translate_result(&result, &caselist_state);
 
-            if status.should_save_logs() {
+            if status.should_save_logs(self.config.save_xfail_logs) {
                 save_log = true;
             }
 
@@ -335,7 +335,11 @@ impl TestCommand for DeqpCommand {
         // Something happens occasionally in runs (particularly with ASan) where
         // we get an -ENOENT from removing these files. We don't want to fail
         // the caselist for that if it has useful results.
-        if !results.is_empty() && results.iter().all(|x| !x.status.should_save_logs()) {
+        if !results.is_empty()
+            && results
+                .iter()
+                .all(|x| !x.status.should_save_logs(self.config.save_xfail_logs))
+        {
             if let Err(e) = std::fs::remove_file(&caselist_path)
                 .with_context(|| format!("removing caselist at {:?}", &caselist_path))
             {

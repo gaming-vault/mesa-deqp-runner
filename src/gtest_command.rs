@@ -238,7 +238,7 @@ impl TestCommand for GTestCommand {
         for result in gtest_results {
             let status = self.translate_result(&result, &caselist_state);
 
-            if status.should_save_logs() {
+            if status.should_save_logs(self.config.save_xfail_logs) {
                 save_log = true;
             }
 
