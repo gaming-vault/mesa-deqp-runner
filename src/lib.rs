@@ -22,6 +22,7 @@ use rand::seq::SliceRandom;
 use rand::SeedableRng;
 use rayon::prelude::*;
 use regex::RegexSet;
+use serde::Deserialize;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::prelude::*;
@@ -45,42 +46,69 @@ where
     Ok((s[..pos].parse()?, s[pos + 1..].parse()?))
 }
 
-#[derive(Debug, StructOpt)]
-pub struct CommandLineRunOptions {
-    #[structopt(long = "output", help = "path to output directory")]
-    pub output_dir: PathBuf,
-
+// Cross test-type CLI/toml options
+#[derive(Debug, Deserialize, StructOpt)]
+pub struct SubRunConfig {
     #[structopt(
         long,
         help = "path to baseline results (such as output/failures.csv from another run)"
     )]
+    #[serde(default)]
     pub baseline: Option<PathBuf>,
 
     #[structopt(
         long,
         help = "path to file of regexes of tests to skip running (for runtime or stability reasons)"
     )]
+    #[serde(default)]
     pub skips: Vec<PathBuf>,
+
+    #[structopt(
+        long,
+        help = "path to file of regexes of tests to assume any failures in those tests are flaky results (but still run them, for long-term status tracking)"
+    )]
+    #[serde(default)]
+    pub flakes: Vec<PathBuf>,
 
     #[structopt(
         short = "t",
         long = "include-tests",
         help = "regexes of tests to include (non-matching tests are skipped)"
     )]
+    #[serde(default)]
     pub include: Vec<String>,
-
-    #[structopt(
-        long,
-        help = "path to file of regexes of tests to assume any failures in those tests are flaky results (but still run them, for long-term status tracking)"
-    )]
-    pub flakes: Vec<PathBuf>,
 
     #[structopt(
         long,
         default_value = "60.0",
         help = "per-test timeout in floating point seconds"
     )]
+    #[serde(default)]
     pub timeout: f32,
+
+    #[structopt(long, default_value = "1", help = "Runs 1 out of every N tests.")]
+    #[serde(default)]
+    pub fraction: usize,
+
+    #[structopt(
+        long,
+        default_value = "1",
+        help = "Skips the first N-1 tests in the test list before applying --fraction (useful for running N/M fraciton of the test list across multiple devices)."
+    )]
+    #[serde(default)]
+    pub fraction_start: usize,
+}
+
+// Top-level commandline run/suite options.  Except for env, which ought to be
+// in SubRunConfig but I found hard to get matched up between toml and structopt
+// parsing.
+#[derive(Debug, StructOpt)]
+pub struct CommandLineRunOptions {
+    #[structopt(long = "output", help = "path to output directory")]
+    pub output_dir: PathBuf,
+
+    #[structopt(flatten)]
+    pub sub_config: SubRunConfig,
 
     #[structopt(
         short = "j",
@@ -89,16 +117,6 @@ pub struct CommandLineRunOptions {
         help = "Number of processes to invoke in parallel (default 0 = number of CPUs in system)"
     )]
     pub jobs: usize,
-
-    #[structopt(long, default_value = "1", help = "Runs 1 out of every N tests.")]
-    pub fraction: usize,
-
-    #[structopt(
-        long,
-        default_value = "1",
-        help = "Skips the first N-1 tests in the test list before applying --fraction (useful for running N/M fraciton of the test list across multiple devices)."
-    )]
-    pub fraction_start: usize,
 
     #[structopt(
         parse(try_from_str = parse_key_val),
@@ -147,11 +165,11 @@ impl CommandLineRunOptions {
                 .unwrap();
         }
 
-        if self.fraction < 1 {
+        if self.sub_config.fraction < 1 {
             eprintln!("--fraction must be >= 1.");
             std::process::exit(1);
         }
-        if self.fraction_start < 1 {
+        if self.sub_config.fraction_start < 1 {
             eprintln!("--fraction_start must be >= 1.");
             std::process::exit(1);
         }
@@ -162,22 +180,22 @@ impl CommandLineRunOptions {
     }
 
     pub fn baseline(&self) -> Result<RunnerResults> {
-        read_baseline(self.baseline.as_ref())
+        read_baseline(self.sub_config.baseline.as_ref())
     }
 
     pub fn skips_regex(&self) -> Result<RegexSet> {
-        parse_regex_set(read_lines(&self.skips)?).context("compiling skips regexes")
+        parse_regex_set(read_lines(&self.sub_config.skips)?).context("compiling skips regexes")
     }
 
     pub fn flakes_regex(&self) -> Result<RegexSet> {
-        parse_regex_set(read_lines(&self.flakes)?).context("compiling flakes regexes")
+        parse_regex_set(read_lines(&self.sub_config.flakes)?).context("compiling flakes regexes")
     }
 
     pub fn includes_regex(&self) -> Result<RegexSet> {
-        if self.include.is_empty() {
+        if self.sub_config.include.is_empty() {
             RegexSet::new(vec![""]).context("compiling all-tests include RE")
         } else {
-            parse_regex_set(&self.include).context("compiling include filters")
+            parse_regex_set(&self.sub_config.include).context("compiling include filters")
         }
     }
 }
@@ -200,7 +218,7 @@ impl TestConfiguration {
             skips: run.skips_regex()?,
             flakes: run.flakes_regex()?,
             baseline: run.baseline()?,
-            timeout: Duration::from_secs_f32(run.timeout),
+            timeout: Duration::from_secs_f32(run.sub_config.timeout),
             env: run.env.clone().into_iter().collect(),
             save_xfail_logs: run.save_xfail_logs,
         })

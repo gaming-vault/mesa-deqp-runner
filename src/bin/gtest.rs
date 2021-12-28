@@ -73,8 +73,8 @@ fn main() -> Result<()> {
             let tests = gtest
                 .list_tests()?
                 .into_iter()
-                .skip(run.common.fraction_start - 1)
-                .step_by(run.common.fraction)
+                .skip(run.common.sub_config.fraction_start - 1)
+                .step_by(run.common.sub_config.fraction)
                 .filter(|x| include_filter.is_match(x.name()))
                 .collect();
 

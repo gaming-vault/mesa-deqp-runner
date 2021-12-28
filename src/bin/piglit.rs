@@ -86,8 +86,8 @@ fn main() -> Result<()> {
                 parse_piglit_xml(&run.piglit_folder, &run.profile, run.process_isolation)
                     .with_context(|| format!("reading piglit profile '{}'", &run.profile))?
                     .into_iter()
-                    .skip(run.common.fraction_start - 1)
-                    .step_by(run.common.fraction)
+                    .skip(run.common.sub_config.fraction_start - 1)
+                    .step_by(run.common.sub_config.fraction)
                     .filter(|x| include_filter.is_match(x.name()))
                     .collect();
 

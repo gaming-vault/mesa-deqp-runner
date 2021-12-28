@@ -3,7 +3,7 @@ use deqp_runner::deqp_command::DeqpCommand;
 use deqp_runner::mock_deqp::{mock_deqp, MockDeqp};
 use deqp_runner::{
     parallel_test, parse_regex_set, process_results, read_baseline, read_lines,
-    CommandLineRunOptions, RunnerResults, TestCase, TestCommand,
+    CommandLineRunOptions, RunnerResults, SubRunConfig, TestCase, TestCommand,
 };
 use deqp_runner::{JunitGeneratorOptions, TestConfiguration};
 use log::*;
@@ -143,35 +143,17 @@ struct DeqpConfig {
 
     caselists: Vec<PathBuf>,
 
-    #[serde(default)]
-    skips: Vec<PathBuf>,
-
-    #[serde(default)]
-    flakes: Vec<PathBuf>,
-
-    #[serde(default)]
-    baseline: Option<PathBuf>,
-
-    #[serde(default)]
-    include: Vec<String>,
+    #[serde(flatten)]
+    pub sub_config: SubRunConfig,
 
     #[serde(default)]
     deqp_args: Vec<String>,
-
-    #[serde(default)]
-    timeout: f32,
 
     #[serde(default)]
     min_tests_per_group: usize,
 
     #[serde(default)]
     tests_per_group: usize,
-
-    #[serde(default)]
-    fraction: usize,
-
-    #[serde(default)]
-    fraction_start: usize,
 
     #[serde(default)]
     env: HashMap<String, String>,
@@ -198,10 +180,10 @@ impl DeqpConfig {
             args: self.deqp_args.clone(),
             config: TestConfiguration {
                 output_dir: output_dir.to_path_buf(),
-                skips: parse_regex_set(read_lines(&self.skips)?)?,
-                flakes: parse_regex_set(read_lines(&self.flakes)?)?,
-                baseline: read_baseline(self.baseline.as_ref())?,
-                timeout: Duration::from_secs_f32(self.timeout),
+                skips: parse_regex_set(read_lines(&self.sub_config.skips)?)?,
+                flakes: parse_regex_set(read_lines(&self.sub_config.flakes)?)?,
+                baseline: read_baseline(self.sub_config.baseline.as_ref())?,
+                timeout: Duration::from_secs_f32(self.sub_config.timeout),
                 env: self.env.clone(),
                 save_xfail_logs,
             },
@@ -223,9 +205,10 @@ impl DeqpConfig {
         let rayon_threads = rayon::current_num_threads();
 
         let mut include_filters = Vec::new();
-        if !self.include.is_empty() {
-            include_filters
-                .push(parse_regex_set(&self.include).context("compiling include filters")?);
+        if !self.sub_config.include.is_empty() {
+            include_filters.push(
+                parse_regex_set(&self.sub_config.include).context("compiling include filters")?,
+            );
         }
         if !filters.is_empty() {
             include_filters.push(parse_regex_set(filters).context("compiling include filters")?);
@@ -234,8 +217,8 @@ impl DeqpConfig {
         let test_names: Vec<TestCase> = read_lines(&self.caselists)?
             .into_iter()
             .map(TestCase::Deqp)
-            .skip(self.fraction_start - 1)
-            .step_by(self.fraction)
+            .skip(self.sub_config.fraction_start - 1)
+            .step_by(self.sub_config.fraction)
             .filter(|test| include_filters.iter().all(|x| x.is_match(test.name())))
             .collect::<Vec<TestCase>>();
 
@@ -336,15 +319,9 @@ fn main() -> Result<()> {
                 deqp: run.deqp,
                 deqp_args: run.deqp_args,
                 caselists: run.caselist,
-                baseline: run.common.baseline,
-                include: run.common.include,
-                timeout: run.common.timeout,
-                skips: run.common.skips,
-                flakes: run.common.flakes,
+                sub_config: run.common.sub_config,
                 tests_per_group: run.tests_per_group,
                 min_tests_per_group: run.min_tests_per_group,
-                fraction_start: run.common.fraction_start,
-                fraction: run.common.fraction,
                 env: run.common.env.into_iter().collect(),
                 prefix: "".to_owned(),
                 renderer_check: run.renderer_check,
@@ -373,37 +350,37 @@ fn main() -> Result<()> {
                 if config.tests_per_group == 0 {
                     config.tests_per_group = 500;
                 }
-                if config.fraction == 0 {
-                    config.fraction = 1;
+                if config.sub_config.fraction == 0 {
+                    config.sub_config.fraction = 1;
                 }
-                if config.fraction_start == 0 {
-                    config.fraction_start = 1;
-                }
-
-                for f in &suite.common.skips {
-                    config.skips.push(f.clone());
+                if config.sub_config.fraction_start == 0 {
+                    config.sub_config.fraction_start = 1;
                 }
 
-                for f in &suite.common.flakes {
-                    config.flakes.push(f.clone());
+                for f in &suite.common.sub_config.skips {
+                    config.sub_config.skips.push(f.clone());
                 }
 
-                if let Some(run_baseline) = suite.common.baseline.as_ref() {
-                    if config.baseline.is_some() {
+                for f in &suite.common.sub_config.flakes {
+                    config.sub_config.flakes.push(f.clone());
+                }
+
+                if let Some(run_baseline) = suite.common.sub_config.baseline.as_ref() {
+                    if config.sub_config.baseline.is_some() {
                         eprintln!(
                             "baseline may only be set on either the command line or per-deqp."
                         );
                         std::process::exit(1);
                     }
-                    config.baseline = Some(run_baseline.clone());
+                    config.sub_config.baseline = Some(run_baseline.clone());
                 }
 
                 // Apply global fraction to the suite's internal fraction.
-                config.fraction *= suite.common.fraction;
-                config.fraction_start += suite.common.fraction_start - 1;
+                config.sub_config.fraction *= suite.common.sub_config.fraction;
+                config.sub_config.fraction_start += suite.common.sub_config.fraction_start - 1;
 
-                if config.timeout == 0.0 {
-                    config.timeout = 60.0;
+                if config.sub_config.timeout == 0.0 {
+                    config.sub_config.timeout = 60.0;
                 }
 
                 for (var, data) in &suite.common.env {
@@ -424,7 +401,7 @@ fn main() -> Result<()> {
 
             let mut test_groups = Vec::new();
             for (config, deqp) in configs.iter().zip(deqp.iter()) {
-                let mut groups = config.test_groups(deqp, &suite.common.include)?;
+                let mut groups = config.test_groups(deqp, &suite.common.sub_config.include)?;
                 test_groups.append(&mut groups);
             }
 
