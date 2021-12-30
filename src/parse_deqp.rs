@@ -51,6 +51,12 @@ pub struct DeqpTestResult {
     pub duration: Duration,
 }
 
+#[derive(Debug)]
+pub struct DeqpCaselistResult {
+    pub results: Vec<DeqpTestResult>,
+    pub stdout: Vec<String>,
+}
+
 // For comparing equality, we ignore the test runtime (particularly of use for the unit tests )
 impl PartialEq for DeqpTestResult {
     fn eq(&self, other: &Self) -> bool {
@@ -58,7 +64,7 @@ impl PartialEq for DeqpTestResult {
     }
 }
 
-pub fn parse_deqp_results<B>(deqp_output: B) -> Result<Vec<DeqpTestResult>>
+pub fn parse_deqp_results<B>(deqp_output: B) -> Result<DeqpCaselistResult>
 where
     B: Read,
 {
@@ -69,6 +75,7 @@ where
         static ref STATUS_RE: Regex = Regex::new("^  (\\S*) \\(.*\\)").unwrap();
     }
 
+    let mut stdout: Vec<String> = Vec::new();
     let mut results = Vec::new();
 
     for line in deqp_output.lines() {
@@ -82,13 +89,16 @@ where
                             status: DeqpStatus::Timeout,
                             duration: time.elapsed(),
                         });
-                        return Ok(results);
+                        return Ok(DeqpCaselistResult { results, stdout });
                     }
                 }
 
                 return Err(e).context("Reading from dEQP");
             }
         };
+
+        stdout.push(line);
+        let line = stdout.last().unwrap();
 
         if let Some((ref name, time)) = current_test {
             if let Some(cap) = STATUS_RE.captures(&line) {
@@ -113,13 +123,13 @@ where
         });
     }
 
-    Ok(results)
+    Ok(DeqpCaselistResult { results, stdout })
 }
 
 pub fn parse_deqp_results_with_timeout<B>(
     deqp_output: B,
     timeout: Duration,
-) -> Result<Vec<DeqpTestResult>>
+) -> Result<DeqpCaselistResult>
 where
     B: Read + std::os::unix::io::AsRawFd,
 {
@@ -189,7 +199,7 @@ Test run totals:
   Waived:        0/6 (0.0%)";
 
         assert_eq!(
-            parse_deqp_results(&mut output.as_bytes()).unwrap(),
+            parse_deqp_results(&mut output.as_bytes()).unwrap().results,
             vec![
                 result("dEQP-GLES2.test.p", DeqpStatus::Pass),
                 result("dEQP-GLES2.test.f", DeqpStatus::Fail),
@@ -224,7 +234,7 @@ Test run totals:
   Waived:        0/0 (0.0%)";
 
         assert_eq!(
-            parse_deqp_results(&mut output.as_bytes()).unwrap(),
+            parse_deqp_results(&mut output.as_bytes()).unwrap().results,
             Vec::new()
         );
     }
@@ -241,7 +251,7 @@ Test case 'dEQP-GLES2.test.p'..
 Test case 'dEQP-GLES2.test.c'..";
 
         assert_eq!(
-            parse_deqp_results(&mut output.as_bytes()).unwrap(),
+            parse_deqp_results(&mut output.as_bytes()).unwrap().results,
             vec![
                 result("dEQP-GLES2.test.p", DeqpStatus::Pass),
                 result("dEQP-GLES2.test.c", DeqpStatus::Crash),
@@ -276,7 +286,7 @@ Test case 'dEQP-GLES2.test.parens'..
   NotSupported (Test requires GL_MAX_VERTEX_SHADER_STORAGE_BLOCKS (0) >= 0)'..";
 
         assert_eq!(
-            parse_deqp_results(&mut output.as_bytes()).unwrap(),
+            parse_deqp_results(&mut output.as_bytes()).unwrap().results,
             vec![result("dEQP-GLES2.test.parens", DeqpStatus::NotSupported),]
         );
     }
@@ -315,7 +325,8 @@ Test case 'dEQP-GLES2.test.t'..
         assert_eq!(
             parse_deqp_results_with_timeout(stdout, Duration::new(0, 100_000_000))
                 .context("parsing results")
-                .unwrap(),
+                .unwrap()
+                .results,
             vec![
                 result("dEQP-GLES2.test.p", DeqpStatus::Pass),
                 result("dEQP-GLES2.test.t", DeqpStatus::Timeout),
@@ -328,7 +339,8 @@ Test case 'dEQP-GLES2.test.t'..
     #[test]
     fn parse_turnip_stdout_mixup() -> Result<()> {
         let output = include_bytes!("../resources/test/turnip-stdout-mixup.txt");
-        let results = parse_deqp_results(&mut output.as_ref())?;
+        let caselist_results = parse_deqp_results(&mut output.as_ref())?;
+        let results = caselist_results.results;
 
         for result in &results {
             // Make sure parsing didn't mix up our stdout with some other lines.

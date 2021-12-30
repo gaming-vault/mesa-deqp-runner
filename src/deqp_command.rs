@@ -217,7 +217,8 @@ impl TestCommand for DeqpCommand {
             caselist_state.caselist_id, caselist_state.run_id
         );
 
-        let mut child = Command::new(&self.deqp)
+        let mut command = Command::new(&self.deqp);
+        command
             .current_dir(self.deqp.parent().unwrap_or_else(|| Path::new("/")))
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -227,28 +228,37 @@ impl TestCommand for DeqpCommand {
             // otherwise fills the logs with warnings about GL errors that are
             // thrown (you're running deqp!  Of course it makes GL errors!)
             .env("MESA_DEBUG", "silent")
-            .envs(self.config.env.iter())
+            .envs(self.config.env.iter());
+
+        let command_line = format!("{:?}", command);
+
+        let mut child = command
             .spawn()
             .with_context(|| format!("Failed to spawn {}", &self.deqp.display()))?;
 
         let stdout = child.stdout.take().context("opening stdout")?;
-        let deqp_results = parse_deqp_results_with_timeout(stdout, self.config.timeout);
+        let caselist_results = parse_deqp_results_with_timeout(stdout, self.config.timeout);
 
         // The child should have run to completion based on parse_deqp_results() consuming its output,
         // but if we had a timeout or parse failure then we want to kill this run.
         let _ = child.kill();
 
         // Make sure we reap the child process.
-        child.wait().context("waiting for child")?;
+        let child_status = child.wait().context("waiting for child")?;
 
-        let mut deqp_results = deqp_results.context("parsing results")?;
+        let caselist_results = caselist_results.context("parsing results")?;
+        let mut deqp_results = caselist_results.results;
 
         for result in &mut deqp_results {
             result.name = format!("{}{}", self.prefix, result.name);
         }
 
-        let stderr = BufReader::new(child.stderr.as_mut().context("opening stderr")?);
-        for line in stderr.lines().flatten() {
+        let stderr: Vec<String> = BufReader::new(child.stderr.as_mut().context("opening stderr")?)
+            .lines()
+            .flatten()
+            .collect();
+
+        for line in &stderr {
             // If the driver has ASan enabled and it detected leaks, then mark
             // all the tests in the caselist as failed (since we don't know who
             // to assign the failure to).
@@ -264,9 +274,14 @@ impl TestCommand for DeqpCommand {
             error!("dEQP error: {}", line);
         }
 
+        let mut save_log = false;
         let mut results: Vec<RunnerResult> = Vec::new();
         for result in deqp_results {
             let status = self.translate_result(&result, &caselist_state);
+
+            if status.should_save_logs() {
+                save_log = true;
+            }
 
             if !status.is_success() {
                 if let Err(e) =
@@ -275,12 +290,46 @@ impl TestCommand for DeqpCommand {
                     warn!("Failed to extract QPA resuls: {}", e)
                 }
             }
+
             results.push(RunnerResult {
                 test: result.name,
                 status,
                 duration: result.duration,
                 subtest: false,
             });
+        }
+
+        if save_log {
+            let stdout = caselist_results.stdout;
+
+            let log_path = self
+                .caselist_file_path(&caselist_state, "log")
+                .context("log path")?;
+
+            let mut file = File::create(log_path).context("opening log file")?;
+
+            fn write_output(file: &mut File, name: &str, out: &[String]) -> Result<()> {
+                if out.is_empty() {
+                    writeln!(file, "{}: (empty)", name)?;
+                } else {
+                    writeln!(file, "{}:", name)?;
+                    writeln!(file, "-------")?;
+                    for line in out {
+                        writeln!(file, "{}", line)?;
+                    }
+                }
+                Ok(())
+            }
+
+            // Use a closure to wrap all the try operator paths with one .context().
+            || -> Result<()> {
+                writeln!(file, "command: {}", command_line)?;
+                writeln!(file, "exit status: {}", child_status)?;
+                write_output(&mut file, "stdout", &stdout)?;
+                write_output(&mut file, "stderr", &stderr)?;
+                Ok(())
+            }()
+            .context("writing log file")?;
         }
 
         // Something happens occasionally in runs (particularly with ASan) where
@@ -311,7 +360,7 @@ impl TestCommand for DeqpCommand {
         // This is the same as run() did, so we should be safe to unwrap.
         let qpa_path = self.config.output_dir.join(
             format!(
-                "c{}.r{}.caselist.txt",
+                "c{}.r{}.log",
                 caselist_state.caselist_id, caselist_state.run_id
             )
             .as_str(),
