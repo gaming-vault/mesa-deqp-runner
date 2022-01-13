@@ -15,7 +15,6 @@ use std::process::{Command, Stdio};
 pub struct PiglitCommand {
     pub config: TestConfiguration,
     pub piglit_folder: PathBuf,
-    pub profile: String,
 }
 
 #[derive(Debug, Eq, PartialEq, Clone)]

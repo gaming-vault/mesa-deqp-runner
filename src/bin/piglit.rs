@@ -99,7 +99,6 @@ fn main() -> Result<()> {
 
             let deqp = PiglitCommand {
                 piglit_folder: run.piglit_folder,
-                profile: run.profile,
                 config: TestConfiguration::from_cli(&run.common)?,
             };
             let results =
