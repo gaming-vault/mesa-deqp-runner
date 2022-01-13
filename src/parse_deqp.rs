@@ -64,10 +64,7 @@ impl PartialEq for DeqpTestResult {
     }
 }
 
-pub fn parse_deqp_results<B>(deqp_output: B) -> Result<DeqpCaselistResult>
-where
-    B: Read,
-{
+pub fn parse_deqp_results(deqp_output: impl Read) -> Result<DeqpCaselistResult> {
     let deqp_output = BufReader::new(deqp_output);
     let mut current_test: Option<(String, Instant)> = None;
     lazy_static! {
@@ -126,13 +123,10 @@ where
     Ok(DeqpCaselistResult { results, stdout })
 }
 
-pub fn parse_deqp_results_with_timeout<B>(
-    deqp_output: B,
+pub fn parse_deqp_results_with_timeout(
+    deqp_output: impl Read + std::os::unix::io::AsRawFd,
     timeout: Duration,
-) -> Result<DeqpCaselistResult>
-where
-    B: Read + std::os::unix::io::AsRawFd,
-{
+) -> Result<DeqpCaselistResult> {
     parse_deqp_results(TimeoutReader::new(deqp_output, timeout))
 }
 

@@ -535,15 +535,10 @@ fn results_collection<W: Write>(
 
 // Splits the list of tests to groups and parallelize them across all cores, collecting results in
 // a separate thread
-pub fn parallel_test<W>(
-    status_output: W,
+pub fn parallel_test(
+    status_output: impl Write + Sync + Send,
     test_groups: Vec<(&dyn TestCommand, Vec<TestCase>)>,
-) -> Result<RunnerResults>
-where
-    W: Write,
-    W: Sync,
-    W: Send,
-{
+) -> Result<RunnerResults> {
     let test_count = test_groups.iter().map(|x| x.1.len() as u32).sum();
 
     let mut run_results = RunnerResults::new();
@@ -594,10 +589,7 @@ where
     .context("Parsing regex set")
 }
 
-pub fn read_lines<P, I: IntoIterator<Item = P>>(files: I) -> Result<Vec<String>>
-where
-    P: AsRef<Path>,
-{
+pub fn read_lines<I: IntoIterator<Item = impl AsRef<Path>>>(files: I) -> Result<Vec<String>> {
     let mut lines: Vec<String> = Vec::new();
 
     for path in files {

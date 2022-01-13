@@ -67,10 +67,7 @@ impl PartialEq for PiglitTestResult {
     }
 }
 
-pub fn parse_piglit_results<B>(piglit_output: B) -> PiglitTestResult
-where
-    B: Read,
-{
+pub fn parse_piglit_results(piglit_output: impl Read) -> PiglitTestResult {
     let piglit_output = BufReader::new(piglit_output);
 
     // We only parse the final result, not any subtests, as we don't have a
@@ -152,10 +149,10 @@ where
     }
 }
 
-pub fn parse_piglit_results_with_timeout<B>(deqp_output: B, timeout: Duration) -> PiglitTestResult
-where
-    B: Read + std::os::unix::io::AsRawFd,
-{
+pub fn parse_piglit_results_with_timeout(
+    deqp_output: impl Read + std::os::unix::io::AsRawFd,
+    timeout: Duration,
+) -> PiglitTestResult {
     parse_piglit_results(TimeoutReader::new(deqp_output, timeout))
 }
 

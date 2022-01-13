@@ -65,10 +65,7 @@ impl GTestResults {
     }
 }
 
-pub fn parse_gtest_results<B>(gtest_output: B) -> Result<GTestResults>
-where
-    B: Read,
-{
+pub fn parse_gtest_results(gtest_output: impl Read) -> Result<GTestResults> {
     let gtest_output = BufReader::new(gtest_output);
     let mut current_test: Option<(String, Instant)> = None;
     lazy_static! {
@@ -125,13 +122,10 @@ where
     Ok(results)
 }
 
-pub fn parse_gtest_results_with_timeout<B>(
-    gtest_output: B,
+pub fn parse_gtest_results_with_timeout(
+    gtest_output: impl Read + std::os::unix::io::AsRawFd,
     timeout: Duration,
-) -> Result<GTestResults>
-where
-    B: Read + std::os::unix::io::AsRawFd,
-{
+) -> Result<GTestResults> {
     parse_gtest_results(TimeoutReader::new(gtest_output, timeout))
 }
 

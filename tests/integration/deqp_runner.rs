@@ -144,28 +144,19 @@ impl DeqpMock {
         self
     }
 
-    pub fn with_baseline<S>(&mut self, data: S) -> &mut DeqpMock
-    where
-        S: AsRef<str>,
-    {
+    pub fn with_baseline(&mut self, data: impl AsRef<str>) -> &mut DeqpMock {
         self.baselines
             .push(tempfile(data).context("writing baseline").unwrap());
         self
     }
 
-    pub fn with_skips<S>(&mut self, data: S) -> &mut DeqpMock
-    where
-        S: AsRef<str>,
-    {
+    pub fn with_skips(&mut self, data: impl AsRef<str>) -> &mut DeqpMock {
         self.skips
             .push(tempfile(data).context("writing skips").unwrap());
         self
     }
 
-    pub fn with_flakes<S>(&mut self, data: S) -> &mut DeqpMock
-    where
-        S: AsRef<str>,
-    {
+    pub fn with_flakes(&mut self, data: impl AsRef<str>) -> &mut DeqpMock {
         self.flakes
             .push(tempfile(data).context("writing flakes").unwrap());
         self
