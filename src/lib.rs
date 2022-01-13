@@ -239,14 +239,11 @@ impl TestConfiguration {
     }
 }
 
-pub trait TestCommand {
+pub trait TestCommand: Send + Sync {
     fn config(&self) -> &TestConfiguration;
 
-    fn run<S: AsRef<TestCase>, I: IntoIterator<Item = S>>(
-        &self,
-        caselist_state: &CaselistState,
-        tests: I,
-    ) -> Result<Vec<RunnerResult>>;
+    fn run(&self, caselist_state: &CaselistState, tests: &[&TestCase])
+        -> Result<Vec<RunnerResult>>;
 
     fn see_more(&self, _name: &str, _caselist_state: &CaselistState) -> String {
         "".to_string()
@@ -264,8 +261,8 @@ pub trait TestCommand {
         &self.config().baseline
     }
 
-    fn baseline_status<S: AsRef<str>>(&self, test: S) -> Option<RunnerStatus> {
-        self.baseline().tests.get(test.as_ref()).map(|x| x.status)
+    fn baseline_status(&self, test: &str) -> Option<RunnerStatus> {
+        self.baseline().tests.get(test).map(|x| x.status)
     }
 
     fn translate_result(
@@ -308,7 +305,7 @@ pub trait TestCommand {
         caselist.sort_by(|x, y| x.name().cmp(y.name()));
 
         caselist_state.run_id += 1;
-        let mut results = self.run(&caselist_state, &caselist)?;
+        let mut results = self.run(&caselist_state, caselist.as_slice())?;
         // If we made no more progress on the whole caselist,
         // then dEQP doesn't know about some of our tests and they'll report Missing.
         if results.is_empty() {
@@ -321,7 +318,7 @@ pub trait TestCommand {
         // to see if we get the same results, and mark any changing results as flaky tests.
         if results.iter().any(|x| !x.status.is_success()) {
             caselist_state.run_id += 1;
-            let retest_results = self.run(&caselist_state, &caselist)?;
+            let retest_results = self.run(&caselist_state, caselist.as_slice())?;
             for pair in results.iter_mut().zip(retest_results.iter()) {
                 if pair.0.status != pair.1.status {
                     pair.0.status = RunnerStatus::Flake;
@@ -332,15 +329,11 @@ pub trait TestCommand {
         Ok(results)
     }
 
-    fn process_caselist<S: AsRef<TestCase>, I: IntoIterator<Item = S>>(
-        &self,
-        tests: I,
-        caselist_id: u32,
-    ) -> Result<Vec<RunnerResult>> {
+    fn process_caselist(&self, tests: &[TestCase], caselist_id: u32) -> Result<Vec<RunnerResult>> {
         let mut caselist_results: Vec<RunnerResult> = Vec::new();
         let mut remaining_tests = Vec::new();
         for test in tests {
-            let test = test.as_ref().clone();
+            let test = test.clone();
             if self.skip_test(format!("{}{}", self.prefix(), &test.name()).as_str()) {
                 caselist_results.push(RunnerResult {
                     test: format!("{}{}", self.prefix(), test.name()),
@@ -410,7 +403,10 @@ pub trait TestCommand {
         mut tests: Vec<TestCase>,
         tests_per_group: usize,
         min_tests_per_group: usize,
-    ) -> Result<Vec<(&Self, Vec<TestCase>)>> {
+    ) -> Result<Vec<(&dyn TestCommand, Vec<TestCase>)>>
+    where
+        Self: Sized,
+    {
         if tests_per_group < 1 {
             bail!("tests_per_group must be >= 1.");
         }
@@ -438,7 +434,7 @@ pub trait TestCommand {
         // Make test groups of tests_per_group() (512) tests, or if
         // min_tests_per_group() is lower than that, then 1/32nd of the
         // remaining tests down to that limit.
-        let mut test_groups: Vec<(&Self, Vec<TestCase>)> = Vec::new();
+        let mut test_groups: Vec<(&dyn TestCommand, Vec<TestCase>)> = Vec::new();
         let mut remaining = tests.len();
         while remaining != 0 {
             let min = usize::min(min_tests_per_group, remaining);
@@ -539,13 +535,11 @@ fn results_collection<W: Write>(
 
 // Splits the list of tests to groups and parallelize them across all cores, collecting results in
 // a separate thread
-pub fn parallel_test<D, W>(
+pub fn parallel_test<W>(
     status_output: W,
-    test_groups: Vec<(&D, Vec<TestCase>)>,
+    test_groups: Vec<(&dyn TestCommand, Vec<TestCase>)>,
 ) -> Result<RunnerResults>
 where
-    D: TestCommand,
-    D: Sync,
     W: Write,
     W: Sync,
     W: Send,
@@ -572,7 +566,7 @@ where
             .enumerate()
             .par_bridge()
             .try_for_each_with(sender, |sender, (i, (deqp, tests))| {
-                sender.send(deqp.process_caselist(tests, i as u32))
+                sender.send(deqp.process_caselist(&tests, i as u32))
             })
             .unwrap();
 

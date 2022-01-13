@@ -162,25 +162,21 @@ impl GTestCommand {
 }
 
 impl TestCommand for GTestCommand {
-    fn run<S: AsRef<TestCase>, I: IntoIterator<Item = S>>(
+    fn run(
         &self,
         caselist_state: &CaselistState,
-        tests: I,
+        tests: &[&TestCase],
     ) -> Result<Vec<RunnerResult>> {
-        let mut tests_iter = tests.into_iter();
+        let mut tests_iter = tests.iter();
 
         let mut tests_arg = format!(
             "--gtest_filter={}",
-            tests_iter
-                .next()
-                .context("getting first test")?
-                .as_ref()
-                .name()
+            tests_iter.next().context("getting first test")?.name()
         );
 
         for test in tests_iter {
             tests_arg.push(':');
-            tests_arg.push_str(test.as_ref().name());
+            tests_arg.push_str(test.name());
         }
 
         let mut command = Command::new(&self.bin);

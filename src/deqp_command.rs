@@ -18,7 +18,7 @@ pub struct DeqpCommand {
     pub prefix: String,
 }
 
-fn write_caselist_file(filename: &Path, tests: &[TestCase]) -> Result<()> {
+fn write_caselist_file(filename: &Path, tests: &[&TestCase]) -> Result<()> {
     let file = File::create(filename)
         .with_context(|| format!("creating temp caselist file {}", filename.display()))?;
     let mut file = BufWriter::new(file);
@@ -165,10 +165,10 @@ impl DeqpCommand {
 }
 
 impl TestCommand for DeqpCommand {
-    fn run<S: AsRef<TestCase>, I: IntoIterator<Item = S>>(
+    fn run(
         &self,
         caselist_state: &CaselistState,
-        tests_o: I,
+        tests_o: &[&TestCase],
     ) -> Result<Vec<RunnerResult>> {
         let caselist_path = self
             .caselist_file_path(&caselist_state, "caselist.txt")
@@ -183,12 +183,12 @@ impl TestCommand for DeqpCommand {
             .context("cache path")?
             .join(format!("t{}.shader_cache", thread_id::get()));
 
-        let mut tests: Vec<TestCase> = Vec::new();
+        let mut tests: Vec<&TestCase> = Vec::new();
         for test in tests_o {
-            tests.push(test.as_ref().clone());
+            tests.push(test);
         }
 
-        write_caselist_file(&caselist_path, &tests).context("writing caselist file")?;
+        write_caselist_file(&caselist_path, tests.as_slice()).context("writing caselist file")?;
 
         let mut args: Vec<String> = Vec::new();
 

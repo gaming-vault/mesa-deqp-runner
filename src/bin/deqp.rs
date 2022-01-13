@@ -186,7 +186,7 @@ impl DeqpTomlConfig {
         &self,
         deqp: &'d DeqpCommand,
         filters: &[String],
-    ) -> Result<Vec<(&'d DeqpCommand, Vec<TestCase>)>> {
+    ) -> Result<Vec<(&'d dyn TestCommand, Vec<TestCase>)>> {
         if self.deqp_config.tests_per_group < 1 {
             eprintln!("tests_per_group must be >= 1.");
             std::process::exit(1);

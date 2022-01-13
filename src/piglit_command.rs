@@ -26,15 +26,13 @@ pub struct PiglitTest {
 }
 
 impl TestCommand for PiglitCommand {
-    fn run<S: AsRef<TestCase>, I: IntoIterator<Item = S>>(
+    fn run(
         &self,
         caselist_state: &CaselistState,
-        tests: I,
+        tests: &[&TestCase],
     ) -> Result<Vec<RunnerResult>> {
         let mut bin_path = self.piglit_folder.clone();
         bin_path.push("bin");
-
-        let tests: Vec<TestCase> = tests.into_iter().map(|x| x.as_ref().clone()).collect();
 
         // We only run one piglit command in a test group.  This means that
         // flake detection doesn't have to run irrelevant tests, and makes our
