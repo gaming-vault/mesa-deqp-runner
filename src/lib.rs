@@ -47,7 +47,7 @@ where
 }
 
 // Cross test-type CLI/toml options
-#[derive(Debug, Deserialize, StructOpt)]
+#[derive(Clone, Debug, Deserialize, StructOpt)]
 pub struct SubRunConfig {
     #[structopt(
         long,
@@ -213,13 +213,27 @@ pub struct TestConfiguration {
 
 impl TestConfiguration {
     pub fn from_cli(run: &CommandLineRunOptions) -> Result<TestConfiguration> {
+        TestConfiguration::from_suite_config(
+            &run,
+            &run.sub_config,
+            &run.env.clone().into_iter().collect(),
+        )
+    }
+
+    pub fn from_suite_config(
+        run: &CommandLineRunOptions,
+        sub_config: &SubRunConfig,
+        env: &HashMap<String, String>,
+    ) -> Result<TestConfiguration> {
         Ok(TestConfiguration {
-            output_dir: run.output_dir.clone(),
-            skips: run.skips_regex()?,
-            flakes: run.flakes_regex()?,
-            baseline: run.baseline()?,
-            timeout: Duration::from_secs_f32(run.sub_config.timeout),
-            env: run.env.clone().into_iter().collect(),
+            output_dir: run.output_dir.to_path_buf(),
+            skips: parse_regex_set(read_lines(&sub_config.skips)?)
+                .context("compiling skips regexes")?,
+            flakes: parse_regex_set(read_lines(&sub_config.flakes)?)
+                .context("compiling flakes regexes")?,
+            baseline: read_baseline(sub_config.baseline.as_ref())?,
+            timeout: Duration::from_secs_f32(sub_config.timeout),
+            env: env.clone(),
             save_xfail_logs: run.save_xfail_logs,
         })
     }

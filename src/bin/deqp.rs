@@ -2,16 +2,15 @@ use anyhow::{Context, Result};
 use deqp_runner::deqp_command::DeqpCommand;
 use deqp_runner::mock_deqp::{mock_deqp, MockDeqp};
 use deqp_runner::{
-    parallel_test, parse_regex_set, process_results, read_baseline, read_lines,
-    CommandLineRunOptions, RunnerResults, SubRunConfig, TestCase, TestCommand,
+    parallel_test, parse_regex_set, process_results, read_lines, CommandLineRunOptions,
+    RunnerResults, SubRunConfig, TestCase, TestCommand,
 };
 use deqp_runner::{JunitGeneratorOptions, TestConfiguration};
 use log::*;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::fs::File;
-use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::path::PathBuf;
 use structopt::StructOpt;
 
 #[derive(Debug, StructOpt)]
@@ -171,22 +170,13 @@ struct DeqpTomlConfig {
 impl DeqpTomlConfig {
     fn deqp(
         &self,
-        output_dir: &Path,
+        run: &CommandLineRunOptions,
         qpa_to_xml: Option<PathBuf>,
-        save_xfail_logs: bool,
     ) -> Result<DeqpCommand> {
         Ok(DeqpCommand {
             deqp: self.deqp.clone(),
             args: self.deqp_config.deqp_args.clone(),
-            config: TestConfiguration {
-                output_dir: output_dir.to_path_buf(),
-                skips: parse_regex_set(read_lines(&self.sub_config.skips)?)?,
-                flakes: parse_regex_set(read_lines(&self.sub_config.flakes)?)?,
-                baseline: read_baseline(self.sub_config.baseline.as_ref())?,
-                timeout: Duration::from_secs_f32(self.sub_config.timeout),
-                env: self.env.clone(),
-                save_xfail_logs,
-            },
+            config: TestConfiguration::from_suite_config(&run, &self.sub_config, &self.env)?,
             qpa_to_xml,
             prefix: self.prefix.to_owned(),
         })
@@ -322,16 +312,12 @@ fn main() -> Result<()> {
             let config = DeqpTomlConfig {
                 deqp: run.deqp,
                 caselists: run.caselist,
-                sub_config: run.common.sub_config,
+                sub_config: run.common.sub_config.clone(),
                 deqp_config: run.deqp_config,
-                env: run.common.env.into_iter().collect(),
+                env: run.common.env.iter().cloned().collect(),
                 prefix: "".to_owned(),
             };
-            let deqp = config.deqp(
-                &run.common.output_dir,
-                run.testlog_to_xml,
-                run.common.save_xfail_logs,
-            )?;
+            let deqp = config.deqp(&run.common, run.testlog_to_xml)?;
 
             let results = parallel_test(std::io::stdout(), config.test_groups(&deqp, &[])?)?;
             process_results(&results, &run.common.output_dir, run.common.summary_limit)?;
@@ -392,11 +378,7 @@ fn main() -> Result<()> {
 
             let mut deqp = Vec::new();
             for config in &configs {
-                deqp.push(config.deqp(
-                    &suite.common.output_dir,
-                    suite.testlog_to_xml.clone(),
-                    suite.common.save_xfail_logs,
-                )?);
+                deqp.push(config.deqp(&suite.common, suite.testlog_to_xml.clone())?);
             }
 
             let mut test_groups = Vec::new();
