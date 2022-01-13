@@ -231,7 +231,9 @@ impl TestCommand for PiglitCommand {
             });
         }
 
-        if translated_result.should_save_logs(self.config.save_xfail_logs) {
+        if translated_result.should_save_logs(self.config.save_xfail_logs)
+            || test.name.contains("glinfo")
+        {
             let mut file = File::create(log_path).context("opening log file")?;
 
             fn write_output(file: &mut File, name: &str, out: &[String]) -> Result<()> {
