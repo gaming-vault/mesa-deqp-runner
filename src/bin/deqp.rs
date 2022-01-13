@@ -1,6 +1,7 @@
 use anyhow::{Context, Result};
 use deqp_runner::deqp_command::DeqpCommand;
 use deqp_runner::mock_deqp::{mock_deqp, MockDeqp};
+use deqp_runner::piglit_command::{PiglitCommand, PiglitTomlConfig};
 use deqp_runner::{
     parallel_test, parse_regex_set, process_results, read_lines, CommandLineRunOptions,
     RunnerResults, SubRunConfig, TestCase, TestCommand,
@@ -299,7 +300,10 @@ impl DeqpTomlConfig {
 
 #[derive(Deserialize)]
 struct SuiteConfig {
+    #[serde(default)]
     deqp: Vec<DeqpTomlConfig>,
+    #[serde(default)]
+    piglit: Vec<PiglitTomlConfig>,
 }
 
 fn main() -> Result<()> {
@@ -331,59 +335,61 @@ fn main() -> Result<()> {
                 toml::from_str::<SuiteConfig>(toml_str.as_str()).context("Parsing config TOML")?;
 
             // Apply defaults to the configs.
-            let mut configs = Vec::new();
+            let mut deqp_configs = Vec::new();
             for mut config in suite_config.deqp {
                 if config.deqp_config.tests_per_group == 0 {
                     config.deqp_config.tests_per_group = 500;
                 }
-                if config.sub_config.fraction == 0 {
-                    config.sub_config.fraction = 1;
-                }
-                if config.sub_config.fraction_start == 0 {
-                    config.sub_config.fraction_start = 1;
-                }
 
-                for f in &suite.common.sub_config.skips {
-                    config.sub_config.skips.push(f.clone());
-                }
-
-                for f in &suite.common.sub_config.flakes {
-                    config.sub_config.flakes.push(f.clone());
-                }
-
-                if let Some(run_baseline) = suite.common.sub_config.baseline.as_ref() {
-                    if config.sub_config.baseline.is_some() {
-                        eprintln!(
-                            "baseline may only be set on either the command line or per-deqp."
-                        );
-                        std::process::exit(1);
-                    }
-                    config.sub_config.baseline = Some(run_baseline.clone());
-                }
-
-                // Apply global fraction to the suite's internal fraction.
-                config.sub_config.fraction *= suite.common.sub_config.fraction;
-                config.sub_config.fraction_start += suite.common.sub_config.fraction_start - 1;
-
-                if config.sub_config.timeout == 0.0 {
-                    config.sub_config.timeout = 60.0;
-                }
+                config
+                    .sub_config
+                    .apply_suite_top_config(&suite.common.sub_config);
 
                 for (var, data) in &suite.common.env {
                     config.env.insert(var.to_owned(), data.to_owned());
                 }
 
-                configs.push(config);
+                deqp_configs.push(config);
+            }
+
+            let mut piglit_configs = Vec::new();
+            for mut config in suite_config.piglit {
+                config
+                    .sub_config
+                    .apply_suite_top_config(&suite.common.sub_config);
+
+                for (var, data) in &suite.common.env {
+                    config.env.insert(var.to_owned(), data.to_owned());
+                }
+
+                piglit_configs.push(config);
             }
 
             let mut deqp = Vec::new();
-            for config in &configs {
+            for config in &deqp_configs {
                 deqp.push(config.deqp(&suite.common, suite.testlog_to_xml.clone())?);
             }
 
+            let mut piglit = Vec::new();
+            for config in &piglit_configs {
+                piglit.push(PiglitCommand {
+                    piglit_folder: config.piglit_config.piglit_folder.clone(),
+                    config: TestConfiguration::from_suite_config(
+                        &suite.common,
+                        &config.sub_config,
+                        &config.env,
+                    )?,
+                    prefix: config.prefix.clone(),
+                });
+            }
+
             let mut test_groups = Vec::new();
-            for (config, deqp) in configs.iter().zip(deqp.iter()) {
+            for (config, deqp) in deqp_configs.iter().zip(deqp.iter()) {
                 let mut groups = config.test_groups(deqp, &suite.common.sub_config.include)?;
+                test_groups.append(&mut groups);
+            }
+            for (config, piglit) in piglit_configs.iter().zip(piglit.iter()) {
+                let mut groups = config.test_groups(piglit, &suite.common.sub_config.include)?;
                 test_groups.append(&mut groups);
             }
 

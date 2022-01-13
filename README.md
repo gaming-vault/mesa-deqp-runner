@@ -83,9 +83,10 @@ deqp_args = [
     "--deqp-surface-width=256", "--deqp-surface-height=256",
     "--deqp-surface-type=pbuffer", "--deqp-gl-config-name=rgba8888d24s8ms0", "--deqp-visibility=hidden"
 ]
+# You can set environment vars as part of a deqp run.
+  [deqp.env]
+  NIR_VALIDATE = "1"
 
-[[deqp.env]
-NIR_VALIDATE = "1"
 # Specifying a prefix lets you include multiple invocations of deqp tests with debug
 # flags that might produce different results.  The prefix is used for comparing
 # to the baseline and for matching skips and flakes.
@@ -98,6 +99,16 @@ deqp_args = [
     "--deqp-surface-width=256", "--deqp-surface-height=256",
     "--deqp-surface-type=pbuffer", "--deqp-gl-config-name=rgba8888d24s8ms0", "--deqp-visibility=hidden"
 ]
+
+# You can run piglit as part of your test suite, too.
+[[piglit]]
+piglit_folder = "/home/anholt/src/piglit"
+profile = "quick"
+baseline = "/home/anholt/src/mesa/src/gallium/drivers/softpipe/ci/softpipe-fails.txt"
+skips = ["/home/anholt/src/mesa/.gitlab-ci/all-skips.txt", "/home/anholt/src/mesa/src/gallium/drivers/softpipe/ci/softpipe-skips.txt"]
+process_isolation = true
+  [piglit.env]
+  PIGLIT_PLATFORM = "gbm"
 
 ```
 

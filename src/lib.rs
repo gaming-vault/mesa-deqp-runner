@@ -99,6 +99,41 @@ pub struct SubRunConfig {
     pub fraction_start: usize,
 }
 
+impl SubRunConfig {
+    pub fn apply_suite_top_config(&mut self, top: &SubRunConfig) {
+        if self.fraction == 0 {
+            self.fraction = 1;
+        }
+        if self.fraction_start == 0 {
+            self.fraction_start = 1;
+        }
+
+        for f in &top.skips {
+            self.skips.push(f.clone());
+        }
+
+        for f in &top.flakes {
+            self.flakes.push(f.clone());
+        }
+
+        if let Some(run_baseline) = top.baseline.as_ref() {
+            if self.baseline.is_some() {
+                eprintln!("baseline may only be set on either the command line or per-deqp.");
+                std::process::exit(1);
+            }
+            self.baseline = Some(run_baseline.clone());
+        }
+
+        // Apply global fraction to the suite's internal fraction.
+        self.fraction *= top.fraction;
+        self.fraction_start += top.fraction_start - 1;
+
+        if self.timeout == 0.0 {
+            self.timeout = 60.0;
+        }
+    }
+}
+
 // Top-level commandline run/suite options.  Except for env, which ought to be
 // in SubRunConfig but I found hard to get matched up between toml and structopt
 // parsing.
