@@ -97,6 +97,14 @@ pub struct SubRunConfig {
     )]
     #[serde(default)]
     pub fraction_start: usize,
+
+    #[structopt(
+        parse(try_from_str = parse_key_val),
+        long = "env",
+        help = "Environment variables to set when invoking the test process"
+    )]
+    #[serde(with = "tuple_vec_map", default)]
+    pub env: Vec<(String, String)>,
 }
 
 impl SubRunConfig {
@@ -131,6 +139,10 @@ impl SubRunConfig {
         if self.timeout == 0.0 {
             self.timeout = 60.0;
         }
+
+        for (var, data) in &top.env {
+            self.env.push((var.to_owned(), data.to_owned()));
+        }
     }
 }
 
@@ -152,13 +164,6 @@ pub struct CommandLineRunOptions {
         help = "Number of processes to invoke in parallel (default 0 = number of CPUs in system)"
     )]
     pub jobs: usize,
-
-    #[structopt(
-        parse(try_from_str = parse_key_val),
-        long = "env",
-        help = "Environment variables to set when invoking the test process"
-    )]
-    pub env: Vec<(String, String)>,
 
     #[structopt(
         long,
@@ -248,17 +253,12 @@ pub struct TestConfiguration {
 
 impl TestConfiguration {
     pub fn from_cli(run: &CommandLineRunOptions) -> Result<TestConfiguration> {
-        TestConfiguration::from_suite_config(
-            &run,
-            &run.sub_config,
-            &run.env.clone().into_iter().collect(),
-        )
+        TestConfiguration::from_suite_config(&run, &run.sub_config)
     }
 
     pub fn from_suite_config(
         run: &CommandLineRunOptions,
         sub_config: &SubRunConfig,
-        env: &HashMap<String, String>,
     ) -> Result<TestConfiguration> {
         Ok(TestConfiguration {
             output_dir: run.output_dir.to_path_buf(),
@@ -268,7 +268,7 @@ impl TestConfiguration {
                 .context("compiling flakes regexes")?,
             baseline: read_baseline(sub_config.baseline.as_ref())?,
             timeout: Duration::from_secs_f32(sub_config.timeout),
-            env: env.clone(),
+            env: sub_config.env.iter().cloned().collect(),
             save_xfail_logs: run.save_xfail_logs,
         })
     }

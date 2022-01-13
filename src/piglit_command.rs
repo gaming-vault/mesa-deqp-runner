@@ -8,7 +8,6 @@ use crate::{TestCase, TestCommand};
 use anyhow::{Context, Result};
 use log::*;
 use serde::Deserialize;
-use std::collections::HashMap;
 use std::fs::File;
 use std::io::prelude::*;
 use std::io::BufReader;
@@ -43,9 +42,6 @@ pub struct PiglitTomlConfig {
 
     #[serde(flatten)]
     pub piglit_config: PiglitRunConfig,
-
-    #[serde(default)]
-    pub env: HashMap<String, String>,
 
     #[serde(default)]
     pub prefix: String,

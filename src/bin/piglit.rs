@@ -62,7 +62,6 @@ fn main() -> Result<()> {
             let config = PiglitTomlConfig {
                 sub_config: run.common.sub_config.clone(),
                 piglit_config: run.piglit_config,
-                env: run.common.env.iter().cloned().collect(),
                 prefix: "".to_owned(),
             };
 

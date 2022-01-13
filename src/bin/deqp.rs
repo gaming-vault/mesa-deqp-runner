@@ -9,7 +9,6 @@ use deqp_runner::{
 use deqp_runner::{JunitGeneratorOptions, TestConfiguration};
 use log::*;
 use serde::Deserialize;
-use std::collections::HashMap;
 use std::fs::File;
 use std::path::PathBuf;
 use structopt::StructOpt;
@@ -162,9 +161,6 @@ struct DeqpTomlConfig {
     pub deqp_config: DeqpRunConfig,
 
     #[serde(default)]
-    env: HashMap<String, String>,
-
-    #[serde(default)]
     prefix: String,
 }
 
@@ -177,7 +173,7 @@ impl DeqpTomlConfig {
         Ok(DeqpCommand {
             deqp: self.deqp.clone(),
             args: self.deqp_config.deqp_args.clone(),
-            config: TestConfiguration::from_suite_config(&run, &self.sub_config, &self.env)?,
+            config: TestConfiguration::from_suite_config(&run, &self.sub_config)?,
             qpa_to_xml,
             prefix: self.prefix.to_owned(),
         })
@@ -318,7 +314,6 @@ fn main() -> Result<()> {
                 caselists: run.caselist,
                 sub_config: run.common.sub_config.clone(),
                 deqp_config: run.deqp_config,
-                env: run.common.env.iter().cloned().collect(),
                 prefix: "".to_owned(),
             };
             let deqp = config.deqp(&run.common, run.testlog_to_xml)?;
@@ -345,10 +340,6 @@ fn main() -> Result<()> {
                     .sub_config
                     .apply_suite_top_config(&suite.common.sub_config);
 
-                for (var, data) in &suite.common.env {
-                    config.env.insert(var.to_owned(), data.to_owned());
-                }
-
                 deqp_configs.push(config);
             }
 
@@ -357,10 +348,6 @@ fn main() -> Result<()> {
                 config
                     .sub_config
                     .apply_suite_top_config(&suite.common.sub_config);
-
-                for (var, data) in &suite.common.env {
-                    config.env.insert(var.to_owned(), data.to_owned());
-                }
 
                 piglit_configs.push(config);
             }
@@ -377,7 +364,6 @@ fn main() -> Result<()> {
                     config: TestConfiguration::from_suite_config(
                         &suite.common,
                         &config.sub_config,
-                        &config.env,
                     )?,
                     prefix: config.prefix.clone(),
                 });
