@@ -53,60 +53,14 @@ pub struct Run {
     #[structopt(flatten)]
     common: CommandLineRunOptions,
 
-    #[structopt(
-        long,
-        default_value = "500",
-        help = "Starting number of tests to include in each deqp invocation (mitigates deqp startup overhead)"
-    )]
-    tests_per_group: usize,
-
-    // The runner  corehas clever code I inherited from the parallel-deqp-runner
-    // project to, near the end of the list of test of tests to shard out, make
-    // smaller groups of tests so that you don't end up with a long test list
-    // left in one deqp process limiting your total runtime.
-    //
-    // The problem that cleverness faces is this table of deqp startup time:
-    //
-    //             freedreno  radeon
-    // deqp-gles2  0.2s       0.08s
-    // deqp-vk     2.0s       0.6s
-    //
-    // Even if all the slowest tests I have (a few deqp-vks on radeon at 6-7s)
-    // land in the same test list near the end of the run, you're still going to
-    // end up spawning a ton of extra deqp processes trying to be clever, costing
-    // more than your tests.
-    //
-    // So, disable it by default by using our normal group size the whole time
-    // unless someone sets the option to something else.
-    #[structopt(
-        long,
-        default_value = "0",
-        help = "Minimum number of tests to scale down to in each deqp invocation (defaults to 0 to match tests_per_group)"
-    )]
-    min_tests_per_group: usize,
+    #[structopt(flatten)]
+    deqp_config: DeqpRunConfig,
 
     #[structopt(
         long,
         help = "Optional path to executor/testlog-to-xml, for converting QPA files to usable XML"
     )]
     testlog_to_xml: Option<PathBuf>,
-
-    #[structopt(
-        long,
-        default_value = "",
-        help = "regex to match against the GL_RENDERER or VK deviceName"
-    )]
-    renderer_check: String,
-
-    #[structopt(
-        long,
-        default_value = "",
-        help = "regex to match against the GL_VERSION"
-    )]
-    version_check: String,
-
-    #[structopt(help = "arguments to deqp binary")]
-    deqp_args: Vec<String>,
 }
 
 #[derive(Debug, StructOpt)]
@@ -136,9 +90,67 @@ pub struct Suite {
     testlog_to_xml: Option<PathBuf>,
 }
 
+// CLI/toml options for a dEQP run
+#[derive(Debug, Deserialize, StructOpt)]
+struct DeqpRunConfig {
+    #[structopt(
+        long,
+        default_value = "500",
+        help = "Starting number of tests to include in each deqp invocation (mitigates deqp startup overhead)"
+    )]
+    #[serde(default)]
+    tests_per_group: usize,
+
+    // The runner  corehas clever code I inherited from the parallel-deqp-runner
+    // project to, near the end of the list of test of tests to shard out, make
+    // smaller groups of tests so that you don't end up with a long test list
+    // left in one deqp process limiting your total runtime.
+    //
+    // The problem that cleverness faces is this table of deqp startup time:
+    //
+    //             freedreno  radeon
+    // deqp-gles2  0.2s       0.08s
+    // deqp-vk     2.0s       0.6s
+    //
+    // Even if all the slowest tests I have (a few deqp-vks on radeon at 6-7s)
+    // land in the same test list near the end of the run, you're still going to
+    // end up spawning a ton of extra deqp processes trying to be clever, costing
+    // more than your tests.
+    //
+    // So, disable it by default by using our normal group size the whole time
+    // unless someone sets the option to something else.
+    #[structopt(
+        long,
+        default_value = "0",
+        help = "Minimum number of tests to scale down to in each deqp invocation (defaults to 0 to match tests_per_group)"
+    )]
+    #[serde(default)]
+    min_tests_per_group: usize,
+
+    #[structopt(
+        long,
+        default_value = "",
+        help = "regex to match against the GL_RENDERER or VK deviceName"
+    )]
+    #[serde(default)]
+    renderer_check: String,
+
+    #[structopt(
+        long,
+        default_value = "",
+        help = "regex to match against the GL_VERSION"
+    )]
+    #[serde(default)]
+    version_check: String,
+
+    #[structopt(help = "arguments to deqp binary")]
+    #[serde(default)]
+    deqp_args: Vec<String>,
+}
+
 // Common structure for configuring a deqp run between Run (single run) and Suite (muliple Runs)
 #[derive(Deserialize)]
-struct DeqpConfig {
+struct DeqpTomlConfig {
     deqp: PathBuf,
 
     caselists: Vec<PathBuf>,
@@ -146,29 +158,17 @@ struct DeqpConfig {
     #[serde(flatten)]
     pub sub_config: SubRunConfig,
 
-    #[serde(default)]
-    deqp_args: Vec<String>,
-
-    #[serde(default)]
-    min_tests_per_group: usize,
-
-    #[serde(default)]
-    tests_per_group: usize,
+    #[serde(flatten)]
+    pub deqp_config: DeqpRunConfig,
 
     #[serde(default)]
     env: HashMap<String, String>,
 
     #[serde(default)]
     prefix: String,
-
-    #[serde(default)]
-    renderer_check: String,
-
-    #[serde(default)]
-    version_check: String,
 }
 
-impl DeqpConfig {
+impl DeqpTomlConfig {
     fn deqp(
         &self,
         output_dir: &Path,
@@ -177,7 +177,7 @@ impl DeqpConfig {
     ) -> Result<DeqpCommand> {
         Ok(DeqpCommand {
             deqp: self.deqp.clone(),
-            args: self.deqp_args.clone(),
+            args: self.deqp_config.deqp_args.clone(),
             config: TestConfiguration {
                 output_dir: output_dir.to_path_buf(),
                 skips: parse_regex_set(read_lines(&self.sub_config.skips)?)?,
@@ -197,7 +197,7 @@ impl DeqpConfig {
         deqp: &'d DeqpCommand,
         filters: &[String],
     ) -> Result<Vec<(&'d DeqpCommand, Vec<TestCase>)>> {
-        if self.tests_per_group < 1 {
+        if self.deqp_config.tests_per_group < 1 {
             eprintln!("tests_per_group must be >= 1.");
             std::process::exit(1);
         }
@@ -223,7 +223,8 @@ impl DeqpConfig {
             .collect::<Vec<TestCase>>();
 
         if !test_names.is_empty()
-            && (!self.renderer_check.is_empty() || !self.version_check.is_empty())
+            && (!self.deqp_config.renderer_check.is_empty()
+                || !self.deqp_config.version_check.is_empty())
         {
             // Look at the testcases in the caselist to decide how to probe the
             // renderer.  Note that we do some inference, because the caselist
@@ -254,15 +255,15 @@ impl DeqpConfig {
 
             let default_regex = ".*";
 
-            let renderer_check = if self.renderer_check.is_empty() {
+            let renderer_check = if self.deqp_config.renderer_check.is_empty() {
                 default_regex
             } else {
-                &self.renderer_check
+                &self.deqp_config.renderer_check
             };
-            let version_check = if self.renderer_check.is_empty() {
+            let version_check = if self.deqp_config.renderer_check.is_empty() {
                 default_regex
             } else {
-                &self.version_check
+                &self.deqp_config.version_check
             };
 
             // Make sure that we test (and thus log) both renderer and version
@@ -276,18 +277,21 @@ impl DeqpConfig {
                     .context("checking version")?;
 
             if !renderer_ok {
-                error!("Renderer mismatch ({})", &self.renderer_check);
+                error!("Renderer mismatch ({})", &self.deqp_config.renderer_check);
                 std::process::exit(1);
             }
 
             if !version_ok {
-                error!("Version mismatch ({})", &self.version_check);
+                error!("Version mismatch ({})", &self.deqp_config.version_check);
                 std::process::exit(1);
             }
         }
 
-        let groups =
-            deqp.split_tests_to_groups(test_names, self.tests_per_group, self.min_tests_per_group)?;
+        let groups = deqp.split_tests_to_groups(
+            test_names,
+            self.deqp_config.tests_per_group,
+            self.deqp_config.min_tests_per_group,
+        )?;
 
         println!(
             "Running dEQP on {} threads in {}-test groups",
@@ -305,7 +309,7 @@ impl DeqpConfig {
 
 #[derive(Deserialize)]
 struct SuiteConfig {
-    deqp: Vec<DeqpConfig>,
+    deqp: Vec<DeqpTomlConfig>,
 }
 
 fn main() -> Result<()> {
@@ -315,17 +319,13 @@ fn main() -> Result<()> {
         SubCommand::Run(run) => {
             run.common.setup()?;
 
-            let config = DeqpConfig {
+            let config = DeqpTomlConfig {
                 deqp: run.deqp,
-                deqp_args: run.deqp_args,
                 caselists: run.caselist,
                 sub_config: run.common.sub_config,
-                tests_per_group: run.tests_per_group,
-                min_tests_per_group: run.min_tests_per_group,
+                deqp_config: run.deqp_config,
                 env: run.common.env.into_iter().collect(),
                 prefix: "".to_owned(),
-                renderer_check: run.renderer_check,
-                version_check: run.version_check,
             };
             let deqp = config.deqp(
                 &run.common.output_dir,
@@ -347,8 +347,8 @@ fn main() -> Result<()> {
             // Apply defaults to the configs.
             let mut configs = Vec::new();
             for mut config in suite_config.deqp {
-                if config.tests_per_group == 0 {
-                    config.tests_per_group = 500;
+                if config.deqp_config.tests_per_group == 0 {
+                    config.deqp_config.tests_per_group = 500;
                 }
                 if config.sub_config.fraction == 0 {
                     config.sub_config.fraction = 1;
