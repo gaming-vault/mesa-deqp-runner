@@ -137,6 +137,14 @@ struct DeqpRunConfig {
     #[structopt(
         long,
         default_value = "",
+        help = "text file of GL/EGL extensions to match the impl as supporting"
+    )]
+    #[serde(default)]
+    extensions_check: String,
+
+    #[structopt(
+        long,
+        default_value = "",
         help = "regex to match against the GL_VERSION"
     )]
     #[serde(default)]
@@ -211,7 +219,8 @@ impl DeqpTomlConfig {
 
         if !test_names.is_empty()
             && (!self.deqp_config.renderer_check.is_empty()
-                || !self.deqp_config.version_check.is_empty())
+                || !self.deqp_config.version_check.is_empty()
+                || !self.deqp_config.extensions_check.is_empty())
         {
             // Look at the testcases in the caselist to decide how to probe the
             // renderer.  Note that we do some inference, because the caselist
@@ -234,7 +243,24 @@ impl DeqpTomlConfig {
                     }
                 }
 
-                "KHR-GLES2" | "KHR-GLES3" | "KHR-GLES31" | "dEQP-EGL" => {
+                "dEQP-EGL" => {
+                    if !self.deqp_config.renderer_check.is_empty()
+                        || !self.deqp_config.version_check.is_empty()
+                    {
+                        anyhow::bail!("No renderer/version check implemented for EGL.");
+                    }
+                    let testcase = "dEQP-EGL.info.extensions";
+                    let qpa = deqp.deqp_test_qpa_output(testcase, &format!("{}.qpa", testcase))?;
+                    if !deqp.qpa_extensions_check(
+                        &qpa,
+                        testcase,
+                        &self.deqp_config.extensions_check,
+                    )? {
+                        std::process::exit(1);
+                    }
+                }
+
+                "KHR-GLES2" | "KHR-GLES3" | "KHR-GLES31" => {
                     anyhow::bail!(
                         "Can't do a renderer check based on testcase name {}",
                         test_names[0].name()
@@ -244,11 +270,22 @@ impl DeqpTomlConfig {
                 _ => {
                     let deqp_info_renderer = format!("{}.info.renderer", deqp_version);
                     let deqp_info_version = format!("{}.info.version", deqp_version);
+                    let deqp_info_extensions = format!("{}.info.extensions", deqp_version);
 
                     // Make sure that we test (and thus log) both GL renderer and version
                     // before exiting out due to a mismatch.
+                    let qpa = deqp.deqp_test_qpa_output(
+                        &vec![
+                            deqp_info_renderer.as_str(),
+                            deqp_info_version.as_str(),
+                            deqp_info_extensions.as_str(),
+                        ]
+                        .join(","),
+                        &format!("{}.info.qpa", deqp_version),
+                    )?;
                     let renderer_ok = deqp
                         .qpa_gl_renderer_version_check(
+                            &qpa,
                             &deqp_info_renderer,
                             &self.deqp_config.renderer_check,
                             "renderer",
@@ -256,6 +293,7 @@ impl DeqpTomlConfig {
                         .context("checking renderer")?;
                     let version_ok = deqp
                         .qpa_gl_renderer_version_check(
+                            &qpa,
                             &deqp_info_version,
                             &self.deqp_config.version_check,
                             "version",
@@ -269,6 +307,14 @@ impl DeqpTomlConfig {
 
                     if !version_ok {
                         error!("Version mismatch ({})", &self.deqp_config.version_check);
+                        std::process::exit(1);
+                    }
+
+                    if !deqp.qpa_extensions_check(
+                        &qpa,
+                        &deqp_info_extensions,
+                        &self.deqp_config.extensions_check,
+                    )? {
                         std::process::exit(1);
                     }
                 }

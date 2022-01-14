@@ -1,7 +1,8 @@
 use super::*;
 use ::deqp_runner::{RunnerResults, RunnerStatus};
 use anyhow::{Context, Result};
-use std::io::Cursor;
+use std::fs::File;
+use std::io::{BufReader, Cursor};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -39,6 +40,7 @@ struct DeqpMock {
     pub prefix: String,
     pub renderer_check: String,
     pub version_check: String,
+    pub extensions_check: Option<MaybeTempFile>,
     pub includes: Vec<String>,
 }
 
@@ -96,6 +98,11 @@ impl DeqpMock {
         if !self.version_check.is_empty() {
             child.arg("--version-check");
             child.arg(&self.version_check);
+        }
+
+        if let Some(file) = &self.extensions_check {
+            child.arg("--extensions-check");
+            child.arg(file.as_ref().as_os_str());
         }
 
         add_includes(child, &self.includes);
@@ -181,8 +188,14 @@ impl DeqpMock {
         self.renderer_check = arg.to_owned();
         self
     }
+
     pub fn with_version_check(&mut self, arg: &str) -> &mut DeqpMock {
         self.version_check = arg.to_owned();
+        self
+    }
+
+    pub fn with_extensions_check(&mut self, path: MaybeTempFile) -> &mut DeqpMock {
+        self.extensions_check = Some(path);
         self
     }
 }
@@ -255,6 +268,9 @@ impl DeqpSuite {
                 }
                 if !deqp.version_check.is_empty() {
                     writeln!(toml, r#"version_check = "{}""#, &deqp.version_check)?;
+                }
+                if let Some(path) = &deqp.extensions_check {
+                    writeln!(toml, r#"extensions_check = "{:?}""#, path.as_ref())?;
                 }
 
                 if !deqp.includes.is_empty() {
@@ -627,8 +643,7 @@ fn includes() {
 
 #[test]
 fn caselist_subdir() {
-    let mut caselist = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    caselist.push("resources/test/caselist-subdir.txt");
+    let caselist = test_resource_path("caselist-subdir.txt");
 
     let results = DeqpMock::new().with_caselist_file(&caselist).run().unwrap();
 
@@ -878,6 +893,77 @@ fn renderer_check_fail() {
         .stdout
         .contains("version: OpenGL ES 3.2 Mesa 21.3.0-devel (git-6a274846ba)"));
     assert_eq!(Some(1), results.status.code());
+}
+
+#[test]
+fn gl_extensions_check() {
+    let exts_path = test_resource_path("deqp-gles2-extensions.txt");
+
+    let mut deqp = DeqpMock::new();
+    deqp.with_cases(vec!["dEQP-GLES2.test.p.1"]);
+    deqp.with_extensions_check(MaybeTempFile::File(exts_path));
+
+    let results = deqp.run().unwrap();
+
+    assert_eq!(Some(0), results.status.code());
+
+    let results = results.results.unwrap();
+    assert_eq!(results.result_counts.pass, 1);
+    assert_eq!(results.result_counts.fail, 0);
+}
+
+#[test]
+fn gl_extensions_check_unexpected() -> Result<()> {
+    // List of exts to check for, with a bunch of exts missing that the actual
+    // impl has.
+    let test_ext_file = lines_tempfile(vec!["GL_EXT_base_instance", "GL_EXT_draw_instanced"])
+        .context("writing list of extensions to test for")?;
+
+    let mut deqp = DeqpMock::new();
+    deqp.with_cases(vec!["dEQP-GLES2.test.p.1"]);
+    deqp.with_extensions_check(MaybeTempFile::Temp(test_ext_file));
+
+    let results = deqp.run().unwrap();
+
+    assert_eq!(Some(1), results.status.code());
+
+    // Check that we mentioned one of the unexpected exts.
+    assert!(results.stderr.contains("Unexpected: GL_EXT_frag_depth"));
+
+    Ok(())
+}
+
+#[test]
+fn gl_extensions_check_missing() -> Result<()> {
+    let mut exts = Vec::new();
+    for ext in BufReader::new(
+        File::open(test_resource_path("deqp-gles2-extensions.txt")).context("opening exts list")?,
+    )
+    .lines()
+    {
+        let ext = ext.context("reading from exts list")?;
+        exts.push(ext.clone());
+    }
+
+    // List of exts to check for, with an extra one
+    let missing_ext = "GL_ARB_ham_sandwich";
+    exts.push(missing_ext.to_owned());
+    let test_ext_file = lines_tempfile(exts).context("writing list of extensions to test for")?;
+
+    let mut deqp = DeqpMock::new();
+    deqp.with_cases(vec!["dEQP-GLES2.test.p.1"]);
+    deqp.with_extensions_check(MaybeTempFile::Temp(test_ext_file));
+
+    let results = deqp.run().unwrap();
+
+    assert_eq!(Some(1), results.status.code());
+
+    // Check that we mentioned the missing ext.
+    assert!(results
+        .stderr
+        .contains(&format!("Missing: {}", missing_ext)));
+
+    Ok(())
 }
 
 #[test]

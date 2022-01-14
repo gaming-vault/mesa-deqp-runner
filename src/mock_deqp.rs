@@ -119,6 +119,11 @@ pub fn mock_deqp(mock: &MockDeqp) -> Result<()> {
                 .write(include_bytes!("test_data/deqp-gles2-version.xml"))
                 .context("writing QPA XML")?;
             println!("  Pass (success case)");
+        } else if test_name == "dEQP-GLES2.info.extensions" {
+            qpa_writer
+                .write(include_bytes!("test_data/deqp-gles2-extensions.xml"))
+                .context("writing QPA XML")?;
+            println!("  Pass (success case)");
         } else if test_name == "dEQP-VK.info.device" {
             qpa_writer
                 .write(include_bytes!("test_data/deqp-vk-info-device.xml"))

@@ -4,6 +4,7 @@ use crate::{TestCase, TestCommand, TestConfiguration};
 use anyhow::{Context, Result};
 use log::*;
 use regex::Regex;
+use std::collections::HashSet;
 use std::fs::File;
 use std::io::prelude::*;
 use std::io::{BufReader, BufWriter};
@@ -65,7 +66,8 @@ pub fn qpa_xml_text(xml: &str) -> Result<String> {
         .descendants()
         .filter(|n| n.has_tag_name("Text"))
         .filter_map(|node| node.text())
-        .collect())
+        .collect::<Vec<&str>>()
+        .join("\n"))
 }
 
 impl DeqpCommand {
@@ -114,13 +116,13 @@ impl DeqpCommand {
     }
 
     // Runs dEQP for a testcase and collects the QPA file to a string.
-    pub fn deqp_test_qpa_output(&self, testcase: &str) -> Result<String> {
+    pub fn deqp_test_qpa_output(&self, testcase: &str, filename: &str) -> Result<String> {
         let qpa_path = self
             .config
             .output_dir
             .canonicalize()
             .context("qpa check canonicalize")?
-            .join(format!("{}.qpa", testcase));
+            .join(filename);
 
         let mut args: Vec<String> = Vec::new();
 
@@ -167,7 +169,7 @@ impl DeqpCommand {
 
     pub fn qpa_vk_device_name_check(&self, regex: &str) -> Result<bool> {
         let testcase = "dEQP-VK.info.device";
-        let qpa = self.deqp_test_qpa_output("dEQP-VK.info.device")?;
+        let qpa = self.deqp_test_qpa_output(testcase, testcase)?;
         let xml = qpa_xml_for_testcase(&qpa, testcase)?;
 
         for line in qpa_xml_text(xml)?.lines() {
@@ -187,12 +189,12 @@ impl DeqpCommand {
 
     pub fn qpa_gl_renderer_version_check(
         &self,
+        qpa: &str,
         testcase: &str,
         regex: &str,
         log_name: &str,
     ) -> Result<bool> {
-        let qpa = self.deqp_test_qpa_output(testcase)?;
-        let xml = qpa_xml_for_testcase(&qpa, testcase)?;
+        let xml = qpa_xml_for_testcase(qpa, testcase)?;
         let doc = roxmltree::Document::parse(xml)
             .with_context(|| format!("Parsing QPA XML for {}", testcase))?;
 
@@ -210,6 +212,44 @@ impl DeqpCommand {
             }
         }
         anyhow::bail!("Failed to find {}", log_name)
+    }
+
+    pub fn qpa_extensions_check(
+        &self,
+        qpa: &str,
+        testcase: &str,
+        extensions_check: &str,
+    ) -> Result<bool> {
+        if extensions_check.is_empty() {
+            return Ok(true);
+        }
+
+        let xml = qpa_xml_for_testcase(qpa, testcase)?;
+        let probed_extensions = qpa_xml_text(xml)?
+            .lines()
+            .map(|x| x.trim().to_string())
+            .collect::<HashSet<String>>();
+
+        let expected_extensions = std::fs::read_to_string(extensions_check)
+            .with_context(|| format!("Reading expected exts file {}", extensions_check))?
+            .lines()
+            .map(|x| x.trim().to_string())
+            .filter(|x| !x.is_empty())
+            .collect::<HashSet<String>>();
+
+        if probed_extensions != expected_extensions {
+            error!("Extensions mismatch:");
+
+            for ext in probed_extensions.difference(&expected_extensions) {
+                error!("Unexpected: {}", ext);
+            }
+            for ext in expected_extensions.difference(&probed_extensions) {
+                error!("Missing: {}", ext);
+            }
+            return Ok(false);
+        }
+
+        Ok(true)
     }
 
     fn qpa_to_xml(&self) -> Option<&PathBuf> {
