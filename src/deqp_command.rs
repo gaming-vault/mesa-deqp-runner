@@ -41,6 +41,33 @@ fn add_filename_arg(args: &mut Vec<String>, arg: &str, path: &Path) -> Result<()
     Ok(())
 }
 
+// Extracts the XML string within a given testcase's section in the QPA.
+pub fn qpa_xml_for_testcase<'a>(qpa: &'a str, test: &str) -> Result<&'a str> {
+    let start = format!("#beginTestCaseResult {}\n", test);
+
+    let xml_after_start = qpa
+        .split(&start)
+        .nth(1)
+        .with_context(|| format!("Finding QPA test start delimiter for {}", test))?;
+    let xml_until_end = xml_after_start
+        .split("#endTestCaseResult")
+        .next()
+        .context("Finding QPA test end delimiter")?;
+
+    Ok(xml_until_end)
+}
+
+// Returns the text from inside the XML's <Text>...</Text> nodes.
+pub fn qpa_xml_text(xml: &str) -> Result<String> {
+    let doc = roxmltree::Document::parse(xml).context("Parsing QPA XML")?;
+
+    Ok(doc
+        .descendants()
+        .filter(|n| n.has_tag_name("Text"))
+        .filter_map(|node| node.text())
+        .collect())
+}
+
 impl DeqpCommand {
     fn try_extract_qpa<S: AsRef<str>, P: AsRef<Path>>(&self, test: S, qpa_path: P) -> Result<()> {
         let qpa_path = qpa_path.as_ref();
@@ -85,9 +112,9 @@ impl DeqpCommand {
 
         Ok(())
     }
-    pub fn qpa_text_check(&self, testcase: &str, regex: &str, log_name: &str) -> Result<bool> {
-        let regex = Regex::new(regex)
-            .with_context(|| format!("Compiling QPA text check RE '{}'", regex))?;
+
+    // Runs dEQP for a testcase and collects the QPA file to a string.
+    pub fn deqp_test_qpa_output(&self, testcase: &str) -> Result<String> {
         let qpa_path = self
             .config
             .output_dir
@@ -122,7 +149,8 @@ impl DeqpCommand {
 
         if !output.status.success() {
             anyhow::bail!(
-                "Failed to invoke dEQP for renderer check:\nstdout:\n{}\nstderr:\n{}",
+                "Failed to invoke dEQP for {}:\nstdout:\n{}\nstderr:\n{}",
+                testcase,
                 String::from_utf8_lossy(&output.stdout),
                 String::from_utf8_lossy(&output.stderr)
             );
@@ -130,33 +158,58 @@ impl DeqpCommand {
 
         let mut qpa = String::new();
         File::open(qpa_path)
-            .context("opening renderer check QPA")?
+            .context("opening QPA")?
             .read_to_string(&mut qpa)
-            .context("reading renderer check QPA")?;
+            .context("reading QPA")?;
 
-        let renderer = if testcase == "dEQP-VK.info.device" {
-            qpa.lines()
-                .find(|x| x.contains("deviceName: "))
-                .context("finding deviceName in QPA output")?
-                .trim_start_matches("deviceName: ")
-        } else {
-            // XML regexing :(
-            let text_re = Regex::new("<Text>(.*)</Text>").context("text match RE")?;
-            let text_line = qpa
-                .lines()
-                .skip_while(|line| !line.contains("<TestCaseResult"))
-                .nth(1)
-                .context("reading line after TestCaseResult")?;
+        Ok(qpa)
+    }
 
-            let captures = text_re
-                .captures(text_line)
-                .context("Finding text line after TestCaseResult")?;
-            captures.get(1).unwrap().as_str()
-        };
+    pub fn qpa_vk_device_name_check(&self, regex: &str) -> Result<bool> {
+        let testcase = "dEQP-VK.info.device";
+        let qpa = self.deqp_test_qpa_output("dEQP-VK.info.device")?;
+        let xml = qpa_xml_for_testcase(&qpa, testcase)?;
 
-        println!("{}: {}", log_name, &renderer);
+        for line in qpa_xml_text(xml)?.lines() {
+            if line.starts_with("deviceName: ") {
+                println!("{}", line);
 
-        Ok(regex.is_match(renderer))
+                if !regex.is_empty() {
+                    let regex = Regex::new(regex)
+                        .with_context(|| format!("Compiling QPA text check RE '{}'", regex))?;
+                    return Ok(regex.is_match(line));
+                }
+                return Ok(true);
+            }
+        }
+        anyhow::bail!("Failed to find deviceName")
+    }
+
+    pub fn qpa_gl_renderer_version_check(
+        &self,
+        testcase: &str,
+        regex: &str,
+        log_name: &str,
+    ) -> Result<bool> {
+        let qpa = self.deqp_test_qpa_output(testcase)?;
+        let xml = qpa_xml_for_testcase(&qpa, testcase)?;
+        let doc = roxmltree::Document::parse(xml)
+            .with_context(|| format!("Parsing QPA XML for {}", testcase))?;
+
+        for text in doc.descendants().filter(|n| n.has_tag_name("Text")) {
+            if let Some(text) = text.text() {
+                println!("{}: {}", log_name, text);
+                if regex.is_empty() {
+                    return Ok(true);
+                } else {
+                    let regex = Regex::new(regex).with_context(|| {
+                        format!("Compiling QPA renderer/version check RE '{}'", regex)
+                    })?;
+                    return Ok(regex.is_match(text));
+                }
+            }
+        }
+        anyhow::bail!("Failed to find {}", log_name)
     }
 
     fn qpa_to_xml(&self) -> Option<&PathBuf> {
@@ -441,5 +494,27 @@ mod tests {
             "dEQP-GLES2.info.version"
         )
         .is_err());
+    }
+
+    #[test]
+    fn filter_qpa_xml_success() -> Result<()> {
+        assert_eq!(
+            include_str!("test_data/deqp-gles2-renderer.xml"),
+            qpa_xml_for_testcase(
+                include_str!("test_data/deqp-gles2-info.qpa"),
+                "dEQP-GLES2.info.renderer"
+            )?
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn filter_qpa_xml_fail() -> Result<()> {
+        assert!(qpa_xml_for_testcase(
+            include_str!("test_data/deqp-gles2-info.qpa"),
+            "dEQP-GLES2.info.notatest"
+        )
+        .is_err());
+        Ok(())
     }
 }

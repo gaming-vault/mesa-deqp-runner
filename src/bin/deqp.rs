@@ -226,52 +226,53 @@ impl DeqpTomlConfig {
                 .next()
                 .context("finding dEQP case prefix")?;
 
-            let (renderer_testcase, version_testcase) = match deqp_version {
-                "dEQP-VK" => ("dEQP-VK.info.device".to_owned(), "".to_owned()),
+            match deqp_version {
+                "dEQP-VK" => {
+                    if !deqp.qpa_vk_device_name_check(&self.deqp_config.renderer_check)? {
+                        error!("Renderer mismatch ({})", &self.deqp_config.renderer_check);
+                        std::process::exit(1);
+                    }
+                }
+
                 "KHR-GLES2" | "KHR-GLES3" | "KHR-GLES31" | "dEQP-EGL" => {
                     anyhow::bail!(
                         "Can't do a renderer check based on testcase name {}",
                         test_names[0].name()
                     );
                 }
-                _ => (
-                    format!("{}.info.renderer", &deqp_version),
-                    format!("{}.info.version", &deqp_version),
-                ),
+
+                _ => {
+                    let deqp_info_renderer = format!("{}.info.renderer", deqp_version);
+                    let deqp_info_version = format!("{}.info.version", deqp_version);
+
+                    // Make sure that we test (and thus log) both GL renderer and version
+                    // before exiting out due to a mismatch.
+                    let renderer_ok = deqp
+                        .qpa_gl_renderer_version_check(
+                            &deqp_info_renderer,
+                            &self.deqp_config.renderer_check,
+                            "renderer",
+                        )
+                        .context("checking renderer")?;
+                    let version_ok = deqp
+                        .qpa_gl_renderer_version_check(
+                            &deqp_info_version,
+                            &self.deqp_config.version_check,
+                            "version",
+                        )
+                        .context("checking version")?;
+
+                    if !renderer_ok {
+                        error!("Renderer mismatch ({})", &self.deqp_config.renderer_check);
+                        std::process::exit(1);
+                    }
+
+                    if !version_ok {
+                        error!("Version mismatch ({})", &self.deqp_config.version_check);
+                        std::process::exit(1);
+                    }
+                }
             };
-
-            let default_regex = ".*";
-
-            let renderer_check = if self.deqp_config.renderer_check.is_empty() {
-                default_regex
-            } else {
-                &self.deqp_config.renderer_check
-            };
-            let version_check = if self.deqp_config.renderer_check.is_empty() {
-                default_regex
-            } else {
-                &self.deqp_config.version_check
-            };
-
-            // Make sure that we test (and thus log) both renderer and version
-            // before exiting out due to a mismatch.
-            let renderer_ok = deqp
-                .qpa_text_check(&renderer_testcase, renderer_check, "renderer")
-                .context("checking renderer")?;
-            let version_ok = version_testcase.is_empty()
-                || deqp
-                    .qpa_text_check(&version_testcase, version_check, "version")
-                    .context("checking version")?;
-
-            if !renderer_ok {
-                error!("Renderer mismatch ({})", &self.deqp_config.renderer_check);
-                std::process::exit(1);
-            }
-
-            if !version_ok {
-                error!("Version mismatch ({})", &self.deqp_config.version_check);
-                std::process::exit(1);
-            }
         }
 
         let groups = deqp.split_tests_to_groups(

@@ -906,7 +906,7 @@ fn vk_renderer_check() {
 
     let results = deqp.run().unwrap();
 
-    assert!(results.stdout.contains("renderer: AMD RADV VEGA10"));
+    assert!(results.stdout.contains("deviceName: AMD RADV VEGA10"));
 
     assert_eq!(Some(0), results.status.code());
 
@@ -923,7 +923,7 @@ fn vk_renderer_check_fail() {
 
     let results = deqp.run().unwrap();
 
-    assert!(results.stdout.contains("renderer: AMD RADV VEGA10"));
+    assert!(results.stdout.contains("deviceName: AMD RADV VEGA10"));
     assert_eq!(Some(1), results.status.code());
 }
 
