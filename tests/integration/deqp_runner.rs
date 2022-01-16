@@ -228,7 +228,7 @@ fn write_file_list_toml<W: Write, P: AsRef<Path>>(
         write!(file, "{} = [", key).context("writing file list")?;
         for f in files {
             let path = f.as_ref().to_str().context("formatting path")?;
-            write!(file, "\"{}\"", path).context("writing file list")?;
+            write!(file, "\"{}\"", path.escape_default()).context("writing file list")?;
         }
         writeln!(file, "]").context("writing file list")?;
     }
@@ -253,14 +253,18 @@ impl DeqpSuite {
         || -> Result<()> {
             for deqp in &self.deqps {
                 writeln!(toml, "[[deqp]]")?;
-                writeln!(toml, r#"deqp = "{}""#, deqp_runner)?;
+                writeln!(toml, r#"deqp = "{}""#, deqp_runner.escape_default())?;
 
                 write_file_list_toml(&mut toml, "caselists", &deqp.caselists)?;
                 write_file_list_toml(&mut toml, "skips", &deqp.skips)?;
                 write_file_list_toml(&mut toml, "flakes", &deqp.flakes)?;
                 if !deqp.baselines.is_empty() {
                     assert!(deqp.baselines.len() == 1);
-                    writeln!(toml, r#"baseline = "{}""#, deqp.baselines[0].display())?;
+                    writeln!(
+                        toml,
+                        r#"baseline = "{}""#,
+                        deqp.baselines[0].to_string_lossy().escape_default()
+                    )?;
                 }
 
                 if !deqp.renderer_check.is_empty() {
@@ -290,7 +294,7 @@ impl DeqpSuite {
                 writeln!(toml, "timeout = 1.0")?;
 
                 if !deqp.prefix.is_empty() {
-                    writeln!(toml, "prefix = \"{}\"", deqp.prefix)?;
+                    writeln!(toml, r#"prefix = "{}""#, deqp.prefix)?;
                 }
 
                 writeln!(toml)?;
