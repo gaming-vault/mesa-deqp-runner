@@ -396,7 +396,6 @@ pub fn parse_piglit_xml_testlist(
 mod tests {
     use super::*;
     use std::path::PathBuf;
-    use std::process::{Command, Stdio};
 
     fn parse_immediate_xml(xml: &str) -> Result<Vec<TestCase>> {
         let dummy_path = PathBuf::from(".");
@@ -590,28 +589,6 @@ PIGLIT: {\"result\": \"pass\" }";
         assert_eq!(parse_piglit_results(output.as_bytes()), expected_result);
     }
 
-    fn timeout_test(output: &str) -> Result<PiglitTestResult> {
-        let mut child = Command::new("cat")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-
-        let mut stdin = std::io::BufWriter::new(child.stdin.take().unwrap());
-
-        stdin.write_all(output.as_bytes()).unwrap();
-        stdin.flush().unwrap();
-
-        let stdout = child.stdout.take().context("opening stdout")?;
-
-        let result = parse_piglit_results_with_timeout(stdout, Duration::new(0, 100_000_000));
-
-        child.kill().context("killing cat")?;
-
-        Ok(result)
-    }
-
     #[test]
     fn parse_crash() -> Result<()> {
         let output = r#"
@@ -640,22 +617,6 @@ PIGLIT: {\"result\": \"pass\" }";
             }
         );
 
-        Ok(())
-    }
-
-    #[test]
-    fn parse_timeout_no_result() -> Result<()> {
-        let output = "Starting piglit test...\n";
-        assert_eq!(timeout_test(output)?, result(DeqpStatus::Timeout, output),);
-        Ok(())
-    }
-
-    #[test]
-    fn parse_timeout_result() -> Result<()> {
-        let output = r#"PIGLIT: {"result": "pass" }
-"#;
-
-        assert_eq!(timeout_test(output)?, result(DeqpStatus::Timeout, output),);
         Ok(())
     }
 

@@ -140,7 +140,6 @@ pub fn parse_deqp_results_with_timeout(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::process::{Command, Stdio};
 
     fn result(name: &str, status: DeqpStatus) -> DeqpTestResult {
         DeqpTestResult {
@@ -290,51 +289,6 @@ Test case 'dEQP-GLES2.test.parens'..
             parse_deqp_results(&mut output.as_bytes()).unwrap().results,
             vec![result("dEQP-GLES2.test.parens", DeqpStatus::NotSupported),]
         );
-    }
-
-    #[test]
-    fn parse_timeout() -> Result<()> {
-        // The spawning here mimics DeqpCommand's, since we want to make sure that it
-        // will handle timeouts well, but we don't really want all of its deqp temp files
-        // handling for this test.
-        let mut child = Command::new("cat")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-
-        let mut stdin = std::io::BufWriter::new(child.stdin.take().unwrap());
-
-        stdin
-            .write_all(
-                "
-dEQP Core git-f442587f49bded2eec0c04fca6eb78d60ee83e8f (0xf442587f) starting..
-    target implementation = 'Surfaceless'
-Test case 'dEQP-GLES2.test.p'..
-  Pass (Supported)
-
-Test case 'dEQP-GLES2.test.t'..
-"
-                .as_bytes(),
-            )
-            .unwrap();
-        stdin.flush().unwrap();
-
-        let stdout = child.stdout.take().context("opening stdout")?;
-
-        assert_eq!(
-            parse_deqp_results_with_timeout(stdout, Duration::new(0, 100_000_000))
-                .context("parsing results")
-                .unwrap()
-                .results,
-            vec![
-                result("dEQP-GLES2.test.p", DeqpStatus::Pass),
-                result("dEQP-GLES2.test.t", DeqpStatus::Timeout),
-            ]
-        );
-
-        child.kill().context("killing cat")
     }
 
     #[test]
