@@ -23,7 +23,7 @@ fn write_caselist_file(filename: &Path, tests: &[&TestCase]) -> Result<()> {
         .with_context(|| format!("creating temp caselist file {}", filename.display()))?;
     let mut file = BufWriter::new(file);
 
-    for test in (&tests).iter() {
+    for test in tests.iter() {
         file.write(test.name().as_bytes())
             .context("writing temp caselist")?;
         file.write(b"\n").context("writing temp caselist")?;
