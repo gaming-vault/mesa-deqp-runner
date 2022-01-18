@@ -82,22 +82,22 @@ impl MockGTest {
                 continue;
             }
 
-            start_test(&test);
+            start_test(test);
 
             if test.contains(".pass") {
-                gtest_result(&test, GTestResult::Pass);
+                gtest_result(test, GTestResult::Pass);
             } else if test.contains(".skip") {
-                gtest_result(&test, GTestResult::Skip);
+                gtest_result(test, GTestResult::Skip);
             } else if test.contains(".fail") {
-                gtest_result(&test, GTestResult::Fail);
+                gtest_result(test, GTestResult::Fail);
             } else if test.contains(".stderr") {
                 eprintln!("Output to stderr");
-                gtest_result(&test, GTestResult::Fail);
+                gtest_result(test, GTestResult::Fail);
             } else if test.contains(".flake") {
                 if rand::thread_rng().gen::<bool>() {
-                    gtest_result(&test, GTestResult::Pass);
+                    gtest_result(test, GTestResult::Pass);
                 } else {
-                    gtest_result(&test, GTestResult::Fail);
+                    gtest_result(test, GTestResult::Fail);
                 }
             } else if test.contains(".crash") {
                 panic!("crashing!")

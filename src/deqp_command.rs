@@ -149,7 +149,7 @@ impl DeqpCommand {
                 .context("reading line after TestCaseResult")?;
 
             let captures = text_re
-                .captures(&text_line)
+                .captures(text_line)
                 .context("Finding text line after TestCaseResult")?;
             captures.get(1).unwrap().as_str()
         };
@@ -171,10 +171,10 @@ impl TestCommand for DeqpCommand {
         tests_o: &[&TestCase],
     ) -> Result<Vec<RunnerResult>> {
         let caselist_path = self
-            .caselist_file_path(&caselist_state, "caselist.txt")
+            .caselist_file_path(caselist_state, "caselist.txt")
             .context("caselist path")?;
         let qpa_path = self
-            .caselist_file_path(&caselist_state, "qpa")
+            .caselist_file_path(caselist_state, "qpa")
             .context("qpa path")?;
         let cache_path = self
             .config
@@ -277,7 +277,7 @@ impl TestCommand for DeqpCommand {
         let mut save_log = false;
         let mut results: Vec<RunnerResult> = Vec::new();
         for result in deqp_results {
-            let status = self.translate_result(&result, &caselist_state);
+            let status = self.translate_result(&result, caselist_state);
 
             if status.should_save_logs(self.config.save_xfail_logs) {
                 save_log = true;
@@ -303,7 +303,7 @@ impl TestCommand for DeqpCommand {
             let stdout = caselist_results.stdout;
 
             let log_path = self
-                .caselist_file_path(&caselist_state, "log")
+                .caselist_file_path(caselist_state, "log")
                 .context("log path")?;
 
             let mut file = File::create(log_path).context("opening log file")?;

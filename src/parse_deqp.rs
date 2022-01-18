@@ -98,7 +98,7 @@ pub fn parse_deqp_results(deqp_output: impl Read) -> Result<DeqpCaselistResult> 
         let line = stdout.last().unwrap();
 
         if let Some((ref name, time)) = current_test {
-            if let Some(cap) = STATUS_RE.captures(&line) {
+            if let Some(cap) = STATUS_RE.captures(line) {
                 let status = DeqpStatus::from_str(&cap[1])?;
 
                 results.push(DeqpTestResult {
@@ -108,7 +108,7 @@ pub fn parse_deqp_results(deqp_output: impl Read) -> Result<DeqpCaselistResult> 
                 });
                 current_test = None;
             }
-        } else if let Some(cap) = TEST_RE.captures(&line) {
+        } else if let Some(cap) = TEST_RE.captures(line) {
             current_test = Some((cap[1].to_string(), Instant::now()));
         }
     }

@@ -66,7 +66,7 @@ impl DeqpMock {
         let child = child.arg(output_dir.path());
 
         let child = child.arg("--timeout");
-        let mut child = child.arg("1");
+        let child = child.arg("1");
 
         for caselist_file in &self.caselists {
             child.arg("--caselist");
@@ -98,7 +98,7 @@ impl DeqpMock {
             child.arg(&self.version_check);
         }
 
-        add_includes(&mut child, &self.includes);
+        add_includes(child, &self.includes);
 
         for arg in &self.runner_args {
             child.arg(arg);
@@ -293,9 +293,9 @@ impl DeqpSuite {
         let child = child.arg(output_dir.path());
 
         let child = child.arg("--suite");
-        let mut child = child.arg(toml.path());
+        let child = child.arg(toml.path());
 
-        add_includes(&mut child, &self.includes);
+        add_includes(child, &self.includes);
 
         let output = child
             .spawn()

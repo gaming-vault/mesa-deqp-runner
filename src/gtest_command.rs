@@ -226,7 +226,7 @@ impl TestCommand for GTestCommand {
         let mut save_log = false;
         let mut results: Vec<RunnerResult> = Vec::new();
         for result in gtest_results {
-            let status = self.translate_result(&result, &caselist_state);
+            let status = self.translate_result(&result, caselist_state);
 
             if status.should_save_logs(self.config.save_xfail_logs) {
                 save_log = true;
@@ -242,7 +242,7 @@ impl TestCommand for GTestCommand {
 
         if save_log {
             let log_path = self
-                .caselist_file_path(&caselist_state, "log")
+                .caselist_file_path(caselist_state, "log")
                 .context("log path")?;
 
             let mut file = File::create(log_path).context("opening log file")?;

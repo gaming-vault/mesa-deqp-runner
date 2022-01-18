@@ -253,7 +253,7 @@ pub struct TestConfiguration {
 
 impl TestConfiguration {
     pub fn from_cli(run: &CommandLineRunOptions) -> Result<TestConfiguration> {
-        TestConfiguration::from_suite_config(&run, &run.sub_config)
+        TestConfiguration::from_suite_config(run, &run.sub_config)
     }
 
     pub fn from_suite_config(
@@ -317,7 +317,7 @@ pub trait TestCommand: Send + Sync {
                 "Test {}: {}: {}",
                 &result.name,
                 status,
-                self.see_more(&result.name, &caselist_state)
+                self.see_more(&result.name, caselist_state)
             );
         }
 
@@ -340,7 +340,7 @@ pub trait TestCommand: Send + Sync {
         caselist.sort_by(|x, y| x.name().cmp(y.name()));
 
         caselist_state.run_id += 1;
-        let mut results = self.run(&caselist_state, caselist.as_slice())?;
+        let mut results = self.run(caselist_state, caselist.as_slice())?;
         // If we made no more progress on the whole caselist,
         // then dEQP doesn't know about some of our tests and they'll report Missing.
         if results.is_empty() {
@@ -353,7 +353,7 @@ pub trait TestCommand: Send + Sync {
         // to see if we get the same results, and mark any changing results as flaky tests.
         if results.iter().any(|x| !x.status.is_success()) {
             caselist_state.run_id += 1;
-            let retest_results = self.run(&caselist_state, caselist.as_slice())?;
+            let retest_results = self.run(caselist_state, caselist.as_slice())?;
             for pair in results.iter_mut().zip(retest_results.iter()) {
                 if pair.0.status != pair.1.status {
                     pair.0.status = RunnerStatus::Flake;
@@ -507,8 +507,8 @@ pub enum TestCase {
 impl TestCase {
     pub fn name(&self) -> &str {
         match self {
-            TestCase::Deqp(name) => &name,
-            TestCase::GTest(name) => &name,
+            TestCase::Deqp(name) => name,
+            TestCase::GTest(name) => name,
             TestCase::Piglit(test) => &test.name,
         }
     }

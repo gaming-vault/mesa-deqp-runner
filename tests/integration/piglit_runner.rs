@@ -50,7 +50,7 @@ impl PiglitMock {
         let piglit_runner = env!("CARGO_BIN_EXE_piglit-runner");
 
         let piglit_dir =
-            temp_piglit(&piglit_runner, tests).context("creating temporary piglit profile")?;
+            temp_piglit(piglit_runner, tests).context("creating temporary piglit profile")?;
 
         let mut cmd = Command::new(&piglit_runner);
         let child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped());

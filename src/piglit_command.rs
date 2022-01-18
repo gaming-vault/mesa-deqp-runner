@@ -198,7 +198,7 @@ impl TestCommand for PiglitCommand {
                 status: piglit_result.status.unwrap_or(DeqpStatus::Crash),
                 duration: piglit_result.duration,
             },
-            &caselist_state,
+            caselist_state,
         );
 
         for subtest in &piglit_result.subtests {
@@ -220,7 +220,7 @@ impl TestCommand for PiglitCommand {
                         status: subtest.status,
                         duration: subtest.duration,
                     },
-                    &caselist_state,
+                    caselist_state,
                 ),
                 duration: subtest.duration,
                 subtest: true,

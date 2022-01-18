@@ -173,7 +173,7 @@ impl DeqpTomlConfig {
         Ok(DeqpCommand {
             deqp: self.deqp.clone(),
             args: self.deqp_config.deqp_args.clone(),
-            config: TestConfiguration::from_suite_config(&run, &self.sub_config)?,
+            config: TestConfiguration::from_suite_config(run, &self.sub_config)?,
             qpa_to_xml,
             prefix: self.prefix.to_owned(),
         })
