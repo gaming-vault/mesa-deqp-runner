@@ -19,12 +19,15 @@ pub struct MockDeqp {
     deqp_log_filename: PathBuf,
 
     #[structopt(long)]
+    #[allow(dead_code)]
     deqp_log_flush: bool,
 
     #[structopt(long, default_value = "", help = "Path to the .shader_cache output")]
+    #[allow(dead_code)]
     deqp_shadercache_filename: PathBuf,
 
     #[structopt(long)]
+    #[allow(dead_code)]
     deqp_shadercache_truncate: bool,
 }
 

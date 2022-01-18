@@ -12,10 +12,12 @@ pub struct MockPiglit {
     test: String,
 
     #[structopt(long)]
+    #[allow(dead_code)]
     auto: bool,
 
     // Dump everything after '--' into here.  The -auto and -fbo will end up
     // here, since we can't represent them as clap args.
+    #[allow(dead_code)]
     args: Vec<String>,
 }
 
