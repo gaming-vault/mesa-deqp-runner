@@ -665,11 +665,11 @@ dEQP-GLES2.info.version,Pass"
         add_result(&mut results, "pass1", RunnerStatus::Pass);
         add_result(&mut results, "pass2", RunnerStatus::Pass);
 
-        assert_eq!(results.is_success(), true);
+        assert!(results.is_success());
 
         add_result(&mut results, "Crash", RunnerStatus::Crash);
 
-        assert_eq!(results.is_success(), false);
+        assert!(!results.is_success());
     }
 }
 
