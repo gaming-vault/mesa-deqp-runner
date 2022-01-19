@@ -41,7 +41,7 @@ pub fn mock_deqp(mock: &MockDeqp) -> Result<()> {
             .collect::<std::result::Result<Vec<String>, std::io::Error>>()
             .context("reading test caselist")?
     } else {
-        vec![mock.deqp_case.clone()]
+        mock.deqp_case.split(',').map(|x| x.to_string()).collect()
     };
 
     let qpa = File::create(&mock.deqp_log_filename).context("Creating QPA file")?;
