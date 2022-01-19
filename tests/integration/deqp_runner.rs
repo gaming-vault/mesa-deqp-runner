@@ -899,7 +899,7 @@ fn version_check_fail() {
 }
 
 #[test]
-fn vk_renderer_version_check() {
+fn vk_renderer_check() {
     let mut deqp = DeqpMock::new();
     deqp.with_cases(vec!["dEQP-VK.test.p.1"]);
     deqp.with_renderer_check("AMD RADV");
