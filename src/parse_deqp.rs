@@ -99,6 +99,13 @@ pub fn parse_deqp_results(deqp_output: impl Read) -> Result<DeqpCaselistResult> 
 
         if let Some((ref name, time)) = current_test {
             if let Some(cap) = STATUS_RE.captures(line) {
+                let status = &cap[1];
+
+                /* One of the VK sparse tests emits some info lines about a NotSupported before actually saying NotSupported. */
+                if status == "Info" {
+                    continue;
+                }
+
                 let status = DeqpStatus::from_str(&cap[1])?;
 
                 results.push(DeqpTestResult {
@@ -348,6 +355,22 @@ Test case 'dEQP-GLES2.test.t'..
         assert_eq!(results[results.len() - 1].status, DeqpStatus::Crash);
 
         assert_eq!(results.len(), 347);
+
+        Ok(())
+    }
+
+    #[test]
+    fn parse_vk_sparse_info() -> Result<()> {
+        let output = r#"
+Test case 'dEQP-VK.api.buffer_memory_requirements.create_sparse_binding_sparse_residency_sparse_aliased.ext_mem_flags_included.method1.size_req_transfer_usage_bits'..
+  Info (Create buffer with VK_BUFFER_CREATE_SPARSE_BINDING_BIT not supported by device at vktApiBufferMemoryRequirementsTests.cpp:353)
+  Info (Create buffer with VK_BUFFER_CREATE_SPARSE_RESIDENCY_BIT not supported by device at vktApiBufferMemoryRequirementsTests.cpp:359)
+  Info (Create buffer with VK_BUFFER_CREATE_SPARSE_ALIASED_BIT not supported by device at vktApiBufferMemoryRequirementsTests.cpp:365)
+  NotSupported (One or more create buffer flags not supported by device at vktApiBufferMemoryRequirementsTests.cpp:377)"#;
+
+        let caselist_results = parse_deqp_results(&mut output.as_bytes())?;
+        let results = caselist_results.results;
+        assert_eq!(results[0].status, DeqpStatus::NotSupported);
 
         Ok(())
     }
