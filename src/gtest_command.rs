@@ -1,10 +1,11 @@
 use crate::parse::{CaselistResult, ParserState, ResultParser, TestStatus};
 use crate::runner_results::*;
+use crate::timeout::TimeoutChildStdout;
 use crate::{runner_thread_index, TestCase, TestCommand, TestConfiguration};
 use anyhow::{Context, Result};
 use regex::Regex;
 use std::path::PathBuf;
-use std::process::{ChildStdout, Command, Stdio};
+use std::process::{Command, Stdio};
 
 pub struct GTestCommand {
     pub bin: PathBuf,
@@ -142,10 +143,10 @@ impl TestCommand for GTestCommand {
         &self,
         _caselist_state: &CaselistState,
         _tests: &[&TestCase],
-        stdout: ChildStdout,
+        stdout: TimeoutChildStdout,
     ) -> Result<CaselistResult> {
         let parser = GTestResultParser::new();
-        parser.parse_with_timeout(stdout, self.config.timeout)
+        parser.parse(stdout)
     }
 
     fn see_more(&self, _name: &str, caselist_state: &CaselistState) -> String {

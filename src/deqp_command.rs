@@ -1,6 +1,7 @@
 use crate::parse::{CaselistResult, ResultParser, TestResult};
 use crate::parse_deqp::DeqpResultParser;
 use crate::runner_results::*;
+use crate::timeout::TimeoutChildStdout;
 use crate::{runner_thread_index, TestCase, TestCommand, TestConfiguration};
 use anyhow::{Context, Result};
 use log::*;
@@ -10,7 +11,7 @@ use std::fs::File;
 use std::io::prelude::*;
 use std::io::{BufReader, BufWriter};
 use std::path::{Path, PathBuf};
-use std::process::{ChildStdout, Command, Stdio};
+use std::process::{Command, Stdio};
 
 pub struct DeqpCommand {
     pub deqp: PathBuf,
@@ -373,10 +374,10 @@ impl TestCommand for DeqpCommand {
         &self,
         _caselist_state: &CaselistState,
         _tests: &[&TestCase],
-        stdout: ChildStdout,
+        stdout: TimeoutChildStdout,
     ) -> Result<CaselistResult> {
         let parser = DeqpResultParser {};
-        parser.parse_with_timeout(stdout, self.config.timeout)
+        parser.parse(stdout)
     }
 
     fn handle_result(

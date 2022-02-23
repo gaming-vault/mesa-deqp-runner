@@ -1,5 +1,6 @@
 use crate::parse::{CaselistResult, ResultParser};
 use crate::parse_piglit::{parse_piglit_xml_testlist, read_profile_file, PiglitResultParser};
+use crate::timeout::TimeoutChildStdout;
 use crate::{
     parse_regex_set, runner_results::*, runner_thread_index, SubRunConfig, TestConfiguration,
 };
@@ -8,7 +9,7 @@ use anyhow::{Context, Result};
 use log::*;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
-use std::process::{ChildStdout, Command, Stdio};
+use std::process::{Command, Stdio};
 use structopt::StructOpt;
 
 pub struct PiglitCommand {
@@ -151,11 +152,11 @@ impl TestCommand for PiglitCommand {
         &self,
         _caselist_state: &CaselistState,
         tests: &[&TestCase],
-        stdout: ChildStdout,
+        stdout: TimeoutChildStdout,
     ) -> Result<CaselistResult> {
         let test = self.current_test(tests);
         let parser = PiglitResultParser::new(&test.name);
-        parser.parse_with_timeout(stdout, self.config.timeout)
+        parser.parse(stdout)
     }
 
     fn should_save_log(&self, _caselist_state: &CaselistState, tests: &[&TestCase]) -> bool {

@@ -10,6 +10,7 @@ mod parse_deqp;
 pub mod parse_piglit;
 pub mod piglit_command;
 mod runner_results;
+mod timeout;
 
 use anyhow::bail;
 pub use runner_results::*;
@@ -29,13 +30,13 @@ use std::fs::File;
 use std::io::prelude::*;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
-use std::process::ChildStdout;
 use std::process::Command;
 use std::process::ExitStatus;
 use std::sync::mpsc::{channel, Receiver};
 use std::time::Duration;
 use std::time::Instant;
 use structopt::StructOpt;
+use timeout::{TimeoutChildExt, TimeoutChildStdout};
 
 pub fn parse_key_val<T, U>(s: &str) -> Result<(T, U), Box<dyn std::error::Error>>
 where
@@ -345,7 +346,7 @@ pub trait TestCommand: Send + Sync {
         &self,
         caselist_state: &CaselistState,
         tests: &[&TestCase],
-        stdout: ChildStdout,
+        stdout: TimeoutChildStdout,
     ) -> Result<CaselistResult>;
 
     fn handle_result(
@@ -385,8 +386,9 @@ pub trait TestCommand: Send + Sync {
 
         let mut child = command
             .spawn()
-            .with_context(|| format!("Failed to spawn {}", &command_line))?;
-        let stdout = child.stdout.take().context("opening stdout")?;
+            .with_context(|| format!("Failed to spawn {}", &command_line))?
+            .with_timeout(self.config().timeout);
+        let stdout = child.stdout().context("opening stdout")?;
         let results = self
             .parse_results(caselist_state, tests, stdout)
             .context("parsing results");
@@ -416,7 +418,7 @@ pub trait TestCommand: Send + Sync {
             }
         }
 
-        let stderr: Vec<String> = BufReader::new(child.stderr.as_mut().context("opening stderr")?)
+        let stderr: Vec<String> = BufReader::new(child.stderr().context("opening stderr")?)
             .lines()
             .flatten()
             .collect();

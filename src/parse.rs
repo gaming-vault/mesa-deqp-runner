@@ -2,9 +2,7 @@ use anyhow::Result;
 use log::*;
 use std::io::{BufRead, BufReader, ErrorKind, Read};
 use std::mem;
-use std::os::unix::io::AsRawFd;
 use std::time::{Duration, Instant};
-use timeout_readwrite::TimeoutReader;
 
 // See s_qpTestResultMap in qpTestLog.c
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -148,13 +146,5 @@ pub trait ResultParser: Sized {
         }
 
         Ok(CaselistResult { results, stdout })
-    }
-
-    fn parse_with_timeout(
-        self,
-        output: impl Read + AsRawFd,
-        timeout: Duration,
-    ) -> Result<CaselistResult> {
-        self.parse(TimeoutReader::new(output, timeout))
     }
 }
