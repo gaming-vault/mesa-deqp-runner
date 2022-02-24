@@ -18,6 +18,7 @@ struct Opts {
 }
 
 #[derive(Debug, StructOpt)]
+#[allow(clippy::large_enum_variant)]
 enum SubCommand {
     #[structopt(name = "run")]
     Run(Run),
