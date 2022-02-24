@@ -1,6 +1,6 @@
 use crate::parse_deqp::{DeqpStatus, DeqpTestResult};
 use crate::runner_results::*;
-use crate::{TestCase, TestCommand, TestConfiguration};
+use crate::{runner_thread_index, TestCase, TestCommand, TestConfiguration};
 use anyhow::{Context, Result};
 use log::*;
 use regex::Regex;
@@ -178,6 +178,7 @@ impl TestCommand for GTestCommand {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .stdin(Stdio::null())
+            .env("DEQP_RUNNER_THREAD", runner_thread_index()?.to_string())
             .args(&self.args)
             .arg(tests_arg);
 

@@ -3,7 +3,9 @@ use crate::parse_piglit::{
     parse_piglit_results_with_timeout, piglit_sanitize_test_name, PiglitTestResult,
 };
 use crate::parse_piglit::{parse_piglit_xml_testlist, read_profile_file};
-use crate::{parse_regex_set, runner_results::*, SubRunConfig, TestConfiguration};
+use crate::{
+    parse_regex_set, runner_results::*, runner_thread_index, SubRunConfig, TestConfiguration,
+};
 use crate::{TestCase, TestCommand};
 use anyhow::{Context, Result};
 use log::*;
@@ -132,6 +134,7 @@ impl TestCommand for PiglitCommand {
             .stdin(Stdio::null())
             .args(&test.args)
             .env("MESA_DEBUG", "silent")
+            .env("DEQP_RUNNER_THREAD", runner_thread_index()?.to_string())
             .env("PIGLIT_SOURCE_DIR", &self.piglit_folder)
             .envs(self.config.env.iter());
 

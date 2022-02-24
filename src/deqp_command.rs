@@ -317,6 +317,7 @@ impl TestCommand for DeqpCommand {
             .stderr(Stdio::piped())
             .stdin(Stdio::null())
             .args(args)
+            .env("DEQP_RUNNER_THREAD", runner_thread_index()?.to_string())
             // Disable MESA_DEBUG output by default for debug Mesa builds, which
             // otherwise fills the logs with warnings about GL errors that are
             // thrown (you're running deqp!  Of course it makes GL errors!)
