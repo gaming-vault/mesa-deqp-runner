@@ -137,6 +137,7 @@ impl GTestCommand {
             .stdin(Stdio::null())
             .args(&self.args)
             .arg("--gtest_list_tests")
+            .env("DEQP_RUNNER_THREAD", runner_thread_index()?.to_string())
             .output()
             .with_context(|| format!("Failed to spawn {}", &self.bin.display()))?;
 
