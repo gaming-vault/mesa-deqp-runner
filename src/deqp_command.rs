@@ -13,6 +13,7 @@ use std::process::{Command, Stdio};
 
 pub struct DeqpCommand {
     pub deqp: PathBuf,
+    pub shader_cache_dir: PathBuf,
     pub args: Vec<String>,
     pub config: TestConfiguration,
     pub qpa_to_xml: Option<PathBuf>,
@@ -270,8 +271,7 @@ impl TestCommand for DeqpCommand {
             .caselist_file_path(caselist_state, "qpa")
             .context("qpa path")?;
         let cache_path = self
-            .config
-            .output_dir
+            .shader_cache_dir
             .canonicalize()
             .context("cache path")?
             .join(format!("t{}.shader_cache", runner_thread_index()?));
