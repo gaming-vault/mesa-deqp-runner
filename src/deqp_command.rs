@@ -1,6 +1,6 @@
 use crate::parse_deqp::{parse_deqp_results_with_timeout, DeqpStatus};
 use crate::runner_results::*;
-use crate::{TestCase, TestCommand, TestConfiguration};
+use crate::{runner_thread_index, TestCase, TestCommand, TestConfiguration};
 use anyhow::{Context, Result};
 use log::*;
 use regex::Regex;
@@ -274,7 +274,7 @@ impl TestCommand for DeqpCommand {
             .output_dir
             .canonicalize()
             .context("cache path")?
-            .join(format!("t{}.shader_cache", thread_id::get()));
+            .join(format!("t{}.shader_cache", runner_thread_index()?));
 
         let mut tests: Vec<&TestCase> = Vec::new();
         for test in tests_o {

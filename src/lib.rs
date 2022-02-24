@@ -609,6 +609,10 @@ pub fn parallel_test(
     Ok(run_results)
 }
 
+pub fn runner_thread_index() -> Result<usize> {
+    rayon::current_thread_index().context("getting thread id within rayon global thread pool")
+}
+
 // Parses a deqp-runner regex set list.  We ignore empty lines and lines starting with "#", so you can
 // leave notes in your skips/flakes lists about why.
 pub fn parse_regex_set<I, S>(exprs: I) -> Result<RegexSet>
