@@ -367,7 +367,7 @@ impl TestCommand for DeqpCommand {
             error!("dEQP error: {}", line);
         }
 
-        let mut save_log = false;
+        let mut save_log = deqp_results.is_empty();
         let mut results: Vec<RunnerResult> = Vec::new();
         for result in deqp_results {
             let status = self.translate_result(&result, caselist_state);
