@@ -364,11 +364,14 @@ pub trait TestCommand: Send + Sync {
         Ok(results)
     }
 
-    fn process_caselist(&self, tests: &[TestCase], caselist_id: u32) -> Result<Vec<RunnerResult>> {
+    fn process_caselist(
+        &self,
+        tests: Vec<TestCase>,
+        caselist_id: u32,
+    ) -> Result<Vec<RunnerResult>> {
         let mut caselist_results: Vec<RunnerResult> = Vec::new();
         let mut remaining_tests = Vec::new();
         for test in tests {
-            let test = test.clone();
             if self.skip_test(format!("{}{}", self.prefix(), &test.name()).as_str()) {
                 caselist_results.push(RunnerResult {
                     test: format!("{}{}", self.prefix(), test.name()),
@@ -596,7 +599,7 @@ pub fn parallel_test(
             .enumerate()
             .par_bridge()
             .try_for_each_with(sender, |sender, (i, (deqp, tests))| {
-                sender.send(deqp.process_caselist(&tests, i as u32))
+                sender.send(deqp.process_caselist(tests, i as u32))
             })
             .unwrap();
 
