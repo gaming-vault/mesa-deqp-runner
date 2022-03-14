@@ -291,16 +291,20 @@ impl RunnerResults {
             .all(|(_, result)| result.status.is_success())
     }
 
-    pub fn write_results<W: Write>(&self, writer: &mut W) -> Result<()> {
-        let mut sorted: Vec<_> = self.tests.iter().collect();
-        sorted.sort_by(|x, y| (*x).0.cmp((*y).0));
+    /// Returns a list of references to the results, sorted by test name.
+    pub fn sorted_results(&self) -> Vec<&RunnerResult> {
+        let mut sorted: Vec<_> = self.tests.iter().map(|x| x.1).collect();
+        sorted.sort_by_key(|x| &x.test);
+        sorted
+    }
 
+    pub fn write_results<W: Write>(&self, writer: &mut W) -> Result<()> {
         let mut writer = BufWriter::new(writer);
-        for (test, result) in sorted {
+        for result in self.sorted_results() {
             writeln!(
                 writer,
                 "{},{},{}",
-                test,
+                result.test,
                 result.status,
                 result.duration.as_secs_f32()
             )?;
@@ -309,13 +313,10 @@ impl RunnerResults {
     }
 
     pub fn write_failures(&self, writer: &mut impl Write) -> Result<()> {
-        let mut sorted: Vec<_> = self.tests.iter().collect();
-        sorted.sort_by(|x, y| (*x).0.cmp((*y).0));
-
         let mut writer = BufWriter::new(writer);
-        for (test, result) in sorted {
+        for result in self.sorted_results() {
             if !result.status.is_success() {
-                writeln!(writer, "{},{}", test, result.status,)?;
+                writeln!(writer, "{},{}", result.test, result.status)?;
             }
         }
         Ok(())
@@ -327,9 +328,6 @@ impl RunnerResults {
         options: &JunitGeneratorOptions,
     ) -> Result<()> {
         use junit_report::*;
-        let mut sorted: Vec<_> = self.tests.iter().collect();
-        sorted.sort_by(|x, y| (*x).0.cmp((*y).0));
-
         let limit = if options.limit == 0 {
             std::usize::MAX
         } else {
@@ -337,15 +335,20 @@ impl RunnerResults {
         };
 
         let mut testcases = Vec::new();
-        for (test, result) in sorted.iter().take(limit) {
+        for result in self.sorted_results().iter().take(limit) {
             let tc = if !result.status.is_success() {
-                let message = options.template.replace("{{testcase}}", test);
+                let message = options.template.replace("{{testcase}}", &result.test);
 
                 let type_ = format!("{}", result.status);
 
-                junit_report::TestCase::failure(test, Duration::seconds(0), &type_, &message)
+                junit_report::TestCase::failure(
+                    &result.test,
+                    Duration::seconds(0),
+                    &type_,
+                    &message,
+                )
             } else {
-                junit_report::TestCase::success(test, Duration::seconds(0))
+                junit_report::TestCase::success(&result.test, Duration::seconds(0))
             };
             testcases.push(tc);
         }
