@@ -29,6 +29,9 @@ pub struct MockDeqp {
     #[structopt(long)]
     #[allow(dead_code)]
     deqp_shadercache_truncate: bool,
+
+    #[structopt(long)]
+    all_pass: bool,
 }
 
 pub fn mock_deqp(mock: &MockDeqp) -> Result<()> {
@@ -92,7 +95,7 @@ pub fn mock_deqp(mock: &MockDeqp) -> Result<()> {
             loop {}
         }
 
-        if test_name.contains(".p.") {
+        if test_name.contains(".p.") || mock.all_pass {
             println!("  Pass (success case)");
         } else if test_name.contains(".f.") {
             println!("  Fail (failure case)");
