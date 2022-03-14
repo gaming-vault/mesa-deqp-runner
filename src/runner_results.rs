@@ -277,12 +277,20 @@ impl RunnerResults {
     }
 
     pub fn record_result(&mut self, result: RunnerResult) {
-        self.result_counts.increment(result.status);
-        if !result.subtest {
-            self.result_counts.total += 1;
+        if let Some(existing) = self.tests.get_mut(&result.test) {
+            error!(
+                "Duplicate test result for {}, marking test failed",
+                &result.test
+            );
+            existing.status = RunnerStatus::Fail;
+            self.result_counts.increment(existing.status);
+        } else {
+            self.result_counts.increment(result.status);
+            if !result.subtest {
+                self.result_counts.total += 1;
+            }
+            self.tests.insert(result.test.clone(), result);
         }
-
-        self.tests.insert(result.test.clone(), result);
     }
 
     pub fn is_success(&self) -> bool {

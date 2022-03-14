@@ -551,17 +551,7 @@ fn results_collection<W: Write>(
         match group_results {
             Ok(group_results) => {
                 for result in group_results {
-                    if run_results.tests.contains_key(&result.test) {
-                        error!(
-                            "Duplicate test result for {}, marking test failed",
-                            &result.test
-                        );
-                        let mut fail_result = result;
-                        fail_result.status = RunnerStatus::Fail;
-                        run_results.record_result(fail_result);
-                    } else {
-                        run_results.record_result(result);
-                    }
+                    run_results.record_result(result);
                 }
             }
             Err(e) => {
