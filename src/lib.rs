@@ -372,9 +372,16 @@ pub trait TestCommand: Send + Sync {
         let mut caselist_results: Vec<RunnerResult> = Vec::new();
         let mut remaining_tests = Vec::new();
         for test in tests {
-            if self.skip_test(format!("{}{}", self.prefix(), &test.name()).as_str()) {
+            // Get the test name with the group prefix.
+            let name = if !self.prefix().is_empty() {
+                self.prefix().to_owned() + test.name()
+            } else {
+                test.name().to_owned()
+            };
+
+            if self.skip_test(&name) {
                 caselist_results.push(RunnerResult {
-                    test: format!("{}{}", self.prefix(), test.name()),
+                    test: name,
                     status: RunnerStatus::Skip,
                     duration: Default::default(),
                     subtest: false,
@@ -422,7 +429,7 @@ pub trait TestCommand: Send + Sync {
 
                     for test in remaining_tests {
                         caselist_results.push(RunnerResult {
-                            test: format!("{}{}", self.prefix(), &test.name()),
+                            test: self.prefix().to_owned() + test.name(),
                             status: RunnerStatus::Missing,
                             duration: Default::default(),
                             subtest: false,

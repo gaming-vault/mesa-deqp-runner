@@ -338,8 +338,10 @@ impl TestCommand for DeqpCommand {
         let caselist_results = caselist_results.context("parsing results")?;
         let mut deqp_results = caselist_results.results;
 
-        for result in &mut deqp_results {
-            result.name = format!("{}{}", self.prefix, result.name);
+        if !self.prefix.is_empty() {
+            for result in &mut deqp_results {
+                result.name = self.prefix().to_owned() + &result.name;
+            }
         }
 
         let stderr: Vec<String> = BufReader::new(child.stderr.as_mut().context("opening stderr")?)
