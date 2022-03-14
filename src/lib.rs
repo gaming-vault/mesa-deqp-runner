@@ -297,7 +297,7 @@ pub trait TestCommand: Send + Sync {
     }
 
     fn baseline_status(&self, test: &str) -> Option<RunnerStatus> {
-        self.baseline().tests.get(test).map(|x| x.status)
+        self.baseline().get(test).map(|x| x.status)
     }
 
     fn translate_result(

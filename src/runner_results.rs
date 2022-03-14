@@ -2,7 +2,8 @@ use crate::parse_deqp::DeqpStatus;
 use anyhow::{Context, Result};
 use log::*;
 use regex::Regex;
-use std::collections::HashMap;
+use std::borrow::Borrow;
+use std::collections::HashSet;
 use std::fmt;
 use std::io::prelude::*;
 use std::io::{BufReader, BufWriter};
@@ -184,6 +185,29 @@ impl PartialEq for RunnerResult {
     }
 }
 
+pub struct RunnerResultNameHash(RunnerResult);
+
+// Use the test name as the hash key, which lets us store a HashSet<RunnerResult> intead of HashMap<String,RunnerResult>.
+impl core::hash::Hash for RunnerResultNameHash {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.0.test.hash(state);
+    }
+}
+
+impl PartialEq for RunnerResultNameHash {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.test == other.0.test
+    }
+}
+
+impl Eq for RunnerResultNameHash {}
+
+impl Borrow<str> for RunnerResultNameHash {
+    fn borrow(&self) -> &str {
+        &self.0.test
+    }
+}
+
 #[derive(Eq, Clone, Copy, Hash, PartialEq)]
 pub struct CaselistState {
     pub caselist_id: u32,
@@ -266,7 +290,7 @@ impl fmt::Display for ResultCounts {
 }
 
 pub struct RunnerResults {
-    pub tests: HashMap<String, RunnerResult>,
+    pub tests: HashSet<RunnerResultNameHash>,
     pub result_counts: ResultCounts,
     pub time: Instant,
 }
@@ -276,32 +300,33 @@ impl RunnerResults {
         Default::default()
     }
 
+    pub fn get(&self, test: &str) -> Option<&RunnerResult> {
+        self.tests.get(test).map(|x| &x.0)
+    }
+
     pub fn record_result(&mut self, result: RunnerResult) {
-        if let Some(existing) = self.tests.get_mut(&result.test) {
+        let mut result = result;
+
+        if self.get(&result.test).is_some() {
             error!(
                 "Duplicate test result for {}, marking test failed",
                 &result.test
             );
-            existing.status = RunnerStatus::Fail;
-            self.result_counts.increment(existing.status);
-        } else {
-            self.result_counts.increment(result.status);
-            if !result.subtest {
-                self.result_counts.total += 1;
-            }
-            self.tests.insert(result.test.clone(), result);
+            result.status = RunnerStatus::Fail;
+        } else if !result.subtest {
+            self.result_counts.total += 1;
         }
+        self.result_counts.increment(result.status);
+        self.tests.replace(RunnerResultNameHash(result));
     }
 
     pub fn is_success(&self) -> bool {
-        self.tests
-            .iter()
-            .all(|(_, result)| result.status.is_success())
+        self.tests.iter().all(|result| result.0.status.is_success())
     }
 
     /// Returns a list of references to the results, sorted by test name.
     pub fn sorted_results(&self) -> Vec<&RunnerResult> {
-        let mut sorted: Vec<_> = self.tests.iter().map(|x| x.1).collect();
+        let mut sorted: Vec<_> = self.tests.iter().map(|x| &x.0).collect();
         sorted.sort_by_key(|x| &x.test);
         sorted
     }
@@ -393,7 +418,7 @@ impl RunnerResults {
                 // If you have more than one result for a test in the CSV,
                 // something has gone wrong (probably human error writing a
                 // baseline list)
-                if results.tests.contains_key(&result.test) {
+                if results.get(&result.test).is_some() {
                     anyhow::bail!("Found duplicate result for {} at line {}", line, lineno);
                 }
 
@@ -449,7 +474,7 @@ impl RunnerResults {
         let mut slowest: Vec<_> = self
             .tests
             .iter()
-            .map(|(test, result)| (test, result.duration))
+            .map(|result| (&result.0.test, result.0.duration))
             .collect();
         // Sorting on duration and reversing because you can't negate a duration and you can't easily
         // sort on a f32.
@@ -465,7 +490,7 @@ impl RunnerResults {
         let mut flakes: Vec<_> = self
             .tests
             .iter()
-            .map(|(name, result)| (name, result.status))
+            .map(|result| (&result.0.test, result.0.status))
             .filter(|(_, status)| *status == RunnerStatus::Flake)
             .collect();
         if !flakes.is_empty() {
@@ -484,7 +509,7 @@ impl RunnerResults {
         let mut fails: Vec<_> = self
             .tests
             .iter()
-            .map(|(name, result)| (name, result.status))
+            .map(|result| (&result.0.test, result.0.status))
             .filter(|(_, status)| !status.is_success())
             .collect();
         if !fails.is_empty() {
@@ -604,7 +629,7 @@ piglit@crashy@test,Crash"
                 .as_bytes(),
         )?;
         assert_eq!(
-            results.tests.get("dEQP-GLES2.info.version"),
+            results.get("dEQP-GLES2.info.version"),
             Some(RunnerResult {
                 test: "dEQP-GLES2.info.version".to_string(),
                 status: RunnerStatus::Fail,
@@ -614,7 +639,7 @@ piglit@crashy@test,Crash"
             .as_ref()
         );
         assert_eq!(
-            results.tests.get("piglit@crashy@test"),
+            results.get("piglit@crashy@test"),
             Some(RunnerResult {
                 test: "piglit@crashy@test".to_string(),
                 status: RunnerStatus::Crash,
