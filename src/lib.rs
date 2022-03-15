@@ -486,6 +486,11 @@ pub trait TestCommand: Send + Sync {
             let group_len = usize::min(usize::max(remaining / 32, min), tests_per_group);
             remaining -= group_len;
 
+            if remaining == 0 {
+                // Free the memory remaining in the original test vector, because split_off(0) won't.
+                tests.shrink_to_fit();
+            }
+
             test_groups.push((self, tests.split_off(remaining)));
         }
 
