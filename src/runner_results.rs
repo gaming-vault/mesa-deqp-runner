@@ -174,7 +174,7 @@ impl fmt::Display for RunnerStatus {
 pub struct RunnerResult {
     pub test: String,
     pub status: RunnerStatus,
-    pub duration: Duration,
+    pub duration: f32,
     pub subtest: bool,
 }
 
@@ -337,9 +337,7 @@ impl RunnerResults {
             writeln!(
                 writer,
                 "{},{},{}",
-                result.test,
-                result.status,
-                result.duration.as_secs_f32()
+                result.test, result.status, result.duration
             )?;
         }
         Ok(())
@@ -411,7 +409,7 @@ impl RunnerResults {
                 let result = RunnerResult {
                     test: cap[1].to_string(),
                     status: cap[2].parse()?,
-                    duration: Duration::default(),
+                    duration: 0.0,
                     subtest: false,
                 };
 
@@ -478,13 +476,13 @@ impl RunnerResults {
             .collect();
         // Sorting on duration and reversing because you can't negate a duration and you can't easily
         // sort on a f32.
-        slowest.sort_by_key(|x| x.1);
+        slowest.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
         slowest.reverse();
 
         println!();
         println!("Slowest tests:");
         for test in slowest.iter().take(5) {
-            println!("  {} ({:.02}s)", test.0, test.1.as_secs_f32());
+            println!("  {} ({:.02}s)", test.0, test.1);
         }
 
         let mut flakes: Vec<_> = self
@@ -633,7 +631,7 @@ piglit@crashy@test,Crash"
             Some(RunnerResult {
                 test: "dEQP-GLES2.info.version".to_string(),
                 status: RunnerStatus::Fail,
-                duration: std::time::Duration::new(0, 0),
+                duration: 0.0,
                 subtest: false,
             })
             .as_ref()
@@ -643,7 +641,7 @@ piglit@crashy@test,Crash"
             Some(RunnerResult {
                 test: "piglit@crashy@test".to_string(),
                 status: RunnerStatus::Crash,
-                duration: std::time::Duration::new(0, 0),
+                duration: 0.0,
                 subtest: false,
             })
             .as_ref()
@@ -689,7 +687,7 @@ dEQP-GLES2.info.version,Pass"
         results.record_result(RunnerResult {
             test: test.to_string(),
             status,
-            duration: Duration::new(0, 0),
+            duration: 0.0,
             subtest: false,
         });
     }

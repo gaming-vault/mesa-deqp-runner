@@ -385,7 +385,7 @@ impl TestCommand for DeqpCommand {
             results.push(RunnerResult {
                 test: result.name,
                 status,
-                duration: result.duration,
+                duration: result.duration.as_secs_f32(),
                 subtest: false,
             });
         }

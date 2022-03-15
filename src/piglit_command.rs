@@ -225,7 +225,7 @@ impl TestCommand for PiglitCommand {
                     },
                     caselist_state,
                 ),
-                duration: subtest.duration,
+                duration: subtest.duration.as_secs_f32(),
                 subtest: true,
             });
         }
@@ -265,7 +265,7 @@ impl TestCommand for PiglitCommand {
         results.push(RunnerResult {
             test: test.name.to_owned(),
             status: translated_result,
-            duration: piglit_result.duration,
+            duration: piglit_result.duration.as_secs_f32(),
             subtest: false,
         });
 
