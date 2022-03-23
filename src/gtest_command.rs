@@ -1,4 +1,4 @@
-use crate::parse_deqp::{DeqpStatus, DeqpTestResult};
+use crate::parse::{CaselistResult, TestResult, TestStatus};
 use crate::runner_results::*;
 use crate::{runner_thread_index, TestCase, TestCommand, TestConfiguration};
 use anyhow::{Context, Result};
@@ -18,12 +18,12 @@ pub struct GTestCommand {
     pub args: Vec<String>,
 }
 
-impl DeqpStatus {
-    pub fn from_gtest_str(input: &str) -> Result<DeqpStatus> {
+impl TestStatus {
+    pub fn from_gtest_str(input: &str) -> Result<TestStatus> {
         match input {
-            "OK" => Ok(DeqpStatus::Pass),
-            "FAILED" => Ok(DeqpStatus::Fail),
-            "SKIPPED" => Ok(DeqpStatus::NotSupported),
+            "OK" => Ok(TestStatus::Pass),
+            "FAILED" => Ok(TestStatus::Fail),
+            "SKIPPED" => Ok(TestStatus::NotSupported),
             _ => anyhow::bail!("unknown gtest status '{}'", input),
         }
     }
@@ -53,19 +53,7 @@ pub fn parse_test_list(input: &str) -> Result<Vec<TestCase>> {
     Ok(tests)
 }
 
-#[derive(Default)]
-pub struct GTestResults {
-    results: Vec<DeqpTestResult>,
-    stdout: Vec<String>,
-}
-
-impl GTestResults {
-    pub fn new() -> GTestResults {
-        GTestResults::default()
-    }
-}
-
-pub fn parse_gtest_results(gtest_output: impl Read) -> Result<GTestResults> {
+pub fn parse_gtest_results(gtest_output: impl Read) -> Result<CaselistResult> {
     let gtest_output = BufReader::new(gtest_output);
     let mut current_test: Option<(String, Instant)> = None;
     lazy_static! {
@@ -73,7 +61,8 @@ pub fn parse_gtest_results(gtest_output: impl Read) -> Result<GTestResults> {
         static ref STATUS_RE: Regex = Regex::new(r#"\[\s*(\S*)\s*\]\s(\S*)"#).unwrap();
     }
 
-    let mut results = GTestResults::new();
+    let mut results = Vec::new();
+    let mut stdout: Vec<String> = Vec::new();
 
     for line in gtest_output.lines() {
         let line = match line {
@@ -81,12 +70,13 @@ pub fn parse_gtest_results(gtest_output: impl Read) -> Result<GTestResults> {
             Err(e) => {
                 if let std::io::ErrorKind::TimedOut = e.kind() {
                     if let Some((ref name, time)) = current_test {
-                        results.results.push(DeqpTestResult {
+                        results.push(TestResult {
                             name: name.to_string(),
-                            status: DeqpStatus::Timeout,
+                            status: TestStatus::Timeout,
                             duration: time.elapsed(),
+                            subtests: vec![],
                         });
-                        return Ok(results);
+                        return Ok(CaselistResult { results, stdout });
                     }
                 }
 
@@ -94,16 +84,17 @@ pub fn parse_gtest_results(gtest_output: impl Read) -> Result<GTestResults> {
             }
         };
 
-        results.stdout.push(line.clone());
+        stdout.push(line.clone());
 
         if let Some((ref name, time)) = current_test {
             if let Some(cap) = STATUS_RE.captures(&line) {
-                let status = DeqpStatus::from_gtest_str(&cap[1])?;
+                let status = TestStatus::from_gtest_str(&cap[1])?;
 
-                results.results.push(DeqpTestResult {
+                results.push(TestResult {
                     name: name.to_string(),
                     status,
                     duration: time.elapsed(),
+                    subtests: vec![],
                 });
                 current_test = None;
             }
@@ -112,20 +103,21 @@ pub fn parse_gtest_results(gtest_output: impl Read) -> Result<GTestResults> {
         }
     }
     if let Some((ref name, time)) = current_test {
-        results.results.push(DeqpTestResult {
+        results.push(TestResult {
             name: name.clone(),
-            status: DeqpStatus::Crash,
+            status: TestStatus::Crash,
             duration: time.elapsed(),
+            subtests: vec![],
         });
     }
 
-    Ok(results)
+    Ok(CaselistResult { results, stdout })
 }
 
 pub fn parse_gtest_results_with_timeout(
     gtest_output: impl Read + std::os::unix::io::AsRawFd,
     timeout: Duration,
-) -> Result<GTestResults> {
+) -> Result<CaselistResult> {
     parse_gtest_results(TimeoutReader::new(gtest_output, timeout))
 }
 
@@ -198,7 +190,7 @@ impl TestCommand for GTestCommand {
         // Make sure we reap the child process.
         let status = child.wait().context("waiting for child")?;
 
-        let GTestResults {
+        let CaselistResult {
             results: mut gtest_results,
             stdout,
         } = gtest_results.context("parsing results")?;
@@ -218,7 +210,7 @@ impl TestCommand for GTestCommand {
                     self.see_more("", caselist_state)
                 );
                 for result in gtest_results.iter_mut() {
-                    result.status = DeqpStatus::Fail;
+                    result.status = TestStatus::Fail;
                 }
             }
             error!("gtest error: {}", line);
@@ -296,11 +288,12 @@ impl TestCommand for GTestCommand {
 mod tests {
     use super::*;
 
-    fn result(name: &str, status: DeqpStatus) -> DeqpTestResult {
-        DeqpTestResult {
+    fn result(name: &str, status: TestStatus) -> TestResult {
+        TestResult {
             name: name.to_string(),
             status,
             duration: Duration::new(0, 0),
+            subtests: vec![],
         }
     }
 
@@ -336,7 +329,7 @@ GetCreateConfig/VAAPIGetCreateConfig.
 
     #[test]
     fn parse_results() -> Result<()> {
-        use DeqpStatus::*;
+        use TestStatus::*;
         let output = "[----------] 1 test from VAAPIQueryVendor
 [ RUN      ] VAAPIQueryVendor.NotEmpty
 [       OK ] VAAPIQueryVendor.NotEmpty (11 ms)

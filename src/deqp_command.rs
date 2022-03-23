@@ -1,4 +1,5 @@
-use crate::parse_deqp::{parse_deqp_results_with_timeout, DeqpStatus};
+use crate::parse::TestStatus;
+use crate::parse_deqp::parse_deqp_results_with_timeout;
 use crate::runner_results::*;
 use crate::{runner_thread_index, TestCase, TestCommand, TestConfiguration};
 use anyhow::{Context, Result};
@@ -359,7 +360,7 @@ impl TestCommand for DeqpCommand {
                     self.see_more("", caselist_state)
                 );
                 for result in deqp_results.iter_mut() {
-                    result.status = DeqpStatus::Fail;
+                    result.status = TestStatus::Fail;
                 }
             }
             error!("dEQP error: {}", line);

@@ -31,43 +31,25 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 use timeout_readwrite::TimeoutReader;
 
-use crate::parse_deqp::{DeqpStatus, DeqpTestResult};
+use crate::parse::{CaselistResult, TestResult, TestStatus};
 use crate::TestCase;
 
-impl DeqpStatus {
+impl TestStatus {
     // Parses the status name from piglit's output.
-    fn from_piglit_str(input: &str) -> Result<DeqpStatus, anyhow::Error> {
+    fn from_piglit_str(input: &str) -> Result<TestStatus, anyhow::Error> {
         match input {
-            "pass" => Ok(DeqpStatus::Pass),
-            "fail" => Ok(DeqpStatus::Fail),
-            "warn" => Ok(DeqpStatus::CompatibilityWarning),
-            "crash" => Ok(DeqpStatus::Crash),
-            "skip" => Ok(DeqpStatus::NotSupported),
-            "timeout" => Ok(DeqpStatus::Timeout),
+            "pass" => Ok(TestStatus::Pass),
+            "fail" => Ok(TestStatus::Fail),
+            "warn" => Ok(TestStatus::CompatibilityWarning),
+            "crash" => Ok(TestStatus::Crash),
+            "skip" => Ok(TestStatus::NotSupported),
+            "timeout" => Ok(TestStatus::Timeout),
             _ => anyhow::bail!("unknown piglit status '{}'", input),
         }
     }
 }
 
-#[derive(Debug)]
-pub struct PiglitTestResult {
-    pub status: Option<DeqpStatus>,
-    pub duration: Duration,
-
-    pub subtests: Vec<DeqpTestResult>,
-    pub stdout: Vec<String>,
-}
-
-// For comparing equality, we ignore the test runtime (particularly of use for the unit tests )
-impl PartialEq for PiglitTestResult {
-    fn eq(&self, other: &Self) -> bool {
-        self.status == other.status
-            && self.subtests == other.subtests
-            && self.stdout == other.stdout
-    }
-}
-
-pub fn parse_piglit_results(piglit_output: impl Read) -> PiglitTestResult {
+pub fn parse_piglit_results(test_name: &str, piglit_output: impl Read) -> CaselistResult {
     let piglit_output = BufReader::new(piglit_output);
 
     // We only parse the final result, not any subtests, as we don't have a
@@ -93,10 +75,10 @@ pub fn parse_piglit_results(piglit_output: impl Read) -> PiglitTestResult {
             Ok(line) => line,
             Err(e) => {
                 if let std::io::ErrorKind::TimedOut = e.kind() {
-                    status = Some(DeqpStatus::Timeout)
+                    status = Some(TestStatus::Timeout)
                 } else {
                     error!("reading from piglit: {:?}", e);
-                    status = Some(DeqpStatus::Crash)
+                    status = Some(TestStatus::Crash)
                 }
 
                 break;
@@ -109,31 +91,32 @@ pub fn parse_piglit_results(piglit_output: impl Read) -> PiglitTestResult {
                     "Second piglit status result found (was {:?}, new result {})",
                     old_status, &line
                 );
-                status = Some(DeqpStatus::Crash);
+                status = Some(TestStatus::Crash);
             } else {
-                status = Some(DeqpStatus::from_piglit_str(&cap[1]).unwrap_or_else(|e| {
+                status = Some(TestStatus::from_piglit_str(&cap[1]).unwrap_or_else(|e| {
                     error!("{:?}", e);
-                    DeqpStatus::Crash
+                    TestStatus::Crash
                 }));
             }
         } else if let Some(cap) = SUBTEST_RE.captures(&line) {
-            let sub_name = &cap[1];
-            let sub_status = DeqpStatus::from_piglit_str(&cap[2]).unwrap_or_else(|e| {
+            let sub_name = piglit_sanitize_test_name(&cap[1]);
+            let sub_status = TestStatus::from_piglit_str(&cap[2]).unwrap_or_else(|e| {
                 error!("{:?}", e);
-                DeqpStatus::Crash
+                TestStatus::Crash
             });
 
             if let Some(pos) = subtests
                 .iter()
-                .position(|x: &DeqpTestResult| x.name == sub_name)
+                .position(|x: &TestResult| x.name == sub_name)
             {
                 error!("Duplicate subtest found, marking test failed: {}", sub_name);
-                subtests[pos].status = DeqpStatus::Fail;
+                subtests[pos].status = TestStatus::Fail;
             } else {
-                subtests.push(DeqpTestResult {
-                    name: sub_name.to_owned(),
+                subtests.push(TestResult {
+                    name: sub_name,
                     status: sub_status,
                     duration: Duration::from_secs_f32(0.0),
+                    subtests: vec![],
                 });
             }
         }
@@ -141,19 +124,22 @@ pub fn parse_piglit_results(piglit_output: impl Read) -> PiglitTestResult {
         stdout.push(line);
     }
 
-    PiglitTestResult {
-        status,
+    let results = vec![TestResult {
+        name: test_name.to_owned(),
+        status: status.unwrap_or(TestStatus::Crash),
         duration: startup.elapsed(),
         subtests,
-        stdout,
-    }
+    }];
+
+    CaselistResult { results, stdout }
 }
 
 pub fn parse_piglit_results_with_timeout(
+    test_name: &str,
     deqp_output: impl Read + std::os::unix::io::AsRawFd,
     timeout: Duration,
-) -> PiglitTestResult {
-    parse_piglit_results(TimeoutReader::new(deqp_output, timeout))
+) -> CaselistResult {
+    parse_piglit_results(test_name, TimeoutReader::new(deqp_output, timeout))
 }
 
 pub fn read_profile_file(
@@ -283,7 +269,7 @@ fn parse_piglit_command(
 }
 
 /* Replace ',' to avoid conflicts in the csv file */
-pub fn piglit_sanitize_test_name(test: &str) -> String {
+fn piglit_sanitize_test_name(test: &str) -> String {
     test.replace(',', "-")
 }
 
@@ -520,11 +506,20 @@ mod tests {
         output.lines().map(|x| x.to_string()).collect()
     }
 
-    fn result(status: DeqpStatus, orig_output: &str) -> PiglitTestResult {
-        PiglitTestResult {
-            status: Some(status),
+    fn parse_piglit_results<B: Read>(output: B) -> CaselistResult {
+        super::parse_piglit_results("test", output)
+    }
+
+    fn result(status: TestStatus, subtests: Vec<TestResult>, orig_output: &str) -> CaselistResult {
+        let result = TestResult {
+            name: "test".to_owned(),
+            status,
             duration: Duration::new(0, 0),
-            subtests: Vec::new(),
+            subtests,
+        };
+
+        CaselistResult {
+            results: vec![result],
             stdout: output_as_lines(orig_output),
         }
     }
@@ -536,7 +531,7 @@ PIGLIT: {\"result\": \"pass\" }";
 
         assert_eq!(
             parse_piglit_results(&mut output.as_bytes()),
-            result(DeqpStatus::Pass, output),
+            result(TestStatus::Pass, vec![], output),
         );
     }
 
@@ -564,64 +559,69 @@ Mesa: User error: GL_INVALID_OPERATION in glGetTextureSamplerHandleARB(invalid b
 PIGLIT: {\"subtest\": {\"Check invalid float border color values\" : \"warn\"}}
 PIGLIT: {\"result\": \"pass\" }";
 
-        let mut expected_result = result(DeqpStatus::Pass, output);
-        expected_result.subtests.push(DeqpTestResult {
-            name: "Check valid integer border color values".to_owned(),
-            status: DeqpStatus::Pass,
-            duration: Duration::new(0, 0),
-        });
-        expected_result.subtests.push(DeqpTestResult {
-            name: "Check invalid integer border color values".to_owned(),
-            status: DeqpStatus::Fail,
-            duration: Duration::new(0, 0),
-        });
-        expected_result.subtests.push(DeqpTestResult {
-            name: "Check valid float border color values".to_owned(),
-            status: DeqpStatus::NotSupported,
-            duration: Duration::new(0, 0),
-        });
-        expected_result.subtests.push(DeqpTestResult {
-            name: "Check invalid float border color values".to_owned(),
-            status: DeqpStatus::CompatibilityWarning,
-            duration: Duration::new(0, 0),
-        });
+        let subtests = vec![
+            TestResult {
+                name: "Check valid integer border color values".to_owned(),
+                status: TestStatus::Pass,
+                duration: Duration::new(0, 0),
+                subtests: Vec::new(),
+            },
+            TestResult {
+                name: "Check invalid integer border color values".to_owned(),
+                status: TestStatus::Fail,
+                duration: Duration::new(0, 0),
+                subtests: Vec::new(),
+            },
+            TestResult {
+                name: "Check valid float border color values".to_owned(),
+                status: TestStatus::NotSupported,
+                duration: Duration::new(0, 0),
+                subtests: Vec::new(),
+            },
+            TestResult {
+                name: "Check invalid float border color values".to_owned(),
+                status: TestStatus::CompatibilityWarning,
+                duration: Duration::new(0, 0),
+                subtests: Vec::new(),
+            },
+        ];
 
-        assert_eq!(parse_piglit_results(output.as_bytes()), expected_result);
+        assert_eq!(
+            parse_piglit_results(output.as_bytes()),
+            result(TestStatus::Pass, subtests, output)
+        );
     }
 
     #[test]
-    fn parse_crash() -> Result<()> {
+    fn parse_crash() {
         let output = r#"
         PIGLIT: {"subtest": {"Vertex shader/control memory barrier test/modulus=1" : "pass"}}
         PIGLIT: {"subtest": {"Tessellation control shader/control memory barrier test/modulus=1" : "pass"}}"#;
 
+        let subtests = vec![
+            TestResult {
+                name: "Vertex shader/control memory barrier test/modulus=1".to_owned(),
+                status: TestStatus::Pass,
+                duration: Duration::new(0, 0),
+                subtests: vec![],
+            },
+            TestResult {
+                name: "Tessellation control shader/control memory barrier test/modulus=1"
+                    .to_owned(),
+                status: TestStatus::Pass,
+                duration: Duration::new(0, 0),
+                subtests: vec![],
+            },
+        ];
+
         assert_eq!(
             parse_piglit_results(output.as_bytes()),
-            PiglitTestResult {
-                status: None,
-                stdout: output_as_lines(output),
-                subtests: vec![
-                    DeqpTestResult {
-                        name: "Vertex shader/control memory barrier test/modulus=1".to_owned(),
-                        status: DeqpStatus::Pass,
-                        duration: Duration::new(0, 0),
-                    },
-                    DeqpTestResult {
-                        name: "Tessellation control shader/control memory barrier test/modulus=1"
-                            .to_owned(),
-                        status: DeqpStatus::Pass,
-                        duration: Duration::new(0, 0),
-                    }
-                ],
-                duration: Duration::new(0, 0),
-            }
+            result(TestStatus::Crash, subtests, output)
         );
-
-        Ok(())
     }
 
     #[test]
-    fn parse_shader_runner_subtests() -> Result<()> {
+    fn parse_shader_runner_subtests() {
         let output = r#"
 PIGLIT TEST: 1 - glsl-fs-swizzle-1
 PIGLIT TEST: 1 - glsl-fs-swizzle-1
@@ -631,24 +631,24 @@ PIGLIT TEST: 2 - vs-sign-neg
 PIGLIT: {"subtest": {"vs-sign-neg" : "pass"}}
 "#;
 
-        let results = parse_piglit_results(output.as_bytes());
+        let subtests = vec![
+            TestResult {
+                name: "glsl-fs-swizzle-1".to_owned(),
+                status: TestStatus::Pass,
+                duration: Duration::new(0, 0),
+                subtests: vec![],
+            },
+            TestResult {
+                name: "vs-sign-neg".to_owned(),
+                status: TestStatus::Pass,
+                duration: Duration::new(0, 0),
+                subtests: vec![],
+            },
+        ];
 
-        assert_eq!(results.status, None);
         assert_eq!(
-            results.subtests,
-            vec![
-                DeqpTestResult {
-                    name: "glsl-fs-swizzle-1".to_owned(),
-                    status: DeqpStatus::Pass,
-                    duration: Duration::new(0, 0)
-                },
-                DeqpTestResult {
-                    name: "vs-sign-neg".to_owned(),
-                    status: DeqpStatus::Pass,
-                    duration: Duration::new(0, 0)
-                },
-            ]
+            parse_piglit_results(output.as_bytes()),
+            result(TestStatus::Crash, subtests, output)
         );
-        Ok(())
     }
 }

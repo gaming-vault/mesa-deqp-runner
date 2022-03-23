@@ -5,6 +5,7 @@ pub mod gtest_command;
 pub mod mock_deqp;
 pub mod mock_gtest;
 pub mod mock_piglit;
+pub mod parse;
 mod parse_deqp;
 pub mod parse_piglit;
 pub mod piglit_command;
@@ -15,7 +16,7 @@ pub use runner_results::*;
 
 use anyhow::{Context, Result};
 use log::*;
-use parse_deqp::DeqpTestResult;
+use parse::TestResult;
 use piglit_command::*;
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
@@ -302,7 +303,7 @@ pub trait TestCommand: Send + Sync {
 
     fn translate_result(
         &self,
-        result: &DeqpTestResult,
+        result: &TestResult,
         caselist_state: &CaselistState,
     ) -> RunnerStatus {
         let mut status = RunnerStatus::from_deqp(result.status)

@@ -1,70 +1,32 @@
+use crate::parse::{CaselistResult, TestResult, TestStatus};
 use anyhow::{Context, Result};
 use regex::Regex;
 use std::io::prelude::*;
 use std::io::{BufRead, BufReader};
-use std::str::FromStr;
 use std::time::{Duration, Instant};
 use timeout_readwrite::TimeoutReader;
 
-// See s_qpTestResultMap in qpTestLog.c
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum DeqpStatus {
-    Pass,
-    Fail,
-    QualityWarning,
-    CompatibilityWarning,
-    Pending,
-    NotSupported,
-    ResourceError,
-    InternalError,
-    Crash,
-    Timeout,
-    Waiver,
-}
-
-impl FromStr for DeqpStatus {
-    type Err = anyhow::Error;
-
+impl TestStatus {
     // Parses the status name from dEQP's output.
-    fn from_str(input: &str) -> Result<DeqpStatus, Self::Err> {
+    fn from_deqp_str(input: &str) -> Result<TestStatus, anyhow::Error> {
         match input {
-            "Pass" => Ok(DeqpStatus::Pass),
-            "Fail" => Ok(DeqpStatus::Fail),
-            "QualityWarning" => Ok(DeqpStatus::QualityWarning),
-            "CompatibilityWarning" => Ok(DeqpStatus::CompatibilityWarning),
-            "Pending" => Ok(DeqpStatus::Pending),
-            "NotSupported" => Ok(DeqpStatus::NotSupported),
-            "ResourceError" => Ok(DeqpStatus::ResourceError),
-            "InternalError" => Ok(DeqpStatus::InternalError),
-            "Crash" => Ok(DeqpStatus::Crash),
-            "Timeout" => Ok(DeqpStatus::Timeout),
-            "Waiver" => Ok(DeqpStatus::Waiver),
+            "Pass" => Ok(TestStatus::Pass),
+            "Fail" => Ok(TestStatus::Fail),
+            "QualityWarning" => Ok(TestStatus::QualityWarning),
+            "CompatibilityWarning" => Ok(TestStatus::CompatibilityWarning),
+            "Pending" => Ok(TestStatus::Pending),
+            "NotSupported" => Ok(TestStatus::NotSupported),
+            "ResourceError" => Ok(TestStatus::ResourceError),
+            "InternalError" => Ok(TestStatus::InternalError),
+            "Crash" => Ok(TestStatus::Crash),
+            "Timeout" => Ok(TestStatus::Timeout),
+            "Waiver" => Ok(TestStatus::Waiver),
             _ => anyhow::bail!("unknown dEQP status '{}'", input),
         }
     }
 }
 
-#[derive(Debug)]
-pub struct DeqpTestResult {
-    pub name: String,
-    pub status: DeqpStatus,
-    pub duration: Duration,
-}
-
-#[derive(Debug)]
-pub struct DeqpCaselistResult {
-    pub results: Vec<DeqpTestResult>,
-    pub stdout: Vec<String>,
-}
-
-// For comparing equality, we ignore the test runtime (particularly of use for the unit tests )
-impl PartialEq for DeqpTestResult {
-    fn eq(&self, other: &Self) -> bool {
-        self.name == other.name && self.status == other.status
-    }
-}
-
-pub fn parse_deqp_results(deqp_output: impl Read) -> Result<DeqpCaselistResult> {
+pub fn parse_deqp_results(deqp_output: impl Read) -> Result<CaselistResult> {
     let deqp_output = BufReader::new(deqp_output);
     let mut current_test: Option<(String, Instant)> = None;
     lazy_static! {
@@ -81,12 +43,13 @@ pub fn parse_deqp_results(deqp_output: impl Read) -> Result<DeqpCaselistResult> 
             Err(e) => {
                 if let std::io::ErrorKind::TimedOut = e.kind() {
                     if let Some((ref name, time)) = current_test {
-                        results.push(DeqpTestResult {
+                        results.push(TestResult {
                             name: name.to_string(),
-                            status: DeqpStatus::Timeout,
+                            status: TestStatus::Timeout,
                             duration: time.elapsed(),
+                            subtests: vec![],
                         });
-                        return Ok(DeqpCaselistResult { results, stdout });
+                        return Ok(CaselistResult { results, stdout });
                     }
                 }
 
@@ -98,20 +61,20 @@ pub fn parse_deqp_results(deqp_output: impl Read) -> Result<DeqpCaselistResult> 
         let line = stdout.last().unwrap();
 
         if let Some((ref name, time)) = current_test {
-            if let Some(cap) = STATUS_RE.captures(line) {
+            if let Some(cap) = STATUS_RE.captures(&line) {
                 let status = &cap[1];
 
                 /* One of the VK sparse tests emits some info lines about a NotSupported before actually saying NotSupported. */
                 if status == "Info" {
                     continue;
                 }
+                let status = TestStatus::from_deqp_str(status)?;
 
-                let status = DeqpStatus::from_str(&cap[1])?;
-
-                results.push(DeqpTestResult {
+                results.push(TestResult {
                     name: name.to_string(),
                     status,
                     duration: time.elapsed(),
+                    subtests: vec![],
                 });
                 current_test = None;
             }
@@ -120,20 +83,21 @@ pub fn parse_deqp_results(deqp_output: impl Read) -> Result<DeqpCaselistResult> 
         }
     }
     if let Some((ref name, time)) = current_test {
-        results.push(DeqpTestResult {
+        results.push(TestResult {
             name: name.clone(),
-            status: DeqpStatus::Crash,
+            status: TestStatus::Crash,
             duration: time.elapsed(),
+            subtests: vec![],
         });
     }
 
-    Ok(DeqpCaselistResult { results, stdout })
+    Ok(CaselistResult { results, stdout })
 }
 
 pub fn parse_deqp_results_with_timeout(
     deqp_output: impl Read + std::os::unix::io::AsRawFd,
     timeout: Duration,
-) -> Result<DeqpCaselistResult> {
+) -> Result<CaselistResult> {
     parse_deqp_results(TimeoutReader::new(deqp_output, timeout))
 }
 
@@ -141,11 +105,12 @@ pub fn parse_deqp_results_with_timeout(
 mod tests {
     use super::*;
 
-    fn result(name: &str, status: DeqpStatus) -> DeqpTestResult {
-        DeqpTestResult {
+    fn result(name: &str, status: TestStatus) -> TestResult {
+        TestResult {
             name: name.to_string(),
             status,
             duration: Duration::new(0, 0),
+            subtests: vec![],
         }
     }
 
@@ -201,17 +166,17 @@ Test run totals:
         assert_eq!(
             parse_deqp_results(&mut output.as_bytes()).unwrap().results,
             vec![
-                result("dEQP-GLES2.test.p", DeqpStatus::Pass),
-                result("dEQP-GLES2.test.f", DeqpStatus::Fail),
-                result("dEQP-GLES2.test.q", DeqpStatus::QualityWarning),
-                result("dEQP-GLES2.test.c", DeqpStatus::CompatibilityWarning),
-                result("dEQP-GLES2.test.pend", DeqpStatus::Pending),
-                result("dEQP-GLES2.test.ns", DeqpStatus::NotSupported),
-                result("dEQP-GLES2.test.re", DeqpStatus::ResourceError),
-                result("dEQP-GLES2.test.ie", DeqpStatus::InternalError),
-                result("dEQP-GLES2.test.cr", DeqpStatus::Crash),
-                result("dEQP-GLES2.test.time", DeqpStatus::Timeout),
-                result("dEQP-GLES2.test.waive", DeqpStatus::Waiver),
+                result("dEQP-GLES2.test.p", TestStatus::Pass),
+                result("dEQP-GLES2.test.f", TestStatus::Fail),
+                result("dEQP-GLES2.test.q", TestStatus::QualityWarning),
+                result("dEQP-GLES2.test.c", TestStatus::CompatibilityWarning),
+                result("dEQP-GLES2.test.pend", TestStatus::Pending),
+                result("dEQP-GLES2.test.ns", TestStatus::NotSupported),
+                result("dEQP-GLES2.test.re", TestStatus::ResourceError),
+                result("dEQP-GLES2.test.ie", TestStatus::InternalError),
+                result("dEQP-GLES2.test.cr", TestStatus::Crash),
+                result("dEQP-GLES2.test.time", TestStatus::Timeout),
+                result("dEQP-GLES2.test.waive", TestStatus::Waiver),
             ]
         );
     }
@@ -253,8 +218,8 @@ Test case 'dEQP-GLES2.test.c'..";
         assert_eq!(
             parse_deqp_results(&mut output.as_bytes()).unwrap().results,
             vec![
-                result("dEQP-GLES2.test.p", DeqpStatus::Pass),
-                result("dEQP-GLES2.test.c", DeqpStatus::Crash),
+                result("dEQP-GLES2.test.p", TestStatus::Pass),
+                result("dEQP-GLES2.test.c", TestStatus::Crash),
             ]
         );
     }
@@ -287,7 +252,7 @@ Test case 'dEQP-GLES2.test.parens'..
 
         assert_eq!(
             parse_deqp_results(&mut output.as_bytes()).unwrap().results,
-            vec![result("dEQP-GLES2.test.parens", DeqpStatus::NotSupported),]
+            vec![result("dEQP-GLES2.test.parens", TestStatus::NotSupported),]
         );
     }
 
@@ -306,7 +271,7 @@ Test case 'dEQP-GLES2.test.parens'..
             results[results.len() - 1].name,
             "dEQP-VK.compute.device_group.device_index"
         );
-        assert_eq!(results[results.len() - 1].status, DeqpStatus::Crash);
+        assert_eq!(results[results.len() - 1].status, TestStatus::Crash);
 
         assert_eq!(results.len(), 347);
 
@@ -324,7 +289,7 @@ Test case 'dEQP-VK.api.buffer_memory_requirements.create_sparse_binding_sparse_r
 
         let caselist_results = parse_deqp_results(&mut output.as_bytes())?;
         let results = caselist_results.results;
-        assert_eq!(results[0].status, DeqpStatus::NotSupported);
+        assert_eq!(results[0].status, TestStatus::NotSupported);
 
         Ok(())
     }

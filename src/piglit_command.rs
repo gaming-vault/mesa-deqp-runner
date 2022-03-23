@@ -1,8 +1,7 @@
-use crate::parse_deqp::{DeqpStatus, DeqpTestResult};
+use crate::parse::{CaselistResult, TestResult, TestStatus};
 use crate::parse_piglit::{
-    parse_piglit_results_with_timeout, piglit_sanitize_test_name, PiglitTestResult,
+    parse_piglit_results_with_timeout, parse_piglit_xml_testlist, read_profile_file,
 };
-use crate::parse_piglit::{parse_piglit_xml_testlist, read_profile_file};
 use crate::{
     parse_regex_set, runner_results::*, runner_thread_index, SubRunConfig, TestConfiguration,
 };
@@ -152,7 +151,8 @@ impl TestCommand for PiglitCommand {
             Ok(mut child) => {
                 let stdout = child.stdout.take().context("opening stdout")?;
 
-                let mut r = parse_piglit_results_with_timeout(stdout, self.config.timeout);
+                let mut r =
+                    parse_piglit_results_with_timeout(&test.name, stdout, self.config.timeout);
 
                 // The child should have run to completion based on parse_piglit_results()
                 // consuming its output, but if we had a timeout then we want to kill this run.
@@ -170,8 +170,10 @@ impl TestCommand for PiglitCommand {
                     match s.code() {
                         Some(0) | Some(1) => {}
                         _ => {
-                            if r.status != Some(DeqpStatus::Timeout) {
-                                r.status = Some(DeqpStatus::Crash);
+                            if let Some(result) = r.results.get_mut(0) {
+                                if result.status != TestStatus::Timeout {
+                                    result.status = TestStatus::Crash;
+                                }
                             }
                         }
                     };
@@ -186,53 +188,55 @@ impl TestCommand for PiglitCommand {
 
                 r
             }
-            Err(e) => PiglitTestResult {
-                status: Some(DeqpStatus::Fail),
-                duration: std::time::Duration::new(0, 0),
-                subtests: Vec::new(),
+            Err(e) => CaselistResult {
+                results: Vec::new(),
                 stdout: vec![format!("Error spawning piglit command: {:?}", e)],
             },
         };
 
+        let mut save_log = test.name.contains("glinfo");
         let mut results = Vec::new();
-        let translated_result = self.translate_result(
-            &DeqpTestResult {
-                name: test.name.to_owned(),
-                status: piglit_result.status.unwrap_or(DeqpStatus::Crash),
-                duration: piglit_result.duration,
-            },
-            caselist_state,
-        );
+        for result in &piglit_result.results {
+            for subtest in &result.subtests {
+                let subtest_name = format!("{}@{}", &test.name, &subtest.name);
 
-        for subtest in &piglit_result.subtests {
-            let subtest_name =
-                format!("{}@{}", test.name, piglit_sanitize_test_name(&subtest.name));
+                if self.skip_test(&subtest_name) {
+                    error!(
+                        "Skip list matches subtest {}, but you can't skip execution of subtests.",
+                        &subtest_name
+                    );
+                }
 
-            if self.skip_test(&subtest_name) {
-                error!(
-                    "Skip list matches subtest {}, but you can't skip execution of subtests.",
-                    &subtest_name
-                );
+                results.push(RunnerResult {
+                    test: subtest_name.to_owned(),
+                    status: self.translate_result(
+                        &TestResult {
+                            name: subtest_name,
+                            status: subtest.status,
+                            duration: subtest.duration,
+                            subtests: vec![],
+                        },
+                        &caselist_state,
+                    ),
+                    duration: subtest.duration.as_secs_f32(),
+                    subtest: true,
+                });
+            }
+
+            let status = self.translate_result(result, caselist_state);
+            if status.should_save_logs(self.config.save_xfail_logs) {
+                save_log = true;
             }
 
             results.push(RunnerResult {
-                test: subtest_name.clone(),
-                status: self.translate_result(
-                    &DeqpTestResult {
-                        name: subtest_name,
-                        status: subtest.status,
-                        duration: subtest.duration,
-                    },
-                    caselist_state,
-                ),
-                duration: subtest.duration.as_secs_f32(),
-                subtest: true,
+                test: result.name.to_owned(),
+                status,
+                duration: result.duration.as_secs_f32(),
+                subtest: false,
             });
         }
 
-        if translated_result.should_save_logs(self.config.save_xfail_logs)
-            || test.name.contains("glinfo")
-        {
+        if save_log {
             let mut file = File::create(log_path).context("opening log file")?;
 
             fn write_output(file: &mut File, name: &str, out: &[String]) -> Result<()> {
@@ -261,13 +265,6 @@ impl TestCommand for PiglitCommand {
             }()
             .context("writing log file")?;
         }
-
-        results.push(RunnerResult {
-            test: test.name.to_owned(),
-            status: translated_result,
-            duration: piglit_result.duration.as_secs_f32(),
-            subtest: false,
-        });
 
         debug!("End test {}", test.name);
 

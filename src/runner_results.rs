@@ -1,4 +1,4 @@
-use crate::parse_deqp::DeqpStatus;
+use crate::parse::TestStatus;
 use anyhow::{Context, Result};
 use log::*;
 use regex::Regex;
@@ -88,19 +88,19 @@ impl RunnerStatus {
             || (*self == RunnerStatus::ExpectedFail && save_xfail_logs)
     }
 
-    pub fn from_deqp(status: DeqpStatus) -> RunnerStatus {
+    pub fn from_deqp(status: TestStatus) -> RunnerStatus {
         match status {
-            DeqpStatus::Pass => RunnerStatus::Pass,
-            DeqpStatus::Fail
-            | DeqpStatus::ResourceError
-            | DeqpStatus::InternalError
-            | DeqpStatus::Pending => RunnerStatus::Fail,
-            DeqpStatus::Crash => RunnerStatus::Crash,
-            DeqpStatus::NotSupported => RunnerStatus::Skip,
-            DeqpStatus::CompatibilityWarning | DeqpStatus::QualityWarning | DeqpStatus::Waiver => {
+            TestStatus::Pass => RunnerStatus::Pass,
+            TestStatus::Fail
+            | TestStatus::ResourceError
+            | TestStatus::InternalError
+            | TestStatus::Pending => RunnerStatus::Fail,
+            TestStatus::Crash => RunnerStatus::Crash,
+            TestStatus::NotSupported => RunnerStatus::Skip,
+            TestStatus::CompatibilityWarning | TestStatus::QualityWarning | TestStatus::Waiver => {
                 RunnerStatus::Warn
             }
-            DeqpStatus::Timeout => RunnerStatus::Timeout,
+            TestStatus::Timeout => RunnerStatus::Timeout,
         }
     }
 
@@ -145,7 +145,7 @@ impl RunnerStatus {
                     _ => Timeout,
                 },
                 Missing | ExpectedFail | UnexpectedPass => {
-                    unreachable!("can't appear from DeqpStatus")
+                    unreachable!("can't appear from TestStatus")
                 }
             }
         } else {
@@ -545,74 +545,74 @@ mod tests {
         // Absence of baseline should translate in a straightforward way.
         assert_eq!(
             Pass,
-            RunnerStatus::from_deqp(DeqpStatus::Pass).with_baseline(None)
+            RunnerStatus::from_deqp(TestStatus::Pass).with_baseline(None)
         );
         assert_eq!(
             Fail,
-            RunnerStatus::from_deqp(DeqpStatus::Fail).with_baseline(None)
+            RunnerStatus::from_deqp(TestStatus::Fail).with_baseline(None)
         );
         assert_eq!(
             Crash,
-            RunnerStatus::from_deqp(DeqpStatus::Crash).with_baseline(None)
+            RunnerStatus::from_deqp(TestStatus::Crash).with_baseline(None)
         );
         assert_eq!(
             Warn,
-            RunnerStatus::from_deqp(DeqpStatus::CompatibilityWarning).with_baseline(None)
+            RunnerStatus::from_deqp(TestStatus::CompatibilityWarning).with_baseline(None)
         );
         assert_eq!(
             Warn,
-            RunnerStatus::from_deqp(DeqpStatus::QualityWarning).with_baseline(None)
+            RunnerStatus::from_deqp(TestStatus::QualityWarning).with_baseline(None)
         );
 
         // Basic expected failures handling.
         assert_eq!(
             ExpectedFail,
-            RunnerStatus::from_deqp(DeqpStatus::Fail).with_baseline(Some(Fail))
+            RunnerStatus::from_deqp(TestStatus::Fail).with_baseline(Some(Fail))
         );
         assert_eq!(
             ExpectedFail,
-            RunnerStatus::from_deqp(DeqpStatus::Crash).with_baseline(Some(Crash))
+            RunnerStatus::from_deqp(TestStatus::Crash).with_baseline(Some(Crash))
         );
         assert_eq!(
             ExpectedFail,
-            RunnerStatus::from_deqp(DeqpStatus::CompatibilityWarning).with_baseline(Some(Warn))
+            RunnerStatus::from_deqp(TestStatus::CompatibilityWarning).with_baseline(Some(Warn))
         );
         assert_eq!(
             ExpectedFail,
-            RunnerStatus::from_deqp(DeqpStatus::Timeout).with_baseline(Some(Timeout))
+            RunnerStatus::from_deqp(TestStatus::Timeout).with_baseline(Some(Timeout))
         );
         assert_eq!(
             UnexpectedPass,
-            RunnerStatus::from_deqp(DeqpStatus::Pass).with_baseline(Some(Fail))
+            RunnerStatus::from_deqp(TestStatus::Pass).with_baseline(Some(Fail))
         );
 
         assert_eq!(
             UnexpectedPass,
-            RunnerStatus::from_deqp(DeqpStatus::Fail).with_baseline(Some(Crash))
+            RunnerStatus::from_deqp(TestStatus::Fail).with_baseline(Some(Crash))
         );
         assert_eq!(
             UnexpectedPass,
-            RunnerStatus::from_deqp(DeqpStatus::Fail).with_baseline(Some(Timeout))
+            RunnerStatus::from_deqp(TestStatus::Fail).with_baseline(Some(Timeout))
         );
         assert_eq!(
             UnexpectedPass,
-            RunnerStatus::from_deqp(DeqpStatus::Pass).with_baseline(Some(Timeout))
+            RunnerStatus::from_deqp(TestStatus::Pass).with_baseline(Some(Timeout))
         );
 
         // Should be able to fee a run with a baseline as a new baseline (though you lose some Crash details)
         assert_eq!(
             ExpectedFail,
-            RunnerStatus::from_deqp(DeqpStatus::Fail).with_baseline(Some(ExpectedFail))
+            RunnerStatus::from_deqp(TestStatus::Fail).with_baseline(Some(ExpectedFail))
         );
         assert_eq!(
             ExpectedFail,
-            RunnerStatus::from_deqp(DeqpStatus::Crash).with_baseline(Some(ExpectedFail))
+            RunnerStatus::from_deqp(TestStatus::Crash).with_baseline(Some(ExpectedFail))
         );
 
         // If we expected this internal runner error and it stops happening, time to update expectaions
         assert_eq!(
             UnexpectedPass,
-            RunnerStatus::from_deqp(DeqpStatus::Pass).with_baseline(Some(Missing))
+            RunnerStatus::from_deqp(TestStatus::Pass).with_baseline(Some(Missing))
         );
     }
 
