@@ -1,4 +1,4 @@
-use crate::parse::{CaselistResult, TestResult, TestStatus};
+use crate::parse::{CaselistResult, ParserState, ResultParser, TestStatus};
 use crate::runner_results::*;
 use crate::{runner_thread_index, TestCase, TestCommand, TestConfiguration};
 use anyhow::{Context, Result};
@@ -9,8 +9,6 @@ use std::io::prelude::*;
 use std::io::BufReader;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
-use timeout_readwrite::TimeoutReader;
 
 pub struct GTestCommand {
     pub bin: PathBuf,
@@ -53,72 +51,40 @@ pub fn parse_test_list(input: &str) -> Result<Vec<TestCase>> {
     Ok(tests)
 }
 
-pub fn parse_gtest_results(gtest_output: impl Read) -> Result<CaselistResult> {
-    let gtest_output = BufReader::new(gtest_output);
-    let mut current_test: Option<(String, Instant)> = None;
-    lazy_static! {
-        static ref TEST_RE: Regex = Regex::new(r#"\[\sRUN\s*\]\s(.*)"#).unwrap();
-        static ref STATUS_RE: Regex = Regex::new(r#"\[\s*(\S*)\s*\]\s(\S*)"#).unwrap();
-    }
-
-    let mut results = Vec::new();
-    let mut stdout: Vec<String> = Vec::new();
-
-    for line in gtest_output.lines() {
-        let line = match line {
-            Ok(line) => line,
-            Err(e) => {
-                if let std::io::ErrorKind::TimedOut = e.kind() {
-                    if let Some((ref name, time)) = current_test {
-                        results.push(TestResult {
-                            name: name.to_string(),
-                            status: TestStatus::Timeout,
-                            duration: time.elapsed(),
-                            subtests: vec![],
-                        });
-                        return Ok(CaselistResult { results, stdout });
-                    }
-                }
-
-                return Err(e).context("Reading from gtest");
-            }
-        };
-
-        stdout.push(line.clone());
-
-        if let Some((ref name, time)) = current_test {
-            if let Some(cap) = STATUS_RE.captures(&line) {
-                let status = TestStatus::from_gtest_str(&cap[1])?;
-
-                results.push(TestResult {
-                    name: name.to_string(),
-                    status,
-                    duration: time.elapsed(),
-                    subtests: vec![],
-                });
-                current_test = None;
-            }
-        } else if let Some(cap) = TEST_RE.captures(&line) {
-            current_test = Some((cap[1].to_string(), Instant::now()));
-        }
-    }
-    if let Some((ref name, time)) = current_test {
-        results.push(TestResult {
-            name: name.clone(),
-            status: TestStatus::Crash,
-            duration: time.elapsed(),
-            subtests: vec![],
-        });
-    }
-
-    Ok(CaselistResult { results, stdout })
+#[derive(Default)]
+struct GTestResultParser {
+    current_test: Option<String>,
 }
 
-pub fn parse_gtest_results_with_timeout(
-    gtest_output: impl Read + std::os::unix::io::AsRawFd,
-    timeout: Duration,
-) -> Result<CaselistResult> {
-    parse_gtest_results(TimeoutReader::new(gtest_output, timeout))
+impl GTestResultParser {
+    pub fn new() -> GTestResultParser {
+        GTestResultParser { current_test: None }
+    }
+}
+
+impl ResultParser for GTestResultParser {
+    fn parse_line(&mut self, line: &str) -> Result<Option<ParserState>> {
+        lazy_static! {
+            static ref TEST_RE: Regex = Regex::new(r#"\[\sRUN\s*\]\s(.*)"#).unwrap();
+            static ref STATUS_RE: Regex = Regex::new(r#"\[\s*(\S*)\s*\]\s(\S*)"#).unwrap();
+        }
+
+        let mut state = None;
+
+        if self.current_test.is_some() {
+            if let Some(cap) = STATUS_RE.captures(line) {
+                let _name = self.current_test.take().unwrap();
+                let status = TestStatus::from_gtest_str(&cap[1])?;
+                state = Some(ParserState::EndTest(status));
+            }
+        } else if let Some(cap) = TEST_RE.captures(line) {
+            let name = cap[1].to_string();
+            self.current_test = Some(name.to_owned());
+            state = Some(ParserState::BeginTest(name));
+        }
+
+        Ok(state)
+    }
 }
 
 impl GTestCommand {
@@ -181,9 +147,10 @@ impl TestCommand for GTestCommand {
             .with_context(|| format!("Failed to spawn {}", &self.bin.display()))?;
 
         let stdout = child.stdout.take().context("opening stdout")?;
-        let gtest_results = parse_gtest_results_with_timeout(stdout, self.config.timeout);
+        let parser = GTestResultParser::new();
+        let gtest_results = parser.parse_with_timeout(stdout, self.config.timeout);
 
-        // The child should have run to completion based on parse_gtest_results() consuming its output,
+        // The child should have run to completion based on GTestResultParser consuming its output,
         // but if we had a timeout or parse failure then we want to kill this run.
         let _ = child.kill();
 
@@ -287,6 +254,13 @@ impl TestCommand for GTestCommand {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::TestResult;
+    use std::time::Duration;
+
+    fn parse_gtest_results(output: &mut &[u8]) -> Result<CaselistResult> {
+        let parser = GTestResultParser::new();
+        parser.parse(output)
+    }
 
     fn result(name: &str, status: TestStatus) -> TestResult {
         TestResult {

@@ -26,120 +26,64 @@ use regex::Regex;
 use roxmltree::Document;
 use std::fs::File;
 use std::io::prelude::*;
-use std::io::{BufRead, BufReader};
 use std::path::Path;
-use std::time::{Duration, Instant};
-use timeout_readwrite::TimeoutReader;
 
-use crate::parse::{CaselistResult, TestResult, TestStatus};
+use crate::parse::{ParserState, ResultParser, TestStatus};
 use crate::TestCase;
 
 impl TestStatus {
     // Parses the status name from piglit's output.
-    fn from_piglit_str(input: &str) -> Result<TestStatus, anyhow::Error> {
+    fn from_piglit_str(input: &str) -> TestStatus {
         match input {
-            "pass" => Ok(TestStatus::Pass),
-            "fail" => Ok(TestStatus::Fail),
-            "warn" => Ok(TestStatus::CompatibilityWarning),
-            "crash" => Ok(TestStatus::Crash),
-            "skip" => Ok(TestStatus::NotSupported),
-            "timeout" => Ok(TestStatus::Timeout),
-            _ => anyhow::bail!("unknown piglit status '{}'", input),
-        }
-    }
-}
-
-pub fn parse_piglit_results(test_name: &str, piglit_output: impl Read) -> CaselistResult {
-    let piglit_output = BufReader::new(piglit_output);
-
-    // We only parse the final result, not any subtests, as we don't have a
-    // mechanism for reporting the subtests in the main deqp-runner lib.
-    lazy_static! {
-        static ref STATUS_RE: Regex = Regex::new(r#"PIGLIT: \{"result": "(.*)" \}"#).unwrap();
-        static ref SUBTEST_RE: Regex =
-            Regex::new(r#"PIGLIT: \{"subtest": *\{"(.*)" *: *"(.*)"\}\}"#).unwrap();
-    }
-
-    let mut stdout: Vec<String> = Vec::new();
-
-    // If we don't make it to the final piglit result, assume that the test
-    // crashed.
-    let mut status = None;
-
-    let startup = Instant::now();
-
-    let mut subtests = Vec::new();
-
-    for line in piglit_output.lines() {
-        let line = match line {
-            Ok(line) => line,
-            Err(e) => {
-                if let std::io::ErrorKind::TimedOut = e.kind() {
-                    status = Some(TestStatus::Timeout)
-                } else {
-                    error!("reading from piglit: {:?}", e);
-                    status = Some(TestStatus::Crash)
-                }
-
-                break;
-            }
-        };
-
-        if let Some(cap) = STATUS_RE.captures(&line) {
-            if let Some(old_status) = status {
-                error!(
-                    "Second piglit status result found (was {:?}, new result {})",
-                    old_status, &line
-                );
-                status = Some(TestStatus::Crash);
-            } else {
-                status = Some(TestStatus::from_piglit_str(&cap[1]).unwrap_or_else(|e| {
-                    error!("{:?}", e);
-                    TestStatus::Crash
-                }));
-            }
-        } else if let Some(cap) = SUBTEST_RE.captures(&line) {
-            let sub_name = piglit_sanitize_test_name(&cap[1]);
-            let sub_status = TestStatus::from_piglit_str(&cap[2]).unwrap_or_else(|e| {
-                error!("{:?}", e);
+            "pass" => TestStatus::Pass,
+            "fail" => TestStatus::Fail,
+            "warn" => TestStatus::CompatibilityWarning,
+            "crash" => TestStatus::Crash,
+            "skip" => TestStatus::NotSupported,
+            "timeout" => TestStatus::Timeout,
+            _ => {
+                error!("unknown piglit status '{}'", input);
                 TestStatus::Crash
-            });
-
-            if let Some(pos) = subtests
-                .iter()
-                .position(|x: &TestResult| x.name == sub_name)
-            {
-                error!("Duplicate subtest found, marking test failed: {}", sub_name);
-                subtests[pos].status = TestStatus::Fail;
-            } else {
-                subtests.push(TestResult {
-                    name: sub_name,
-                    status: sub_status,
-                    duration: Duration::from_secs_f32(0.0),
-                    subtests: vec![],
-                });
             }
         }
-
-        stdout.push(line);
     }
-
-    let results = vec![TestResult {
-        name: test_name.to_owned(),
-        status: status.unwrap_or(TestStatus::Crash),
-        duration: startup.elapsed(),
-        subtests,
-    }];
-
-    CaselistResult { results, stdout }
 }
 
-pub fn parse_piglit_results_with_timeout(
-    test_name: &str,
-    deqp_output: impl Read + std::os::unix::io::AsRawFd,
-    timeout: Duration,
-) -> CaselistResult {
-    parse_piglit_results(test_name, TimeoutReader::new(deqp_output, timeout))
+pub struct PiglitResultParser {
+    test_name: String,
+}
+
+impl PiglitResultParser {
+    pub fn new(name: &str) -> PiglitResultParser {
+        PiglitResultParser {
+            test_name: piglit_sanitize_test_name(name),
+        }
+    }
+}
+
+impl ResultParser for PiglitResultParser {
+    fn initialize(&mut self) -> Option<ParserState> {
+        Some(ParserState::BeginTest(self.test_name.to_owned()))
+    }
+
+    fn parse_line(&mut self, line: &str) -> Result<Option<ParserState>> {
+        lazy_static! {
+            static ref STATUS_RE: Regex = Regex::new(r#"PIGLIT: \{"result": "(.*)" \}"#).unwrap();
+            static ref SUBTEST_RE: Regex =
+                Regex::new(r#"PIGLIT: \{"subtest": *\{"(.*)" *: *"(.*)"\}\}"#).unwrap();
+        }
+
+        if let Some(cap) = STATUS_RE.captures(line) {
+            let status = TestStatus::from_piglit_str(&cap[1]);
+            Ok(Some(ParserState::EndTest(status)))
+        } else if let Some(cap) = SUBTEST_RE.captures(line) {
+            let name = piglit_sanitize_test_name(&cap[1]);
+            let status = TestStatus::from_piglit_str(&cap[2]);
+            Ok(Some(ParserState::SubTest(name, status)))
+        } else {
+            Ok(None)
+        }
+    }
 }
 
 pub fn read_profile_file(
@@ -381,7 +325,9 @@ pub fn parse_piglit_xml_testlist(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::parse::{CaselistResult, TestResult};
     use std::path::PathBuf;
+    use std::time::Duration;
 
     fn parse_immediate_xml(xml: &str) -> Result<Vec<TestCase>> {
         let dummy_path = PathBuf::from(".");
@@ -507,7 +453,8 @@ mod tests {
     }
 
     fn parse_piglit_results<B: Read>(output: B) -> CaselistResult {
-        super::parse_piglit_results("test", output)
+        let parser = PiglitResultParser::new("test");
+        parser.parse(output).expect("Parser error")
     }
 
     fn result(status: TestStatus, subtests: Vec<TestResult>, orig_output: &str) -> CaselistResult {

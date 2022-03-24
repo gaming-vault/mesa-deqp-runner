@@ -1,5 +1,5 @@
-use crate::parse::TestStatus;
-use crate::parse_deqp::parse_deqp_results_with_timeout;
+use crate::parse::{ResultParser, TestStatus};
+use crate::parse_deqp::DeqpResultParser;
 use crate::runner_results::*;
 use crate::{runner_thread_index, TestCase, TestCommand, TestConfiguration};
 use anyhow::{Context, Result};
@@ -327,7 +327,8 @@ impl TestCommand for DeqpCommand {
             .with_context(|| format!("Failed to spawn {}", &self.deqp.display()))?;
 
         let stdout = child.stdout.take().context("opening stdout")?;
-        let caselist_results = parse_deqp_results_with_timeout(stdout, self.config.timeout);
+        let parser = DeqpResultParser {};
+        let caselist_results = parser.parse_with_timeout(stdout, self.config.timeout);
 
         // The child should have run to completion based on parse_deqp_results() consuming its output,
         // but if we had a timeout or parse failure then we want to kill this run.

@@ -1,7 +1,5 @@
-use crate::parse::{CaselistResult, TestResult, TestStatus};
-use crate::parse_piglit::{
-    parse_piglit_results_with_timeout, parse_piglit_xml_testlist, read_profile_file,
-};
+use crate::parse::{CaselistResult, ResultParser, TestResult, TestStatus};
+use crate::parse_piglit::{parse_piglit_xml_testlist, read_profile_file, PiglitResultParser};
 use crate::{
     parse_regex_set, runner_results::*, runner_thread_index, SubRunConfig, TestConfiguration,
 };
@@ -151,10 +149,10 @@ impl TestCommand for PiglitCommand {
             Ok(mut child) => {
                 let stdout = child.stdout.take().context("opening stdout")?;
 
-                let mut r =
-                    parse_piglit_results_with_timeout(&test.name, stdout, self.config.timeout);
+                let parser = PiglitResultParser::new(&test.name);
+                let mut r = parser.parse_with_timeout(stdout, self.config.timeout)?;
 
-                // The child should have run to completion based on parse_piglit_results()
+                // The child should have run to completion based on PiglitResultParser
                 // consuming its output, but if we had a timeout then we want to kill this run.
                 let _ = child.kill();
 

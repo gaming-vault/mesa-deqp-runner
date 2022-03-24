@@ -1,10 +1,6 @@
-use crate::parse::{CaselistResult, TestResult, TestStatus};
-use anyhow::{Context, Result};
+use crate::parse::{ParserState, ResultParser, TestStatus};
+use anyhow::Result;
 use regex::Regex;
-use std::io::prelude::*;
-use std::io::{BufRead, BufReader};
-use std::time::{Duration, Instant};
-use timeout_readwrite::TimeoutReader;
 
 impl TestStatus {
     // Parses the status name from dEQP's output.
@@ -26,84 +22,44 @@ impl TestStatus {
     }
 }
 
-pub fn parse_deqp_results(deqp_output: impl Read) -> Result<CaselistResult> {
-    let deqp_output = BufReader::new(deqp_output);
-    let mut current_test: Option<(String, Instant)> = None;
-    lazy_static! {
-        static ref TEST_RE: Regex = Regex::new("Test case '(.*)'..").unwrap();
-        static ref STATUS_RE: Regex = Regex::new("^  (\\S*) \\(.*\\)").unwrap();
-    }
+pub struct DeqpResultParser;
 
-    let mut stdout: Vec<String> = Vec::new();
-    let mut results = Vec::new();
+impl ResultParser for DeqpResultParser {
+    fn parse_line(&mut self, line: &str) -> Result<Option<ParserState>> {
+        lazy_static! {
+            static ref TEST_RE: Regex = Regex::new("Test case '(.*)'..").unwrap();
+            static ref STATUS_RE: Regex = Regex::new("^  (\\S*) \\(.*\\)").unwrap();
+        }
 
-    for line in deqp_output.lines() {
-        let line = match line {
-            Ok(line) => line,
-            Err(e) => {
-                if let std::io::ErrorKind::TimedOut = e.kind() {
-                    if let Some((ref name, time)) = current_test {
-                        results.push(TestResult {
-                            name: name.to_string(),
-                            status: TestStatus::Timeout,
-                            duration: time.elapsed(),
-                            subtests: vec![],
-                        });
-                        return Ok(CaselistResult { results, stdout });
-                    }
-                }
+        if let Some(cap) = TEST_RE.captures(line) {
+            let name = cap[1].to_string();
+            Ok(Some(ParserState::BeginTest(name)))
+        } else if let Some(cap) = STATUS_RE.captures(line) {
+            let status = &cap[1];
 
-                return Err(e).context("Reading from dEQP");
+            /* One of the VK sparse tests emits some info lines about a NotSupported before actually saying NotSupported. */
+            if status == "Info" {
+                return Ok(None);
             }
-        };
 
-        stdout.push(line);
-        let line = stdout.last().unwrap();
-
-        if let Some((ref name, time)) = current_test {
-            if let Some(cap) = STATUS_RE.captures(&line) {
-                let status = &cap[1];
-
-                /* One of the VK sparse tests emits some info lines about a NotSupported before actually saying NotSupported. */
-                if status == "Info" {
-                    continue;
-                }
-                let status = TestStatus::from_deqp_str(status)?;
-
-                results.push(TestResult {
-                    name: name.to_string(),
-                    status,
-                    duration: time.elapsed(),
-                    subtests: vec![],
-                });
-                current_test = None;
-            }
-        } else if let Some(cap) = TEST_RE.captures(line) {
-            current_test = Some((cap[1].to_string(), Instant::now()));
+            let status = TestStatus::from_deqp_str(&cap[1])?;
+            Ok(Some(ParserState::EndTest(status)))
+        } else {
+            Ok(None)
         }
     }
-    if let Some((ref name, time)) = current_test {
-        results.push(TestResult {
-            name: name.clone(),
-            status: TestStatus::Crash,
-            duration: time.elapsed(),
-            subtests: vec![],
-        });
-    }
-
-    Ok(CaselistResult { results, stdout })
-}
-
-pub fn parse_deqp_results_with_timeout(
-    deqp_output: impl Read + std::os::unix::io::AsRawFd,
-    timeout: Duration,
-) -> Result<CaselistResult> {
-    parse_deqp_results(TimeoutReader::new(deqp_output, timeout))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{parse::CaselistResult, TestResult};
+    use std::time::Duration;
+
+    fn parse_deqp_results(output: &mut &[u8]) -> Result<CaselistResult> {
+        let parser = DeqpResultParser {};
+        parser.parse(output)
+    }
 
     fn result(name: &str, status: TestStatus) -> TestResult {
         TestResult {
