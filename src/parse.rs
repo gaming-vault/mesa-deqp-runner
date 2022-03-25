@@ -57,17 +57,14 @@ pub enum ParserState {
     EndTest(TestStatus),
 }
 
-pub trait ResultParser {
+pub trait ResultParser: Sized {
     fn initialize(&mut self) -> Option<ParserState> {
         None
     }
 
     fn parse_line(&mut self, line: &str) -> Result<Option<ParserState>>;
 
-    fn parse(mut self, output: impl Read) -> Result<CaselistResult>
-    where
-        Self: Sized,
-    {
+    fn parse(mut self, output: impl Read) -> Result<CaselistResult> {
         let output = BufReader::new(output);
         let mut stdout: Vec<String> = Vec::new();
 
@@ -157,10 +154,7 @@ pub trait ResultParser {
         self,
         output: impl Read + AsRawFd,
         timeout: Duration,
-    ) -> Result<CaselistResult>
-    where
-        Self: Sized,
-    {
+    ) -> Result<CaselistResult> {
         self.parse(TimeoutReader::new(output, timeout))
     }
 }

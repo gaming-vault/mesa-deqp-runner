@@ -1,4 +1,4 @@
-use crate::parse::{CaselistResult, ResultParser, TestResult, TestStatus};
+use crate::parse::{CaselistResult, ResultParser};
 use crate::parse_piglit::{parse_piglit_xml_testlist, read_profile_file, PiglitResultParser};
 use crate::{
     parse_regex_set, runner_results::*, runner_thread_index, SubRunConfig, TestConfiguration,
@@ -7,11 +7,8 @@ use crate::{TestCase, TestCommand};
 use anyhow::{Context, Result};
 use log::*;
 use serde::Deserialize;
-use std::fs::File;
-use std::io::prelude::*;
-use std::io::BufReader;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{ChildStdout, Command, Stdio};
 use structopt::StructOpt;
 
 pub struct PiglitCommand {
@@ -98,30 +95,30 @@ pub struct PiglitTest {
     pub args: Vec<String>,
 }
 
-impl TestCommand for PiglitCommand {
-    fn run(
-        &self,
-        caselist_state: &CaselistState,
-        tests: &[&TestCase],
-    ) -> Result<Vec<RunnerResult>> {
-        let mut bin_path = self.piglit_folder.clone();
-        bin_path.push("bin");
-
+impl PiglitCommand {
+    fn current_test<'a>(&self, tests: &'a [&TestCase]) -> &'a PiglitTest {
         // We only run one piglit command in a test group.  This means that
         // flake detection doesn't have to run irrelevant tests, and makes our
         // log file handling easier.
         assert_eq!(tests.len(), 1);
         let test = &tests[0];
 
-        let test = match test {
+        match test {
             TestCase::Piglit(t) => t,
             _ => panic!("Invalid case"),
-        };
+        }
+    }
+}
 
-        let log_path = self
-            .config
-            .output_dir
-            .join(format!("piglit.{}.log", test.name).as_str());
+impl TestCommand for PiglitCommand {
+    fn name(&self) -> &str {
+        "Piglit"
+    }
+
+    fn prepare(&self, _caselist_state: &CaselistState, tests: &[&TestCase]) -> Result<Command> {
+        let test = self.current_test(tests);
+        let mut bin_path = self.piglit_folder.clone();
+        bin_path.push("bin");
 
         let mut command = Command::new(bin_path.join(Path::new(&test.binary)));
         command
@@ -135,138 +132,43 @@ impl TestCommand for PiglitCommand {
             .env("PIGLIT_SOURCE_DIR", &self.piglit_folder)
             .envs(self.config.env.iter());
 
-        let command_line = format!("{:?}", command);
-
-        let mut stderr = Vec::new();
-        let mut status = None;
-
         debug!("Begin test {}", test.name);
+        Ok(command)
+    }
 
-        let piglit_result = match command
-            .spawn()
-            .with_context(|| format!("Failed to spawn {}", &test.binary))
-        {
-            Ok(mut child) => {
-                let stdout = child.stdout.take().context("opening stdout")?;
-
-                let parser = PiglitResultParser::new(&test.name);
-                let mut r = parser.parse_with_timeout(stdout, self.config.timeout)?;
-
-                // The child should have run to completion based on PiglitResultParser
-                // consuming its output, but if we had a timeout then we want to kill this run.
-                let _ = child.kill();
-
-                // Make sure we reap the child process.
-                let child_status = child.wait();
-
-                if let Ok(s) = child_status {
-                    status = Some(s);
-
-                    // If the process crashed, then report the case crashed
-                    // regardless of whether it produced a plausible piglit
-                    // result string.
-                    match s.code() {
-                        Some(0) | Some(1) => {}
-                        _ => {
-                            if let Some(result) = r.results.get_mut(0) {
-                                if result.status != TestStatus::Timeout {
-                                    result.status = TestStatus::Crash;
-                                }
-                            }
-                        }
-                    };
-                }
-
-                for line in BufReader::new(child.stderr.as_mut().context("opening stderr")?)
-                    .lines()
-                    .flatten()
-                {
-                    stderr.push(line);
-                }
-
-                r
-            }
-            Err(e) => CaselistResult {
-                results: Vec::new(),
-                stdout: vec![format!("Error spawning piglit command: {:?}", e)],
-            },
-        };
-
-        let mut save_log = test.name.contains("glinfo");
-        let mut results = Vec::new();
-        for result in &piglit_result.results {
-            for subtest in &result.subtests {
-                let subtest_name = format!("{}@{}", &test.name, &subtest.name);
-
-                if self.skip_test(&subtest_name) {
-                    error!(
-                        "Skip list matches subtest {}, but you can't skip execution of subtests.",
-                        &subtest_name
-                    );
-                }
-
-                results.push(RunnerResult {
-                    test: subtest_name.to_owned(),
-                    status: self.translate_result(
-                        &TestResult {
-                            name: subtest_name,
-                            status: subtest.status,
-                            duration: subtest.duration,
-                            subtests: vec![],
-                        },
-                        &caselist_state,
-                    ),
-                    duration: subtest.duration.as_secs_f32(),
-                    subtest: true,
-                });
-            }
-
-            let status = self.translate_result(result, caselist_state);
-            if status.should_save_logs(self.config.save_xfail_logs) {
-                save_log = true;
-            }
-
-            results.push(RunnerResult {
-                test: result.name.to_owned(),
-                status,
-                duration: result.duration.as_secs_f32(),
-                subtest: false,
-            });
-        }
-
-        if save_log {
-            let mut file = File::create(log_path).context("opening log file")?;
-
-            fn write_output(file: &mut File, name: &str, out: &[String]) -> Result<()> {
-                if out.is_empty() {
-                    writeln!(file, "{}: (empty)", name)?;
-                } else {
-                    writeln!(file, "{}:", name)?;
-                    writeln!(file, "-------")?;
-                    for line in out {
-                        writeln!(file, "{}", line)?;
-                    }
-                }
-                Ok(())
-            }
-
-            // Use a closure to wrap all the try operator paths with one .context().
-            || -> Result<()> {
-                writeln!(file, "test: {}", test.name)?;
-                writeln!(file, "command: {}", command_line)?;
-                if let Some(status) = status {
-                    writeln!(file, "exit status: {}", status)?;
-                }
-                write_output(&mut file, "stdout", &piglit_result.stdout)?;
-                write_output(&mut file, "stderr", &stderr)?;
-                Ok(())
-            }()
-            .context("writing log file")?;
-        }
-
+    fn clean(
+        &self,
+        _caselist_state: &CaselistState,
+        tests: &[&TestCase],
+        _results: &[RunnerResult],
+    ) -> Result<()> {
+        let test = self.current_test(tests);
         debug!("End test {}", test.name);
+        Ok(())
+    }
 
-        Ok(results)
+    fn parse_results(
+        &self,
+        _caselist_state: &CaselistState,
+        tests: &[&TestCase],
+        stdout: ChildStdout,
+    ) -> Result<CaselistResult> {
+        let test = self.current_test(tests);
+        let parser = PiglitResultParser::new(&test.name);
+        parser.parse_with_timeout(stdout, self.config.timeout)
+    }
+
+    fn should_save_log(&self, _caselist_state: &CaselistState, tests: &[&TestCase]) -> bool {
+        let test = self.current_test(tests);
+        test.name.contains("glinfo")
+    }
+
+    fn log_path(&self, _caselist_state: &CaselistState, tests: &[&TestCase]) -> Result<PathBuf> {
+        let test = self.current_test(tests);
+        Ok(self
+            .config
+            .output_dir
+            .join(format!("piglit.{}.log", test.name).as_str()))
     }
 
     fn see_more(&self, test_name: &str, _caselist_state: &CaselistState) -> String {

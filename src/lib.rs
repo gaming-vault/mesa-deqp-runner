@@ -16,7 +16,7 @@ pub use runner_results::*;
 
 use anyhow::{Context, Result};
 use log::*;
-use parse::TestResult;
+use parse::{CaselistResult, TestResult, TestStatus};
 use piglit_command::*;
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
@@ -29,6 +29,9 @@ use std::fs::File;
 use std::io::prelude::*;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
+use std::process::ChildStdout;
+use std::process::Command;
+use std::process::ExitStatus;
 use std::sync::mpsc::{channel, Receiver};
 use std::time::Duration;
 use std::time::Instant;
@@ -275,11 +278,18 @@ impl TestConfiguration {
     }
 }
 
-pub trait TestCommand: Send + Sync {
-    fn config(&self) -> &TestConfiguration;
+pub struct TestCommandResult {
+    pub command_line: String,
+    pub status: ExitStatus,
+    pub stdout: Vec<String>,
+    pub stderr: Vec<String>,
+    pub results: Vec<RunnerResult>,
+}
 
-    fn run(&self, caselist_state: &CaselistState, tests: &[&TestCase])
-        -> Result<Vec<RunnerResult>>;
+pub trait TestCommand: Send + Sync {
+    fn name(&self) -> &str;
+
+    fn config(&self) -> &TestConfiguration;
 
     fn see_more(&self, _name: &str, _caselist_state: &CaselistState) -> String {
         "".to_string()
@@ -327,6 +337,175 @@ pub trait TestCommand: Send + Sync {
 
     fn skip_test(&self, test: &str) -> bool {
         self.skips().is_match(test)
+    }
+
+    fn prepare(&self, caselist_state: &CaselistState, tests: &[&TestCase]) -> Result<Command>;
+
+    fn parse_results(
+        &self,
+        caselist_state: &CaselistState,
+        tests: &[&TestCase],
+        stdout: ChildStdout,
+    ) -> Result<CaselistResult>;
+
+    fn handle_result(
+        &self,
+        _caselist_state: &CaselistState,
+        _result: &TestResult,
+        _status: &RunnerStatus,
+    ) -> Result<()> {
+        Ok(())
+    }
+
+    fn log_path(&self, caselist_state: &CaselistState, _tests: &[&TestCase]) -> Result<PathBuf> {
+        self.caselist_file_path(caselist_state, "log")
+            .context("log path")
+    }
+
+    fn should_save_log(&self, _caselist_state: &CaselistState, _tests: &[&TestCase]) -> bool {
+        false
+    }
+
+    fn clean(
+        &self,
+        _caselist_state: &CaselistState,
+        _tests: &[&TestCase],
+        _results: &[RunnerResult],
+    ) -> Result<()> {
+        Ok(())
+    }
+
+    fn run(
+        &self,
+        caselist_state: &CaselistState,
+        tests: &[&TestCase],
+    ) -> Result<Vec<RunnerResult>> {
+        let mut command = self.prepare(caselist_state, tests)?;
+        let command_line = format!("{:?}", command);
+
+        let mut child = command
+            .spawn()
+            .with_context(|| format!("Failed to spawn {}", &command_line))?;
+        let stdout = child.stdout.take().context("opening stdout")?;
+        let results = self
+            .parse_results(caselist_state, tests, stdout)
+            .context("parsing results");
+
+        // The child should have run to completion based on the parser consuming its output,
+        // but if we had a timeout or parse failure then we want to kill this run.
+        let _ = child.kill();
+
+        // Make sure we reap the child process.
+        let status = child.wait().context("waiting for child")?;
+
+        let CaselistResult {
+            mut results,
+            stdout,
+        } = results.context("parsing results")?;
+
+        // If the process crashed, then report the case crashed
+        // regardless of whether it produced a plausible result string.
+        match status.code() {
+            Some(0) | Some(1) => {}
+            _ => {
+                if let Some(result) = results.last_mut() {
+                    if result.status != TestStatus::Timeout {
+                        result.status = TestStatus::Crash;
+                    }
+                }
+            }
+        }
+
+        let stderr: Vec<String> = BufReader::new(child.stderr.as_mut().context("opening stderr")?)
+            .lines()
+            .flatten()
+            .collect();
+
+        for line in &stderr {
+            // If the driver has ASan enabled and it detected leaks, then mark
+            // all the tests in the caselist as failed (since we don't know who
+            // to assign the failure to).
+            if line.contains("ERROR: LeakSanitizer: detected memory leaks") {
+                error!(
+                    "{}: Leak detected, marking caselist as failed ({})",
+                    self.name(),
+                    self.see_more("", caselist_state)
+                );
+                for result in results.iter_mut() {
+                    result.status = TestStatus::Fail;
+                }
+            }
+            error!("{} error: {}", self.name(), line);
+        }
+
+        let mut runner_results: Vec<RunnerResult> = Vec::new();
+        let mut save_log = self.should_save_log(caselist_state, tests);
+        for result in &mut results {
+            result.name = format!("{}{}", self.prefix(), &result.name);
+            for subtest in &mut result.subtests {
+                subtest.name = format!("{}@{}", &result.name, &subtest.name);
+
+                if self.skip_test(&subtest.name) {
+                    error!(
+                        "Skip list matches subtest {}, but you can't skip execution of subtests.",
+                        &subtest.name
+                    );
+                }
+
+                runner_results.push(RunnerResult {
+                    test: subtest.name.to_owned(),
+                    status: self.translate_result(subtest, caselist_state),
+                    duration: subtest.duration.as_secs_f32(),
+                    subtest: true,
+                });
+            }
+
+            let status = self.translate_result(result, caselist_state);
+            if status.should_save_logs(self.config().save_xfail_logs) {
+                save_log = true;
+            }
+
+            self.handle_result(caselist_state, result, &status)?;
+
+            runner_results.push(RunnerResult {
+                test: result.name.to_owned(),
+                status,
+                duration: result.duration.as_secs_f32(),
+                subtest: false,
+            });
+        }
+
+        if save_log {
+            let log_path = self.log_path(caselist_state, tests)?;
+            let mut file = File::create(log_path).context("opening log file")?;
+
+            fn write_output(file: &mut File, name: &str, out: &[String]) -> Result<()> {
+                if out.is_empty() {
+                    writeln!(file, "{}: (empty)", name)?;
+                } else {
+                    writeln!(file, "{}:", name)?;
+                    writeln!(file, "-------")?;
+                    for line in out {
+                        writeln!(file, "{}", line)?;
+                    }
+                }
+                Ok(())
+            }
+
+            // Use a closure to wrap all the try operator paths with one .context().
+            || -> Result<()> {
+                writeln!(file, "command: {}", command_line)?;
+                writeln!(file, "exit status: {}", status)?;
+                write_output(&mut file, "stdout", &stdout)?;
+                write_output(&mut file, "stderr", &stderr)?;
+                Ok(())
+            }()
+            .context("writing log file")?;
+        }
+
+        self.clean(caselist_state, tests, &runner_results)?;
+
+        Ok(runner_results)
     }
 
     fn run_caselist_and_flake_detect(

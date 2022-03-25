@@ -2,13 +2,9 @@ use crate::parse::{CaselistResult, ParserState, ResultParser, TestStatus};
 use crate::runner_results::*;
 use crate::{runner_thread_index, TestCase, TestCommand, TestConfiguration};
 use anyhow::{Context, Result};
-use log::*;
 use regex::Regex;
-use std::fs::File;
-use std::io::prelude::*;
-use std::io::BufReader;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::{ChildStdout, Command, Stdio};
 
 pub struct GTestCommand {
     pub bin: PathBuf,
@@ -114,11 +110,11 @@ impl GTestCommand {
 }
 
 impl TestCommand for GTestCommand {
-    fn run(
-        &self,
-        caselist_state: &CaselistState,
-        tests: &[&TestCase],
-    ) -> Result<Vec<RunnerResult>> {
+    fn name(&self) -> &str {
+        "gtest"
+    }
+
+    fn prepare(&self, _caselist_state: &CaselistState, tests: &[&TestCase]) -> Result<Command> {
         let mut tests_iter = tests.iter();
 
         let mut tests_arg = format!(
@@ -139,99 +135,17 @@ impl TestCommand for GTestCommand {
             .env("DEQP_RUNNER_THREAD", runner_thread_index()?.to_string())
             .args(&self.args)
             .arg(tests_arg);
+        Ok(command)
+    }
 
-        let command_line = format!("{:?}", command);
-
-        let mut child = command
-            .spawn()
-            .with_context(|| format!("Failed to spawn {}", &self.bin.display()))?;
-
-        let stdout = child.stdout.take().context("opening stdout")?;
+    fn parse_results(
+        &self,
+        _caselist_state: &CaselistState,
+        _tests: &[&TestCase],
+        stdout: ChildStdout,
+    ) -> Result<CaselistResult> {
         let parser = GTestResultParser::new();
-        let gtest_results = parser.parse_with_timeout(stdout, self.config.timeout);
-
-        // The child should have run to completion based on GTestResultParser consuming its output,
-        // but if we had a timeout or parse failure then we want to kill this run.
-        let _ = child.kill();
-
-        // Make sure we reap the child process.
-        let status = child.wait().context("waiting for child")?;
-
-        let CaselistResult {
-            results: mut gtest_results,
-            stdout,
-        } = gtest_results.context("parsing results")?;
-
-        let stderr: Vec<String> = BufReader::new(child.stderr.as_mut().context("opening stderr")?)
-            .lines()
-            .flatten()
-            .collect();
-
-        for line in &stderr {
-            // If the driver has ASan enabled and it detected leaks, then mark
-            // all the tests in the caselist as failed (since we don't know who
-            // to assign the failure to).
-            if line.contains("ERROR: LeakSanitizer: detected memory leaks") {
-                error!(
-                    "gtest-runner: Leak detected, marking caselist as failed ({})",
-                    self.see_more("", caselist_state)
-                );
-                for result in gtest_results.iter_mut() {
-                    result.status = TestStatus::Fail;
-                }
-            }
-            error!("gtest error: {}", line);
-        }
-
-        let mut save_log = false;
-        let mut results: Vec<RunnerResult> = Vec::new();
-        for result in gtest_results {
-            let status = self.translate_result(&result, caselist_state);
-
-            if status.should_save_logs(self.config.save_xfail_logs) {
-                save_log = true;
-            }
-
-            results.push(RunnerResult {
-                test: result.name,
-                status,
-                duration: result.duration.as_secs_f32(),
-                subtest: false,
-            });
-        }
-
-        if save_log {
-            let log_path = self
-                .caselist_file_path(caselist_state, "log")
-                .context("log path")?;
-
-            let mut file = File::create(log_path).context("opening log file")?;
-
-            fn write_output(file: &mut File, name: &str, out: &[String]) -> Result<()> {
-                if out.is_empty() {
-                    writeln!(file, "{}: (empty)", name)?;
-                } else {
-                    writeln!(file, "{}:", name)?;
-                    writeln!(file, "-------")?;
-                    for line in out {
-                        writeln!(file, "{}", line)?;
-                    }
-                }
-                Ok(())
-            }
-
-            // Use a closure to wrap all the try operator paths with one .context().
-            || -> Result<()> {
-                writeln!(file, "command: {}", command_line)?;
-                writeln!(file, "exit status: {}", status)?;
-                write_output(&mut file, "stdout", &stdout)?;
-                write_output(&mut file, "stderr", &stderr)?;
-                Ok(())
-            }()
-            .context("writing log file")?;
-        }
-
-        Ok(results)
+        parser.parse_with_timeout(stdout, self.config.timeout)
     }
 
     fn see_more(&self, _name: &str, caselist_state: &CaselistState) -> String {
@@ -254,7 +168,7 @@ impl TestCommand for GTestCommand {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::TestResult;
+    use crate::{parse::CaselistResult, TestResult};
     use std::time::Duration;
 
     fn parse_gtest_results(output: &mut &[u8]) -> Result<CaselistResult> {
