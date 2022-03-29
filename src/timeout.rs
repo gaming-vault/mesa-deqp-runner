@@ -246,3 +246,17 @@ mod imp {
         receiver
     }
 }
+
+#[cfg(windows)]
+mod imp {
+    use mio::windows::NamedPipe;
+    use std::os::windows::io::{FromRawHandle, IntoRawHandle};
+
+    pub(super) type Stdio = NamedPipe;
+    pub(super) trait IntoStdio: IntoRawHandle {}
+    impl<T> IntoStdio for T where T: IntoRawHandle {}
+
+    pub(super) fn new(inner: impl IntoStdio) -> Stdio {
+        unsafe { NamedPipe::from_raw_handle(inner.into_raw_handle()) }
+    }
+}
