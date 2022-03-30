@@ -4,6 +4,8 @@ use std::io::{BufRead, BufReader, ErrorKind, Read};
 use std::mem;
 use std::time::{Duration, Instant};
 
+use crate::timeout::Timer;
+
 // See s_qpTestResultMap in qpTestLog.c
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TestStatus {
@@ -62,7 +64,15 @@ pub trait ResultParser: Sized {
 
     fn parse_line(&mut self, line: &str) -> Result<Option<ParserState>>;
 
-    fn parse(mut self, output: impl Read) -> Result<CaselistResult> {
+    fn parse(self, output: impl Read) -> Result<CaselistResult> {
+        self.parse_with_timer(output, None)
+    }
+
+    fn parse_with_timer(
+        mut self,
+        output: impl Read,
+        timer: Option<Timer>,
+    ) -> Result<CaselistResult> {
         let output = BufReader::new(output);
         let mut stdout: Vec<String> = Vec::new();
 
@@ -124,10 +134,16 @@ pub trait ResultParser: Sized {
                     ParserState::BeginTest(name) => {
                         current_test = Some((name, Instant::now()));
                         subtest_start = Some(Instant::now());
+                        if let Some(ref timer) = timer {
+                            timer.reset();
+                        }
                     }
                     ParserState::SubTest(name, status) => {
                         let time = subtest_start.replace(Instant::now()).unwrap();
                         push_result(&mut subtests, name, status, time, vec![]);
+                        if let Some(ref timer) = timer {
+                            timer.reset();
+                        }
                     }
                     ParserState::EndTest(status) => {
                         if let Some((name, time)) = current_test.take() {

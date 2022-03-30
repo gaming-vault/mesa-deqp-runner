@@ -1,6 +1,6 @@
 use crate::parse::{CaselistResult, ResultParser};
 use crate::parse_piglit::{parse_piglit_xml_testlist, read_profile_file, PiglitResultParser};
-use crate::timeout::TimeoutChildStdout;
+use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::{
     parse_regex_set, runner_results::*, runner_thread_index, SubRunConfig, TestConfiguration,
 };
@@ -153,10 +153,11 @@ impl TestCommand for PiglitCommand {
         _caselist_state: &CaselistState,
         tests: &[&TestCase],
         stdout: TimeoutChildStdout,
+        timer: Option<Timer>,
     ) -> Result<CaselistResult> {
         let test = self.current_test(tests);
         let parser = PiglitResultParser::new(&test.name);
-        parser.parse(stdout)
+        parser.parse_with_timer(stdout, timer)
     }
 
     fn should_save_log(&self, _caselist_state: &CaselistState, tests: &[&TestCase]) -> bool {

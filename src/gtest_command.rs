@@ -1,6 +1,6 @@
 use crate::parse::{CaselistResult, ParserState, ResultParser, TestStatus};
 use crate::runner_results::*;
-use crate::timeout::TimeoutChildStdout;
+use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::{runner_thread_index, TestCase, TestCommand, TestConfiguration};
 use anyhow::{Context, Result};
 use regex::Regex;
@@ -144,9 +144,10 @@ impl TestCommand for GTestCommand {
         _caselist_state: &CaselistState,
         _tests: &[&TestCase],
         stdout: TimeoutChildStdout,
+        timer: Option<Timer>,
     ) -> Result<CaselistResult> {
         let parser = GTestResultParser::new();
-        parser.parse(stdout)
+        parser.parse_with_timer(stdout, timer)
     }
 
     fn see_more(&self, _name: &str, caselist_state: &CaselistState) -> String {

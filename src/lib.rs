@@ -36,7 +36,7 @@ use std::sync::mpsc::{channel, Receiver};
 use std::time::Duration;
 use std::time::Instant;
 use structopt::StructOpt;
-use timeout::{TimeoutChildExt, TimeoutChildStdout};
+use timeout::{TimeoutChildExt, TimeoutChildStdout, Timer};
 
 pub fn parse_key_val<T, U>(s: &str) -> Result<(T, U), Box<dyn std::error::Error>>
 where
@@ -347,6 +347,7 @@ pub trait TestCommand: Send + Sync {
         caselist_state: &CaselistState,
         tests: &[&TestCase],
         stdout: TimeoutChildStdout,
+        timer: Option<Timer>,
     ) -> Result<CaselistResult>;
 
     fn handle_result(
@@ -384,13 +385,14 @@ pub trait TestCommand: Send + Sync {
         let mut command = self.prepare(caselist_state, tests)?;
         let command_line = format!("{:?}", command);
 
+        let timer = Timer::new(self.config().timeout);
         let mut child = command
             .spawn()
             .with_context(|| format!("Failed to spawn {}", &command_line))?
-            .with_timeout(self.config().timeout);
+            .with_timeout(timer.clone());
         let stdout = child.stdout().context("opening stdout")?;
         let results = self
-            .parse_results(caselist_state, tests, stdout)
+            .parse_results(caselist_state, tests, stdout, Some(timer))
             .context("parsing results");
 
         // The child should have run to completion based on the parser consuming its output,

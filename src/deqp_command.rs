@@ -1,7 +1,7 @@
 use crate::parse::{CaselistResult, ResultParser, TestResult};
 use crate::parse_deqp::DeqpResultParser;
 use crate::runner_results::*;
-use crate::timeout::TimeoutChildStdout;
+use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::{runner_thread_index, TestCase, TestCommand, TestConfiguration};
 use anyhow::{Context, Result};
 use log::*;
@@ -375,9 +375,10 @@ impl TestCommand for DeqpCommand {
         _caselist_state: &CaselistState,
         _tests: &[&TestCase],
         stdout: TimeoutChildStdout,
+        timer: Option<Timer>,
     ) -> Result<CaselistResult> {
         let parser = DeqpResultParser {};
-        parser.parse(stdout)
+        parser.parse_with_timer(stdout, timer)
     }
 
     fn handle_result(

@@ -1,16 +1,49 @@
 use mio::event::Source;
 use mio::{Events, Interest, Poll, Token};
+use std::cell::RefCell;
 use std::io::{Error, ErrorKind, Read, Result};
 use std::ops::{Deref, DerefMut};
 use std::process::Child;
-use std::time::Duration;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+#[derive(Clone)]
+pub struct Timer {
+    start: Rc<RefCell<Instant>>,
+    timeout: Duration,
+}
+
+impl Timer {
+    pub fn new(timeout: Duration) -> Timer {
+        Timer {
+            start: Rc::new(RefCell::new(Instant::now())),
+            timeout,
+        }
+    }
+
+    pub fn elapsed(&self) -> Duration {
+        self.start.borrow().elapsed()
+    }
+
+    pub fn remaining(&self) -> Duration {
+        self.timeout - self.elapsed()
+    }
+
+    pub fn expired(&self) -> bool {
+        self.elapsed() > self.timeout
+    }
+
+    pub fn reset(&self) {
+        self.start.replace(Instant::now());
+    }
+}
 
 pub struct TimeoutChild {
     inner: Child,
     poll: Poll,
     stdout: Option<BufStdio>,
     stderr: Option<BufStdio>,
-    timeout: Duration,
+    timer: Timer,
 }
 
 impl TimeoutChild {
@@ -43,8 +76,13 @@ impl TimeoutChild {
     }
 
     fn poll(&mut self) -> Result<()> {
+        if self.timer.expired() {
+            self.close();
+            return Err(Error::from(ErrorKind::TimedOut));
+        }
+
         let mut events = Events::with_capacity(8);
-        self.poll.poll(&mut events, Some(self.timeout))?;
+        self.poll.poll(&mut events, Some(self.timer.remaining()))?;
         if events.is_empty() {
             self.close();
             return Err(Error::from(ErrorKind::TimedOut));
@@ -63,11 +101,11 @@ impl TimeoutChild {
 }
 
 pub trait TimeoutChildExt {
-    fn with_timeout(self, timeout: Duration) -> TimeoutChild;
+    fn with_timeout(self, timer: Timer) -> TimeoutChild;
 }
 
 impl TimeoutChildExt for Child {
-    fn with_timeout(mut self, timeout: Duration) -> TimeoutChild {
+    fn with_timeout(mut self, timer: Timer) -> TimeoutChild {
         let mut stdout = self.stdout.take().map(BufStdio::new);
         let mut stderr = self.stderr.take().map(BufStdio::new);
         let poll = Poll::new().unwrap();
@@ -96,7 +134,7 @@ impl TimeoutChildExt for Child {
             poll,
             stdout,
             stderr,
-            timeout,
+            timer,
         }
     }
 }
