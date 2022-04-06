@@ -73,7 +73,7 @@ impl GTestMock {
         if false {
             output_dir.into_path();
         } else {
-            output_dir.close().context("deleting temp output dir")?;
+            let _ = output_dir.close();
         }
 
         Ok(RunnerCommandResult {

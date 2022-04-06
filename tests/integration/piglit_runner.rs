@@ -103,8 +103,8 @@ impl PiglitMock {
             piglit_dir.into_path();
             output_dir.into_path();
         } else {
-            piglit_dir.close().context("deleting temp piglit dir")?;
-            output_dir.close().context("deleting temp output dir")?;
+            let _ = piglit_dir.close();
+            let _ = output_dir.close();
         }
 
         Ok(RunnerCommandResult {

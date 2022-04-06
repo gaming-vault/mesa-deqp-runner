@@ -125,7 +125,7 @@ impl DeqpMock {
             .with_context(|| format!("opening {:?}", &results_path))
             .and_then(|mut f| RunnerResults::from_csv(&mut f).context("reading results.csv"));
 
-        output_dir.close().context("deleting temp output dir")?;
+        let _ = output_dir.close();
 
         Ok(RunnerCommandResult {
             status: output.status,
@@ -328,7 +328,7 @@ impl DeqpSuite {
             .with_context(|| format!("opening {:?}", &results_path))
             .and_then(|mut f| RunnerResults::from_csv(&mut f).context("reading results.csv"));
 
-        output_dir.close().context("deleting temp output dir")?;
+        let _ = output_dir.close();
 
         Ok(RunnerCommandResult {
             status: output.status,
