@@ -377,6 +377,22 @@ pub trait TestCommand: Send + Sync {
         Ok(())
     }
 
+    fn handle_exit_status(&self, code: Option<i32>, some_result: Option<&mut TestResult>) {
+        // If the process crashed, then report the case crashed
+        // regardless of whether it produced a plausible result string.
+        match code {
+            Some(0) | Some(1) => {}
+            _ => {
+                if let Some(result) = some_result {
+                    if result.status != TestStatus::Timeout {
+                        result.status = TestStatus::Crash;
+                    }
+                }
+            }
+        }
+
+    }
+
     fn run(
         &self,
         caselist_state: &CaselistState,
@@ -407,18 +423,7 @@ pub trait TestCommand: Send + Sync {
             stdout,
         } = results.context("parsing results")?;
 
-        // If the process crashed, then report the case crashed
-        // regardless of whether it produced a plausible result string.
-        match status.code() {
-            Some(0) | Some(1) => {}
-            _ => {
-                if let Some(result) = results.last_mut() {
-                    if result.status != TestStatus::Timeout {
-                        result.status = TestStatus::Crash;
-                    }
-                }
-            }
-        }
+        self.handle_exit_status(status.code(), results.last_mut());
 
         let stderr: Vec<String> = BufReader::new(child.stderr().context("opening stderr")?)
             .lines()
