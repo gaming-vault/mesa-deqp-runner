@@ -2,11 +2,14 @@
 extern crate lazy_static;
 pub mod deqp_command;
 pub mod gtest_command;
+pub mod igt_command;
 pub mod mock_deqp;
 pub mod mock_gtest;
+pub mod mock_igt;
 pub mod mock_piglit;
 pub mod parse;
 mod parse_deqp;
+pub mod parse_igt;
 pub mod parse_piglit;
 pub mod piglit_command;
 mod runner_results;
@@ -16,6 +19,7 @@ use anyhow::bail;
 pub use runner_results::*;
 
 use anyhow::{Context, Result};
+use igt_command::*;
 use log::*;
 use parse::{CaselistResult, TestResult, TestStatus};
 use piglit_command::*;
@@ -381,7 +385,6 @@ pub trait TestCommand: Send + Sync {
                 }
             }
         }
-
     }
 
     fn run(
@@ -711,6 +714,7 @@ pub enum TestCase {
     Deqp(String),
     GTest(String),
     Piglit(PiglitTest),
+    Igt(IgtTest),
 }
 
 impl TestCase {
@@ -719,6 +723,7 @@ impl TestCase {
             TestCase::Deqp(name) => name,
             TestCase::GTest(name) => name,
             TestCase::Piglit(test) => &test.name,
+            TestCase::Igt(test) => &test.name,
         }
     }
 }

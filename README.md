@@ -116,6 +116,20 @@ The testlog-to-xml is specified on the command line, and fractions can be
 specified on both the command line (for sharding between runners) and on the
 deqp definition (for only running some fraction of the test suite).
 
+### igt-gpu-tools support
+
+deqp-runner now contains experimental support for running IGT tests.  An
+example run might look like:
+
+```
+igt-runner run \
+      --output new-run \
+      --igt-folder ~/src/igt/build/tests \
+      --caselist caselist.txt \
+      --baseline last-run/failures.csv \
+      --skips igt-skips.txt
+```
+
 ### Piglit support
 
 deqp-runner now contains experimental support for running piglit tests.  An

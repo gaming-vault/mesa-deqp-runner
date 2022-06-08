@@ -25,6 +25,10 @@ path = "src/bin/gtest.rs"
 name = "piglit-runner"
 path = "src/bin/piglit.rs"
 
+[[bin]]
+name = "igt-runner"
+path = "src/bin/igt.rs"
+
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
