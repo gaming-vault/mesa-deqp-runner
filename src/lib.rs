@@ -31,7 +31,6 @@ use std::io::prelude::*;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::process::ExitStatus;
 use std::sync::mpsc::{channel, Receiver};
 use std::time::Duration;
 use std::time::Instant;
@@ -277,14 +276,6 @@ impl TestConfiguration {
             save_xfail_logs: run.save_xfail_logs,
         })
     }
-}
-
-pub struct TestCommandResult {
-    pub command_line: String,
-    pub status: ExitStatus,
-    pub stdout: Vec<String>,
-    pub stderr: Vec<String>,
-    pub results: Vec<RunnerResult>,
 }
 
 pub trait TestCommand: Send + Sync {
