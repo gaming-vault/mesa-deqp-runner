@@ -668,7 +668,10 @@ pub trait TestCommand: Send + Sync {
             .into_iter()
             .skip(sub_config.fraction_start - 1)
             .step_by(sub_config.fraction)
-            .filter(|test| include_filters.iter().all(|x| x.is_match(test.name())))
+            .filter(|test| {
+                let name = self.prefix().to_owned() + test.name();
+                include_filters.iter().all(|x| x.is_match(&name))
+            })
             .collect::<Vec<TestCase>>();
 
         // Make test groups of tests_per_group() (512) tests, or if
