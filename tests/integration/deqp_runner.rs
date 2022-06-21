@@ -1,6 +1,7 @@
 use super::*;
 use ::deqp_runner::{RunnerResults, RunnerStatus};
 use anyhow::{Context, Result};
+use std::borrow::Borrow;
 use std::fs::File;
 use std::io::{BufReader, Cursor};
 use std::path::{Path, PathBuf};
@@ -42,6 +43,8 @@ struct DeqpMock {
     pub version_check: String,
     pub extensions_check: Option<MaybeTempFile>,
     pub includes: Vec<String>,
+    pub fraction: Option<u32>,
+    pub fraction_start: Option<u32>,
 }
 
 impl DeqpMock {
@@ -69,6 +72,16 @@ impl DeqpMock {
 
         let child = child.arg("--timeout");
         let child = child.arg("1");
+
+        if let Some(fraction) = self.fraction {
+            child.arg("--fraction");
+            child.arg(format!("{}", fraction));
+        }
+
+        if let Some(fraction_start) = self.fraction_start {
+            child.arg("--fraction-start");
+            child.arg(format!("{}", fraction_start));
+        }
 
         for caselist_file in &self.caselists {
             child.arg("--caselist");
@@ -176,6 +189,16 @@ impl DeqpMock {
 
     pub fn with_prefix(&mut self, arg: &str) -> &mut DeqpMock {
         self.prefix = arg.to_owned();
+        self
+    }
+
+    pub fn with_fraction(&mut self, arg: u32) -> &mut DeqpMock {
+        self.fraction = Some(arg);
+        self
+    }
+
+    pub fn with_fraction_start(&mut self, arg: u32) -> &mut DeqpMock {
+        self.fraction_start = Some(arg);
         self
     }
 
@@ -986,6 +1009,47 @@ fn version_check_fail() {
         .stdout
         .contains("version: OpenGL ES 3.2 Mesa 21.3.0-devel (git-6a274846ba)"));
     assert_eq!(Some(1), results.status.code());
+}
+
+// Make sure that a set of runs with --fraction-start get different tests.
+#[test]
+fn fraction_start() {
+    let mut cases = Vec::new();
+    for i in 0..100 {
+        cases.push(format!("dEQP-GLES2.test.p.{}", i));
+    }
+
+    let mut results = Vec::new();
+    for i in 0..3 {
+        let mut deqp = DeqpMock::new();
+        results.push(
+            deqp.with_cases(&cases)
+                .with_fraction(3)
+                .with_fraction_start(i + 1)
+                .run()
+                .unwrap()
+                .results
+                .unwrap(),
+        );
+    }
+
+    // Check that no result list containers another list's tests.
+    for i in 0..results.len() {
+        for j in 0..results.len() {
+            if i != j {
+                for test in &results[i].tests {
+                    let test: &str = test.borrow();
+                    println!("looking for {} in {}", test, j);
+                    assert!(!results[j].tests.contains(test));
+                }
+            }
+        }
+    }
+
+    assert_eq!(
+        cases.len(),
+        results[0].tests.len() + results[1].tests.len() + results[2].tests.len()
+    );
 }
 
 #[test]
