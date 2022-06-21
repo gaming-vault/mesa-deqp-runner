@@ -632,6 +632,8 @@ pub trait TestCommand: Send + Sync {
         mut tests: Vec<TestCase>,
         tests_per_group: usize,
         min_tests_per_group: usize,
+        sub_config: &SubRunConfig,
+        include_filters: &[RegexSet],
     ) -> Result<Vec<(&dyn TestCommand, Vec<TestCase>)>>
     where
         Self: Sized,
@@ -659,6 +661,15 @@ pub trait TestCommand: Send + Sync {
 
         // Shuffle the test groups using a deterministic RNG so that every run gets the same shuffle.
         tests.shuffle(&mut StdRng::from_seed([0x3bu8; 32]));
+
+        // Apply fraction after shuffling so the fraction is more uniform across
+        // test namespace (and hopefully test space as well).
+        let mut tests = tests
+            .into_iter()
+            .skip(sub_config.fraction_start - 1)
+            .step_by(sub_config.fraction)
+            .filter(|test| include_filters.iter().all(|x| x.is_match(test.name())))
+            .collect::<Vec<TestCase>>();
 
         // Make test groups of tests_per_group() (512) tests, or if
         // min_tests_per_group() is lower than that, then 1/32nd of the

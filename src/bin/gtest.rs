@@ -79,8 +79,13 @@ fn main() -> Result<()> {
                 .filter(|x| include_filter.is_match(x.name()))
                 .collect();
 
-            let groups =
-                gtest.split_tests_to_groups(tests, run.tests_per_group, run.min_tests_per_group)?;
+            let groups = gtest.split_tests_to_groups(
+                tests,
+                run.tests_per_group,
+                run.min_tests_per_group,
+                &run.common.sub_config,
+                &[include_filter],
+            )?;
 
             println!(
                 "Running gtest on {} threads in {}-test groups",

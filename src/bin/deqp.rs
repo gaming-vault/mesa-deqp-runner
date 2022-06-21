@@ -226,9 +226,6 @@ impl DeqpTomlConfig {
         let test_names: Vec<TestCase> = read_lines(&self.caselists)?
             .into_iter()
             .map(TestCase::Deqp)
-            .skip(self.sub_config.fraction_start - 1)
-            .step_by(self.sub_config.fraction)
-            .filter(|test| include_filters.iter().all(|x| x.is_match(test.name())))
             .collect::<Vec<TestCase>>();
 
         if !test_names.is_empty()
@@ -339,6 +336,8 @@ impl DeqpTomlConfig {
             test_names,
             self.deqp_config.tests_per_group,
             self.deqp_config.min_tests_per_group,
+            &self.sub_config,
+            &include_filters,
         )?;
 
         println!(

@@ -1052,6 +1052,35 @@ fn fraction_start() {
     );
 }
 
+// Make sure that a run with --fraction 2 doesn't just skip every other test.
+// Wouldn't want to lose all of the VS testing!
+#[test]
+fn fraction_uniformity() {
+    let mut deqp = DeqpMock::new();
+
+    let mut cases = Vec::new();
+    for i in 0..1000 {
+        cases.push(format!("dEQP-GLES2.test.p.{}.fragment", i));
+        cases.push(format!("dEQP-GLES2.test.p.{}.vertex", i));
+    }
+
+    deqp.with_fraction(2);
+
+    let results = deqp.with_cases(cases).run().unwrap().results.unwrap();
+
+    // We had enough tests that we should have got one of each, at least.
+    assert!(results
+        .tests
+        .iter()
+        .map(|x| x.borrow())
+        .any(|x: &str| x.contains("fragment")));
+    assert!(results
+        .tests
+        .iter()
+        .map(|x| x.borrow())
+        .any(|x: &str| x.contains("vertex")));
+}
+
 #[test]
 fn vk_renderer_check() {
     let mut deqp = DeqpMock::new();

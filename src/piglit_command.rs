@@ -70,20 +70,16 @@ impl PiglitTomlConfig {
             parse_piglit_xml_testlist(&test_folder, &text, self.piglit_config.process_isolation)
                 .with_context(|| {
                     format!("reading piglit profile '{}'", &self.piglit_config.profile)
-                })?
-                .into_iter()
-                .skip(self.sub_config.fraction_start - 1)
-                .step_by(self.sub_config.fraction)
-                .filter(|test| include_filters.iter().all(|x| x.is_match(test.name())))
-                .collect();
+                })?;
+
+        let groups =
+            piglit.split_tests_to_groups(tests, 1, 1, &self.sub_config, &include_filters)?;
 
         println!(
             "Running {} piglit tests on {} threads",
-            tests.len(),
+            groups.iter().map(|x| x.1.len()).sum::<usize>(),
             rayon::current_num_threads()
         );
-
-        let groups = piglit.split_tests_to_groups(tests, 1, 1)?;
 
         Ok(groups)
     }
