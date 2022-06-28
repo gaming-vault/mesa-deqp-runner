@@ -216,7 +216,8 @@ impl DeqpTomlConfig {
         let mut include_filters = Vec::new();
         if !self.sub_config.include.is_empty() {
             include_filters.push(
-                parse_regex_set(&self.sub_config.include).context("compiling include filters")?,
+                parse_regex_set(&self.sub_config.include)
+                    .context("compiling sub_config include filters")?,
             );
         }
         if !filters.is_empty() {
