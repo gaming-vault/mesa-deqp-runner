@@ -34,13 +34,16 @@ pub mod mock_deqp;
 pub mod mock_gtest;
 pub mod mock_igt;
 pub mod mock_piglit;
+pub mod mock_skqp;
 pub mod parse;
 pub mod parse_cl_cts;
 mod parse_deqp;
 pub mod parse_igt;
 pub mod parse_piglit;
+pub mod parse_skqp;
 pub mod piglit_command;
 mod runner_results;
+pub mod skqp_command;
 mod timeout;
 
 use anyhow::bail;

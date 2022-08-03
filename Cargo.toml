@@ -30,6 +30,10 @@ path = "src/bin/piglit.rs"
 name = "igt-runner"
 path = "src/bin/igt.rs"
 
+[[bin]]
+name = "skqp-runner"
+path = "src/bin/skqp.rs"
+
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
