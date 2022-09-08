@@ -1143,3 +1143,24 @@ fn suite_renderer_check_fail() {
         .contains("renderer: Mesa Intel(R) UHD Graphics 630 (CFL GT2)"));
     assert_eq!(Some(1), results.status.code());
 }
+
+#[test]
+fn fraction_scales_group_size() {
+    let mut deqp = DeqpMock::new();
+    let mut tests = Vec::new();
+    for i in 0..50 {
+        tests.push(format!("dEQP-GLES2.test.p.{}", i));
+    }
+    deqp.with_cases(tests);
+    deqp.with_fraction(10);
+
+    deqp.with_runner_arg("-j");
+    deqp.with_runner_arg("2");
+
+    let results = deqp.run().unwrap();
+
+    println!("{}", results.stdout);
+
+    assert!(results.stdout.contains("3-test groups")); // 2.5 tests per thread, rounded up
+    assert_eq!(Some(0), results.status.code());
+}

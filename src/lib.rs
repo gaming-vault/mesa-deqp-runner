@@ -649,15 +649,6 @@ pub trait TestCommand: Send + Sync {
             min_tests_per_group
         };
 
-        let rayon_threads = rayon::current_num_threads();
-        let tests_per_group = usize::max(
-            1,
-            usize::min(
-                (tests.len() + rayon_threads - 1) / rayon_threads,
-                tests_per_group,
-            ),
-        );
-
         // Shuffle the test groups using a deterministic RNG so that every run gets the same shuffle.
         tests.shuffle(&mut StdRng::from_seed([0x3bu8; 32]));
 
@@ -672,6 +663,15 @@ pub trait TestCommand: Send + Sync {
                 include_filters.iter().all(|x| x.is_match(&name))
             })
             .collect::<Vec<TestCase>>();
+
+        let rayon_threads = rayon::current_num_threads();
+        let tests_per_group = usize::max(
+            1,
+            usize::min(
+                (tests.len() + rayon_threads - 1) / rayon_threads,
+                tests_per_group,
+            ),
+        );
 
         // Make test groups of tests_per_group() (512) tests, or if
         // min_tests_per_group() is lower than that, then 1/32nd of the
