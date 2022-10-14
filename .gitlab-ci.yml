@@ -35,6 +35,7 @@ test-stable:
 
 windows_container:
   stage: container
+  timeout: 120m
   inherit:
     default: false
   tags:
