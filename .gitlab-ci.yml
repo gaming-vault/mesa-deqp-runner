@@ -29,7 +29,7 @@ test-stable:
 .windows_docker:
   variables:
     DEQP_RUNNER_IMAGE_PATH: "windows/x64"
-    DEQP_RUNNER_IMAGE_TAG: "2022-02-03"
+    DEQP_RUNNER_IMAGE_TAG: "2022-10-14"
     DEQP_RUNNER_IMAGE: "$CI_REGISTRY_IMAGE/${DEQP_RUNNER_IMAGE_PATH}:${DEQP_RUNNER_IMAGE_TAG}"
     DEQP_RUNNER_UPSTREAM_IMAGE: "$CI_REGISTRY/$FDO_UPSTREAM_REPO/${DEQP_RUNNER_IMAGE_PATH}:${DEQP_RUNNER_IMAGE_TAG}"
 
@@ -41,7 +41,7 @@ windows_container:
   tags:
     - windows
     - shell
-    - "1809"
+    - "2022"
   extends:
     - .windows_docker
   script:
@@ -56,7 +56,7 @@ test-windows:
   tags:
     - windows
     - docker
-    - "1809"
+    - "2022"
   image: "$DEQP_RUNNER_IMAGE"
   needs:
     - windows_container
