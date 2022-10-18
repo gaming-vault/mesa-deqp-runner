@@ -1,4 +1,5 @@
 use anyhow::{Context, Result};
+use deqp_runner::cl_cts_command::{ClCtsCommand, ClCtsTomlConfig};
 use deqp_runner::deqp_command::DeqpCommand;
 use deqp_runner::mock_deqp::{mock_deqp, MockDeqp};
 use deqp_runner::piglit_command::{PiglitCommand, PiglitTomlConfig};
@@ -361,6 +362,8 @@ struct SuiteConfig {
     deqp: Vec<DeqpTomlConfig>,
     #[serde(default)]
     piglit: Vec<PiglitTomlConfig>,
+    #[serde(default)]
+    cl_cts: Vec<ClCtsTomlConfig>,
 }
 
 fn main() -> Result<()> {
@@ -413,6 +416,15 @@ fn main() -> Result<()> {
                 piglit_configs.push(config);
             }
 
+            let mut cl_cts_configs = Vec::new();
+            for mut config in suite_config.cl_cts {
+                config
+                    .sub_config
+                    .apply_suite_top_config(&suite.common.sub_config);
+
+                cl_cts_configs.push(config);
+            }
+
             let mut deqp = Vec::new();
             for config in &deqp_configs {
                 deqp.push(config.deqp(&suite.common, &suite.deqp_global)?);
@@ -430,6 +442,18 @@ fn main() -> Result<()> {
                 });
             }
 
+            let mut cl_cts = Vec::new();
+            for config in &cl_cts_configs {
+                cl_cts.push(ClCtsCommand {
+                    conformance_dir: config.conformance_dir(),
+                    config: TestConfiguration::from_suite_config(
+                        &suite.common,
+                        &config.sub_config,
+                    )?,
+                    prefix: config.prefix.clone(),
+                });
+            }
+
             let mut test_groups = Vec::new();
             for (config, deqp) in deqp_configs.iter().zip(deqp.iter()) {
                 let mut groups = config.test_groups(deqp, &suite.common.sub_config.include)?;
@@ -437,6 +461,10 @@ fn main() -> Result<()> {
             }
             for (config, piglit) in piglit_configs.iter().zip(piglit.iter()) {
                 let mut groups = config.test_groups(piglit, &suite.common.sub_config.include)?;
+                test_groups.append(&mut groups);
+            }
+            for (config, cl_cts) in cl_cts_configs.iter().zip(cl_cts.iter()) {
+                let mut groups = config.test_groups(cl_cts, &suite.common.sub_config.include)?;
                 test_groups.append(&mut groups);
             }
 

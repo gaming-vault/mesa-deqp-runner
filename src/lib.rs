@@ -26,6 +26,7 @@
 
 #[macro_use]
 extern crate lazy_static;
+pub mod cl_cts_command;
 pub mod deqp_command;
 pub mod gtest_command;
 pub mod igt_command;
@@ -34,6 +35,7 @@ pub mod mock_gtest;
 pub mod mock_igt;
 pub mod mock_piglit;
 pub mod parse;
+pub mod parse_cl_cts;
 mod parse_deqp;
 pub mod parse_igt;
 pub mod parse_piglit;
