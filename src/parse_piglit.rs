@@ -198,10 +198,13 @@ fn parse_piglit_command(
         })
         .collect();
 
-    if test_type != "glsl_parser" {
-        args.push("-auto".to_string());
-        if run_concurrent {
-            args.push("-fbo".to_string());
+    match test_type {
+        "glsl_parser" | "cl" => {}
+        _ => {
+            args.push("-auto".to_string());
+            if run_concurrent {
+                args.push("-fbo".to_string());
+            }
         }
     }
 
@@ -278,6 +281,18 @@ pub fn parse_piglit_test(tests: &mut Vec<TestCase>, test: &roxmltree::Node) -> R
             }));
         }
 
+        Some("cl") => {
+            let command = get_option_value(test, "command").context("parsing command")?;
+            tests.push(parse_piglit_command(&test_name, "cl", false, &command)?);
+        }
+
+        Some("cl_prog") => {
+            tests.push(TestCase::Piglit(crate::PiglitTest {
+                name: test_name,
+                binary: "cl-program-tester".to_string(),
+                args: vec![get_option_value(test, "filename")?.replace('\'', "")],
+            }));
+        }
         Some(test_type) => {
             let command = get_option_value(test, "command").context("parsing command")?;
 
@@ -605,6 +620,40 @@ PIGLIT: {"subtest": {"vs-sign-neg" : "pass"}}
         assert_eq!(
             parse_piglit_results(output.as_bytes()),
             result(TestStatus::Crash, subtests, output)
+        );
+    }
+
+    #[test]
+    fn parse_cl() {
+        let xml = r#"
+        <Test type="cl" name="api@clgeteventinfo">
+        <option name="command" value="['cl-api-get-event-info']" />
+        </Test>"#;
+
+        assert_eq!(
+            parse_immediate_xml(xml).unwrap()[0],
+            TestCase::Piglit(crate::PiglitTest {
+                name: "api@clgeteventinfo".to_string(),
+                binary: "cl-api-get-event-info".to_string(),
+                args: vec![],
+            })
+        );
+    }
+
+    #[test]
+    fn parse_cl_prog() {
+        let xml = r#"
+        <Test type="cl_prog" name="program@build@define-gentype">
+        <option name="filename" value="'tests/cl/program/build/define-GENTYPE.cl'" />
+        </Test>"#;
+
+        assert_eq!(
+            parse_immediate_xml(xml).unwrap()[0],
+            TestCase::Piglit(crate::PiglitTest {
+                name: "program@build@define-gentype".to_string(),
+                binary: "cl-program-tester".to_string(),
+                args: vec!["tests/cl/program/build/define-GENTYPE.cl".to_string()],
+            })
         );
     }
 }
