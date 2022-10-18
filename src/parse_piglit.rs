@@ -224,7 +224,6 @@ pub fn parse_piglit_xml_testlist(
 ) -> Result<Vec<crate::TestCase>> {
     let doc = Document::parse(file_content).context("reading caselist")?;
 
-    let re = Regex::new(r"['\[\]]").unwrap();
     let mut tests = Vec::new();
 
     /* meta profile */
@@ -251,7 +250,12 @@ pub fn parse_piglit_xml_testlist(
                     .filter(|n| n.attribute("name") == Some("files"))
                     .collect();
                 if !nodes.is_empty() {
-                    let content = re.replace_all(nodes[0].attribute("value").unwrap(), "");
+                    let content: String = nodes[0]
+                        .attribute("value")
+                        .unwrap()
+                        .chars()
+                        .filter(|c| !r#"[]'"#.contains(*c))
+                        .collect();
                     let all: Vec<&str> = content.split(',').collect();
 
                     let mut args = Vec::new();
