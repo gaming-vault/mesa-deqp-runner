@@ -217,6 +217,92 @@ fn piglit_sanitize_test_name(test: &str) -> String {
     test.replace(',', "-")
 }
 
+pub fn parse_piglit_test(tests: &mut Vec<TestCase>, test: &roxmltree::Node) -> Result<()> {
+    let test_name = piglit_sanitize_test_name(test.attribute("name").context("getting test name")?);
+
+    match test.attribute("type") {
+        // multi_shader implements the same feature as deqp-runner: grouping test runs in a
+        // single process.
+        Some("multi_shader") => {
+            let nodes: Vec<roxmltree::Node> = test
+                .children()
+                .filter(|n| n.attribute("name") == Some("files"))
+                .collect();
+            if !nodes.is_empty() {
+                let content: String = nodes[0]
+                    .attribute("value")
+                    .unwrap()
+                    .chars()
+                    .filter(|c| !r#"[]'"#.contains(*c))
+                    .collect();
+                let all: Vec<&str> = content.split(',').collect();
+
+                let mut args = Vec::new();
+
+                for a in all {
+                    let m = a.trim();
+                    if !m.is_empty() {
+                        args.push(m.to_string());
+                    }
+                }
+
+                let mut remaining = args.len();
+                let mut i = 0u32;
+                while remaining != 0 {
+                    let group_len = usize::min(100, remaining);
+                    remaining -= group_len;
+
+                    let mut a = args.split_off(remaining);
+                    a.push("-auto".to_string());
+                    a.push("-fbo".to_string());
+
+                    tests.push(TestCase::Piglit(crate::PiglitTest {
+                        name: format!("{}|{}", test_name, i),
+                        binary: "shader_runner".to_string(),
+                        args: a,
+                    }));
+
+                    i += 1;
+                }
+            }
+        }
+
+        Some("asm_parser") => {
+            tests.push(TestCase::Piglit(crate::PiglitTest {
+                name: test_name,
+                binary: "asmparsertest".to_string(),
+                args: vec![
+                    get_option_value(test, "type_")?.replace('\'', ""),
+                    get_option_value(test, "filename")?.replace('\'', ""),
+                ],
+            }));
+        }
+
+        Some(test_type) => {
+            let command = get_option_value(test, "command").context("parsing command")?;
+
+            let run_concurrent = match get_option_value(test, "run_concurrent")
+                .context("parsing concurrent")?
+                .as_str()
+            {
+                "True" => true,
+                "False" => false,
+                x => anyhow::bail!("Unknown run_concurrent value {}", x),
+            };
+
+            tests.push(parse_piglit_command(
+                &test_name,
+                test_type,
+                run_concurrent,
+                &command,
+            )?);
+        }
+
+        None => anyhow::bail!("No test type specified for {}", test_name),
+    }
+    Ok(())
+}
+
 pub fn parse_piglit_xml_testlist(
     folder: &Path,
     file_content: &str,
@@ -238,89 +324,8 @@ pub fn parse_piglit_xml_testlist(
     }
 
     for test in doc.descendants().filter(|n| n.has_tag_name("Test")) {
-        let test_name =
-            piglit_sanitize_test_name(test.attribute("name").context("getting test name")?);
-
-        match test.attribute("type") {
-            // multi_shader implements the same feature as deqp-runner: grouping test runs in a
-            // single process.
-            Some("multi_shader") => {
-                let nodes: Vec<roxmltree::Node> = test
-                    .children()
-                    .filter(|n| n.attribute("name") == Some("files"))
-                    .collect();
-                if !nodes.is_empty() {
-                    let content: String = nodes[0]
-                        .attribute("value")
-                        .unwrap()
-                        .chars()
-                        .filter(|c| !r#"[]'"#.contains(*c))
-                        .collect();
-                    let all: Vec<&str> = content.split(',').collect();
-
-                    let mut args = Vec::new();
-
-                    for a in all {
-                        let m = a.trim();
-                        if !m.is_empty() {
-                            args.push(m.to_string());
-                        }
-                    }
-
-                    let mut remaining = args.len();
-                    let mut i = 0u32;
-                    while remaining != 0 {
-                        let group_len = usize::min(100, remaining);
-                        remaining -= group_len;
-
-                        let mut a = args.split_off(remaining);
-                        a.push("-auto".to_string());
-                        a.push("-fbo".to_string());
-
-                        tests.push(TestCase::Piglit(crate::PiglitTest {
-                            name: format!("{}|{}", test_name, i),
-                            binary: "shader_runner".to_string(),
-                            args: a,
-                        }));
-
-                        i += 1;
-                    }
-                }
-            }
-
-            Some("asm_parser") => {
-                tests.push(TestCase::Piglit(crate::PiglitTest {
-                    name: test_name,
-                    binary: "asmparsertest".to_string(),
-                    args: vec![
-                        get_option_value(&test, "type_")?.replace('\'', ""),
-                        get_option_value(&test, "filename")?.replace('\'', ""),
-                    ],
-                }));
-            }
-
-            Some(test_type) => {
-                let command = get_option_value(&test, "command").context("parsing command")?;
-
-                let run_concurrent = match get_option_value(&test, "run_concurrent")
-                    .context("parsing concurrent")?
-                    .as_str()
-                {
-                    "True" => true,
-                    "False" => false,
-                    x => anyhow::bail!("Unknown run_concurrent value {}", x),
-                };
-
-                tests.push(parse_piglit_command(
-                    &test_name,
-                    test_type,
-                    run_concurrent,
-                    &command,
-                )?);
-            }
-
-            None => anyhow::bail!("No test type specified for {}", test_name),
-        }
+        parse_piglit_test(&mut tests, &test)
+            .with_context(|| format!("parsing test node: {:?}", &test))?;
     }
 
     Ok(tests)
