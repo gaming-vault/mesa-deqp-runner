@@ -1,3 +1,29 @@
+//! deqp_runner consists of this library crate for supporting parallel testing
+//! of various test suites (dEQP, piglit, gtest, IGT GPU Tools) using baseline
+//! expectations plus known flakes, plus several binary commands for invoking
+//! this library.
+//!
+//! Adding a new test suite should be a matter of:
+//! - Add a `parse_testsuite` module for parsing the output of your test suite
+//!   and turning it into a [TestStatus].
+//! - Add a `testsuite_command` module implementing [TestCommand] for invoking
+//!   your test suite.
+//! - Add at least one of:
+//!   - `bin/testsuite.rs` binary to call [parallel_test] on your [TestCommand].
+//!   - `bin/deqp.rs` support to read a description of your to run your
+//!     testsuite from a `suite.toml` file and generate test groups for it along
+//!     with the other testsuites in `SuiteConfig`.  This is useful if a user
+//!     would want to run your testsuite along with others all at once with one
+//!     summary at the end.
+//! - Probably:
+//!   - Add a `mock` subcommand in your bin/testsuite.rs that pretends to be
+//!     your testsuite binary (for integration testing without having the
+//!     testsuite installed) with whatever interesting behaviors your testsuite
+//!     has you might want to test (timeouts, crashes, flakiness).
+//!   - `tests/integration/testsuite_runner.rs` module to test calling your
+//!     `bin/testsuite.rs` command, passing in testsuite.rs's built binary path
+//!     as the testsuite to call with the Mock subcommand.
+
 #[macro_use]
 extern crate lazy_static;
 pub mod deqp_command;
@@ -282,11 +308,16 @@ impl TestConfiguration {
     }
 }
 
+/// This is implemented by each supported test suite.
 pub trait TestCommand: Send + Sync {
+    /// Must be implemented, returns the name of this TestCommand for logging errors.
     fn name(&self) -> &str;
 
+    /// Must be implemented, returns the shared test configuration for this TestCommand.
     fn config(&self) -> &TestConfiguration;
 
+    /// Optional (recommended) hook for logging on failure to point the user to
+    /// more information about a specific failure (caselist, log file, etc).
     fn see_more(&self, _name: &str, _caselist_state: &CaselistState) -> String {
         "".to_string()
     }
@@ -337,6 +368,7 @@ pub trait TestCommand: Send + Sync {
 
     fn prepare(&self, caselist_state: &CaselistState, tests: &[&TestCase]) -> Result<Command>;
 
+    /// Invokes the test suite's result parser on stdout.
     fn parse_results(
         &self,
         caselist_state: &CaselistState,
@@ -345,6 +377,7 @@ pub trait TestCommand: Send + Sync {
         timer: Option<Timer>,
     ) -> Result<CaselistResult>;
 
+    /// Used for doing any extra logging that might need to be done for failed tests.
     fn handle_result(
         &self,
         _caselist_state: &CaselistState,
@@ -359,10 +392,16 @@ pub trait TestCommand: Send + Sync {
             .context("log path")
     }
 
+    /// Overrideable hook for whether a log should be always be saved. Sometimes
+    /// there's a test that collects general implementation details (API
+    /// version, extensions) that might be useful for the user to always have,
+    /// for sanity-checking that the run tested what they intended.
     fn should_save_log(&self, _caselist_state: &CaselistState, _tests: &[&TestCase]) -> bool {
         false
     }
 
+    /// Hook for cleaning up anything necessary after running a test binary
+    /// (like removing logs that shouldn't be saved for all the passing tests).
     fn clean(
         &self,
         _caselist_state: &CaselistState,
@@ -372,6 +411,9 @@ pub trait TestCommand: Send + Sync {
         Ok(())
     }
 
+    /// By default, sets the last test result with Crash if the binary crashed
+    /// after emitting test results.  Can also be overridden if the exit status
+    /// is what determines test success/failure.
     fn handle_exit_status(&self, code: Option<i32>, some_result: Option<&mut TestResult>) {
         // If the process crashed, then report the case crashed
         // regardless of whether it produced a plausible result string.
@@ -387,6 +429,9 @@ pub trait TestCommand: Send + Sync {
         }
     }
 
+    /// Invokes the test command on a list of testcases. This is common code
+    /// because of the trickiness in handling timeouts, whether logs should be
+    /// saved, etc.
     fn run(
         &self,
         caselist_state: &CaselistState,
@@ -511,6 +556,8 @@ pub trait TestCommand: Send + Sync {
         Ok(runner_results)
     }
 
+    /// Loop invoking the list of cases, where we run again to check if it was
+    /// just a flake if an unexpected result occurs.
     fn run_caselist_and_flake_detect(
         &self,
         caselist: &[TestCase],
@@ -704,11 +751,19 @@ pub trait TestCommand: Send + Sync {
         )))
     }
 
+    /// Optional prefix to add to the test names, to distinguish between
+    /// testsuite variations (like enabled debug knobs) in a `deqp-runner suite`
+    /// invocation.
     fn prefix(&self) -> &str {
         ""
     }
 }
 
+/// Some [TestCommand] implementations need more than a string test name to
+/// invoke their test binary.  All of those variants are in this enum so that
+/// the core [parallel_test] can talk about lists of TestCases, while the
+/// specific [TestCommand] implementation can match the subtype out to get at
+/// the test's details.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TestCase {
     Deqp(String),
@@ -772,8 +827,11 @@ fn results_collection<W: Write>(
     run_results.status_update(status_output, total_tests);
 }
 
-// Splits the list of tests to groups and parallelize them across all cores, collecting results in
-// a separate thread
+/// The heart of deqp-runner: this distributes the list of test groups (each a
+/// [TestCommand] and list of tests to run an invocation of that command) to the
+/// thread pool to parallelize running them across cores, collecting the results
+/// to the [RunnerResults] and logging incremental status to the console along
+/// the way.
 pub fn parallel_test(
     status_output: impl Write + Sync + Send,
     test_groups: Vec<(&dyn TestCommand, Vec<TestCase>)>,
@@ -813,12 +871,16 @@ pub fn parallel_test(
     Ok(run_results)
 }
 
+/// Returns the thread index, used in various [TestCommand] implementations to
+/// have separate paths per thread to avoid races between tests being run in
+/// parallel.
 pub fn runner_thread_index() -> Result<usize> {
     rayon::current_thread_index().context("getting thread id within rayon global thread pool")
 }
 
-// Parses a deqp-runner regex set list.  We ignore empty lines and lines starting with "#", so you can
-// leave notes in your skips/flakes lists about why.
+/// Parses a deqp-runner regex set list, used for the skips/flakes lists that
+/// the user specifies.  We ignore empty lines and lines starting with "#", so
+/// you can keep notes about why tests are disabled or flaky.
 pub fn parse_regex_set<I, S>(exprs: I) -> Result<RegexSet>
 where
     S: AsRef<str>,
@@ -832,6 +894,8 @@ where
     .context("Parsing regex set")
 }
 
+/// Common helper for reading the lines of a caselist/baseline/skips/flakes
+/// file, producing useful error context.
 pub fn read_lines<I: IntoIterator<Item = impl AsRef<Path>>>(files: I) -> Result<Vec<String>> {
     let mut lines: Vec<String> = Vec::new();
 
@@ -861,6 +925,11 @@ pub fn read_lines<I: IntoIterator<Item = impl AsRef<Path>>>(files: I) -> Result<
     Ok(lines)
 }
 
+/// Called with the results of a [parallel_test], this outputs the `results.csv`
+/// (all results with timings) and the `failures.csv` (unexpected results for
+/// the user the user needs to debug, or to use as their `--baseline` for future
+/// regression testing).  Also prints a summary of failures, flakes, and
+/// runtimes for management of test runs.
 pub fn process_results(
     results: &RunnerResults,
     output_dir: &Path,
@@ -882,6 +951,9 @@ pub fn process_results(
     Ok(())
 }
 
+/// Reads in the `--baseline` argument of expected-failing tests.  Baselines are
+/// of the same format as a `failures.csv` so you can use your first run as the
+/// baseline for future runs.
 pub fn read_baseline(path: Option<&PathBuf>) -> Result<RunnerResults> {
     match path {
         Some(path) => {

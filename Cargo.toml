@@ -16,6 +16,7 @@ path = "src/lib.rs"
 [[bin]]
 name = "deqp-runner"
 path = "src/bin/deqp.rs"
+doc = false
 
 [[bin]]
 name = "gtest-runner"

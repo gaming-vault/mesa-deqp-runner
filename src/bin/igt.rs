@@ -1,3 +1,6 @@
+//! Module for invoking [IGT](https://gitlab.freedesktop.org/drm/igt-gpu-tools)
+//! and processing its results.
+
 use anyhow::Result;
 use deqp_runner::igt_command::{IgtCommand, IgtRunConfig, IgtTomlConfig};
 use deqp_runner::mock_igt::{mock_igt, MockIgt};

@@ -1,3 +1,6 @@
+//! Module for invoking [VK-GL-CTS](https://github.com/KhronosGroup/) (aka
+//! dEQP) tests.
+
 use crate::parse::{CaselistResult, ResultParser, TestResult};
 use crate::parse_deqp::DeqpResultParser;
 use crate::runner_results::*;
@@ -14,11 +17,19 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 pub struct DeqpCommand {
+    /// Path to the dEQP binary (deqp-gles2, deqp-vk, glcts).
     pub deqp: PathBuf,
+    /// Directory for the per-thread dEQP shader cache to be stored in.
     pub shader_cache_dir: PathBuf,
+    /// Command line arguments to the dEQP binary.
     pub args: Vec<String>,
     pub config: TestConfiguration,
+    /// Path to the built dEQP `executor/testlog-to-xml` binary, for turning the
+    /// produced .qpa files into something you can point a web browser at.
     pub qpa_to_xml: Option<PathBuf>,
+    /// Optional prefix to add to the test names, to distinguish between
+    /// testsuite variations (like enabled debug knobs) in a `deqp-runner suite`
+    /// invocation.
     pub prefix: String,
 }
 

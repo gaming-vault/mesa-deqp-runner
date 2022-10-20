@@ -6,7 +6,10 @@ use std::time::{Duration, Instant};
 
 use crate::timeout::Timer;
 
-// See s_qpTestResultMap in qpTestLog.c
+/// List of statuses that can be returned from a `TestCase`. This list
+/// originally came from dEQP (see `s_qpTestResultMap` in `qpTestLog.c`), and
+/// the other test suites get mapped to it.  We normalize these into
+/// pass/fail/warn in `RunnerResult`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TestStatus {
     Pass,
@@ -14,6 +17,7 @@ pub enum TestStatus {
     QualityWarning,
     CompatibilityWarning,
     Pending,
+    /// This is the typical status used for a "skip" result.
     NotSupported,
     ResourceError,
     InternalError,

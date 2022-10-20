@@ -1,3 +1,5 @@
+//! Module for invoking [piglit](https://piglit.freedesktop.org/) tests.
+
 use crate::parse::{CaselistResult, ResultParser};
 use crate::parse_piglit::{parse_piglit_xml_testlist, read_profile_file, PiglitResultParser};
 use crate::timeout::{TimeoutChildStdout, Timer};

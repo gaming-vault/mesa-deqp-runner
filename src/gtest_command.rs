@@ -1,3 +1,5 @@
+//! Module for invoking [googletest](https://github.com/google/googletest) tests.
+
 use crate::parse::{CaselistResult, ParserState, ResultParser, TestStatus};
 use crate::runner_results::*;
 use crate::timeout::{TimeoutChildStdout, Timer};

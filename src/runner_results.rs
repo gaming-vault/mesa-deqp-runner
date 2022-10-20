@@ -31,6 +31,10 @@ impl fmt::Display for HMSDuration {
     }
 }
 
+/// The result types logged to the console: like [TestStatus] but with
+/// `ExpectedFail` (yeah, it failed, but you knew it failed in the baseline
+/// anyway and weren't expecting to have fixed it) and `UnexpectedPass`
+/// (congrats, you've fixed a test, go clear the xfail out of your baseline!).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum RunnerStatus {
     Pass,
