@@ -766,8 +766,7 @@ pub trait TestCommand: Send + Sync {
 /// the test's details.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TestCase {
-    Deqp(String),
-    GTest(String),
+    Named(String),
     Piglit(PiglitTest),
     Igt(IgtTest),
 }
@@ -775,8 +774,7 @@ pub enum TestCase {
 impl TestCase {
     pub fn name(&self) -> &str {
         match self {
-            TestCase::Deqp(name) => name,
-            TestCase::GTest(name) => name,
+            TestCase::Named(name) => name,
             TestCase::Piglit(test) => &test.name,
             TestCase::Igt(test) => &test.name,
         }

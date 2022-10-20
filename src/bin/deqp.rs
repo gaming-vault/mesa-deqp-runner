@@ -226,7 +226,7 @@ impl DeqpTomlConfig {
 
         let test_names: Vec<TestCase> = read_lines(&self.caselists)?
             .into_iter()
-            .map(TestCase::Deqp)
+            .map(TestCase::Named)
             .collect::<Vec<TestCase>>();
 
         if !test_names.is_empty()

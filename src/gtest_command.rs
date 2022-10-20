@@ -38,7 +38,7 @@ fn parse_test_list(input: &str) -> Result<Vec<TestCase>> {
             group = Some(c[1].to_owned());
         } else if let Some(c) = test_regex.captures(line) {
             if let Some(group) = &group {
-                tests.push(TestCase::GTest(format!("{}{}", group, &c[1])));
+                tests.push(TestCase::Named(format!("{}{}", group, &c[1])));
             } else {
                 anyhow::bail!("Test with no group set at: '{}'", line);
             }
