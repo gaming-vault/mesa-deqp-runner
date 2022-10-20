@@ -785,6 +785,20 @@ impl TestCase {
     }
 }
 
+/// trait for TestCommands that run a single BinaryTest per test group.
+pub trait SingleBinaryTestCommand {
+    /// Sanity-checks and returns the BinaryTest that the test list contains.
+    fn current_test<'a>(&self, tests: &'a [&TestCase]) -> &'a BinaryTest {
+        assert_eq!(tests.len(), 1);
+        let test = &tests[0];
+
+        match test {
+            TestCase::Binary(t) => t,
+            _ => panic!("Invalid case"),
+        }
+    }
+}
+
 impl AsRef<str> for TestCase {
     fn as_ref(&self) -> &str {
         self.name()

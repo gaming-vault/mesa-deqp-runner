@@ -6,7 +6,7 @@ use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::{
     parse_regex_set, runner_results::*, runner_thread_index, SubRunConfig, TestConfiguration,
 };
-use crate::{BinaryTest, TestCase, TestCommand};
+use crate::{SingleBinaryTestCommand, TestCase, TestCommand};
 use anyhow::{Context, Result};
 use log::*;
 use serde::Deserialize;
@@ -88,20 +88,7 @@ impl PiglitTomlConfig {
     }
 }
 
-impl PiglitCommand {
-    fn current_test<'a>(&self, tests: &'a [&TestCase]) -> &'a BinaryTest {
-        // We only run one piglit command in a test group.  This means that
-        // flake detection doesn't have to run irrelevant tests, and makes our
-        // log file handling easier.
-        assert_eq!(tests.len(), 1);
-        let test = &tests[0];
-
-        match test {
-            TestCase::Binary(t) => t,
-            _ => panic!("Invalid case"),
-        }
-    }
-}
+impl SingleBinaryTestCommand for PiglitCommand {}
 
 impl TestCommand for PiglitCommand {
     fn name(&self) -> &str {
