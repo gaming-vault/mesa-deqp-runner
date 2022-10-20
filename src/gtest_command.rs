@@ -24,7 +24,7 @@ impl TestStatus {
     }
 }
 
-pub fn parse_test_list(input: &str) -> Result<Vec<TestCase>> {
+fn parse_test_list(input: &str) -> Result<Vec<TestCase>> {
     let group_regex = Regex::new(r#"(\S*\.)"#).context("Compiling group RE")?;
     let test_regex = Regex::new(r#"\s+(\S+)"#).context("Compiling test RE")?;
 

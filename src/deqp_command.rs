@@ -46,7 +46,7 @@ fn add_filename_arg(args: &mut Vec<String>, arg: &str, path: &Path) -> Result<()
 }
 
 // Extracts the XML string within a given testcase's section in the QPA.
-pub fn qpa_xml_for_testcase<'a>(qpa: &'a str, test: &str) -> Result<&'a str> {
+fn qpa_xml_for_testcase<'a>(qpa: &'a str, test: &str) -> Result<&'a str> {
     let start = format!("#beginTestCaseResult {}\n", test);
 
     let xml_after_start = qpa
@@ -62,7 +62,7 @@ pub fn qpa_xml_for_testcase<'a>(qpa: &'a str, test: &str) -> Result<&'a str> {
 }
 
 // Returns the text from inside the XML's <Text>...</Text> nodes.
-pub fn qpa_xml_text(xml: &str) -> Result<String> {
+fn qpa_xml_text(xml: &str) -> Result<String> {
     let doc = roxmltree::Document::parse(xml).context("Parsing QPA XML")?;
 
     Ok(doc
