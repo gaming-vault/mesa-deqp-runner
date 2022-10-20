@@ -3,9 +3,7 @@
 use crate::parse::{CaselistResult, ResultParser};
 use crate::parse_piglit::{parse_piglit_xml_testlist, read_profile_file, PiglitResultParser};
 use crate::timeout::{TimeoutChildStdout, Timer};
-use crate::{
-    parse_regex_set, runner_results::*, runner_thread_index, SubRunConfig, TestConfiguration,
-};
+use crate::{runner_results::*, runner_thread_index, SubRunConfig, TestConfiguration};
 use crate::{SingleBinaryTestCommand, TestCase, TestCommand};
 use anyhow::{Context, Result};
 use log::*;
@@ -52,17 +50,6 @@ impl PiglitTomlConfig {
         piglit: &'d PiglitCommand,
         filters: &[String],
     ) -> Result<Vec<(&'d dyn TestCommand, Vec<TestCase>)>> {
-        let mut include_filters = Vec::new();
-        if !self.sub_config.include.is_empty() {
-            include_filters.push(
-                parse_regex_set(&self.sub_config.include)
-                    .context("compiling sub_config include filters")?,
-            );
-        }
-        if !filters.is_empty() {
-            include_filters.push(parse_regex_set(filters).context("compiling include filters")?);
-        }
-
         let test_folder = self.piglit_config.piglit_folder.join("tests");
         let text = read_profile_file(
             &test_folder,
@@ -75,16 +62,7 @@ impl PiglitTomlConfig {
                     format!("reading piglit profile '{}'", &self.piglit_config.profile)
                 })?;
 
-        let groups =
-            piglit.split_tests_to_groups(tests, 1, 1, &self.sub_config, &include_filters)?;
-
-        println!(
-            "Running {} piglit tests on {} threads",
-            groups.iter().map(|x| x.1.len()).sum::<usize>(),
-            rayon::current_num_threads()
-        );
-
-        Ok(groups)
+        piglit.test_groups(&self.sub_config, filters, tests)
     }
 }
 

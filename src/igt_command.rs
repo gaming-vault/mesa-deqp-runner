@@ -5,9 +5,7 @@ use crate::parse_igt::{
     read_testlist_file, IgtResultParser,
 };
 use crate::timeout::{TimeoutChildStdout, Timer};
-use crate::{
-    parse_regex_set, runner_results::*, SingleBinaryTestCommand, SubRunConfig, TestConfiguration,
-};
+use crate::{runner_results::*, SingleBinaryTestCommand, SubRunConfig, TestConfiguration};
 use crate::{TestCase, TestCommand};
 use anyhow::{Context, Result};
 use log::*;
@@ -86,35 +84,16 @@ impl IgtTomlConfig {
         igt: &'d IgtCommand,
         filters: &[String],
     ) -> Result<Vec<(&'d dyn TestCommand, Vec<TestCase>)>> {
-        let mut include_filters = Vec::new();
-        if !self.sub_config.include.is_empty() {
-            include_filters.push(
-                parse_regex_set(&self.sub_config.include)
-                    .context("compiling sub_config include filters")?,
-            );
-        }
-        if !filters.is_empty() {
-            include_filters.push(parse_regex_set(filters).context("compiling include filters")?);
-        }
-
-        let test_folder = &self.igt_config.igt_folder;
-
-        let tests: Vec<TestCase> = igt_get_test_list(&self.caselists, test_folder)
-            .with_context(|| "Collecting IGT tests")?;
-
-        let groups = igt.split_tests_to_groups(tests, 1, 1, &self.sub_config, &include_filters)?;
-
-        println!(
-            "Running {} igt tests on {} threads",
-            groups.iter().map(|x| x.1.len()).sum::<usize>(),
-            rayon::current_num_threads()
-        );
         assert!(
             rayon::current_num_threads() == 1,
             "igt tests can't be run on more than one thread, use --jobs 1"
         );
 
-        Ok(groups)
+        let test_folder = &self.igt_config.igt_folder;
+        let tests: Vec<TestCase> = igt_get_test_list(&self.caselists, test_folder)
+            .with_context(|| "Collecting IGT tests")?;
+
+        igt.test_groups(&self.sub_config, filters, tests)
     }
 }
 

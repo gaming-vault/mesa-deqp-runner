@@ -786,7 +786,7 @@ impl TestCase {
 }
 
 /// trait for TestCommands that run a single BinaryTest per test group.
-pub trait SingleBinaryTestCommand {
+pub trait SingleBinaryTestCommand: TestCommand {
     /// Sanity-checks and returns the BinaryTest that the test list contains.
     fn current_test<'a>(&self, tests: &'a [&TestCase]) -> &'a BinaryTest {
         assert_eq!(tests.len(), 1);
@@ -796,6 +796,38 @@ pub trait SingleBinaryTestCommand {
             TestCase::Binary(t) => t,
             _ => panic!("Invalid case"),
         }
+    }
+
+    fn test_groups<'d>(
+        &'d self,
+        sub_config: &SubRunConfig,
+        filters: &[String],
+        tests: Vec<TestCase>,
+    ) -> Result<Vec<(&'d dyn TestCommand, Vec<TestCase>)>>
+    where
+        Self: Sized,
+    {
+        let mut include_filters = Vec::new();
+        if !sub_config.include.is_empty() {
+            include_filters.push(
+                parse_regex_set(&sub_config.include)
+                    .context("compiling sub_config include filters")?,
+            );
+        }
+        if !filters.is_empty() {
+            include_filters.push(parse_regex_set(filters).context("compiling include filters")?);
+        }
+
+        let groups = self.split_tests_to_groups(tests, 1, 1, sub_config, &include_filters)?;
+
+        println!(
+            "Running {} {} tests on {} threads",
+            groups.iter().map(|x| x.1.len()).sum::<usize>(),
+            self.name(),
+            rayon::current_num_threads()
+        );
+
+        Ok(groups)
     }
 }
 
