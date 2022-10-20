@@ -6,7 +6,7 @@ use crate::parse_igt::{
 };
 use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::{parse_regex_set, runner_results::*, SubRunConfig, TestConfiguration};
-use crate::{TestCase, TestCommand};
+use crate::{BinaryTest, TestCase, TestCommand};
 use anyhow::{Context, Result};
 use log::*;
 use serde::Deserialize;
@@ -116,15 +116,8 @@ impl IgtTomlConfig {
     }
 }
 
-#[derive(Debug, Eq, PartialEq, Clone)]
-pub struct IgtTest {
-    pub name: String,
-    pub binary: String,
-    pub args: Vec<String>,
-}
-
 impl IgtCommand {
-    fn current_test<'a>(&self, tests: &'a [&TestCase]) -> &'a IgtTest {
+    fn current_test<'a>(&self, tests: &'a [&TestCase]) -> &'a BinaryTest {
         // We only run one igt command in a test group.  This means that
         // flake detection doesn't have to run irrelevant tests, and makes our
         // log file handling easier.
@@ -132,7 +125,7 @@ impl IgtCommand {
         let test = &tests[0];
 
         match test {
-            TestCase::Igt(t) => t,
+            TestCase::Binary(t) => t,
             _ => panic!("Invalid case"),
         }
     }

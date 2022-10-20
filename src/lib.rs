@@ -45,10 +45,8 @@ use anyhow::bail;
 pub use runner_results::*;
 
 use anyhow::{Context, Result};
-use igt_command::*;
 use log::*;
 use parse::{CaselistResult, TestResult, TestStatus};
-use piglit_command::*;
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
 use rand::SeedableRng;
@@ -767,16 +765,22 @@ pub trait TestCommand: Send + Sync {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TestCase {
     Named(String),
-    Piglit(PiglitTest),
-    Igt(IgtTest),
+    Binary(BinaryTest),
+}
+
+/// TestCase struct for test commands where each test is a separate binary and set of args.
+#[derive(Debug, Eq, PartialEq, Clone)]
+pub struct BinaryTest {
+    pub name: String,
+    pub binary: String,
+    pub args: Vec<String>,
 }
 
 impl TestCase {
     pub fn name(&self) -> &str {
         match self {
             TestCase::Named(name) => name,
-            TestCase::Piglit(test) => &test.name,
-            TestCase::Igt(test) => &test.name,
+            TestCase::Binary(test) => &test.name,
         }
     }
 }

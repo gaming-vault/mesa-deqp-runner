@@ -24,7 +24,7 @@ use log::*;
 use std::path::{Path, PathBuf};
 
 use crate::parse::{ParserState, ResultParser};
-use crate::{read_lines, TestCase};
+use crate::{read_lines, BinaryTest, TestCase};
 
 pub struct IgtResultParser {
     test_name: String,
@@ -74,7 +74,7 @@ pub fn igt_parse_testcases_from_subtests(
     subtests: Vec<String>,
 ) -> Result<Vec<crate::TestCase>> {
     if subtests.is_empty() {
-        return Ok(vec![TestCase::Igt(crate::IgtTest {
+        return Ok(vec![TestCase::Binary(BinaryTest {
             name: test.to_string(),
             binary: test.to_string(),
             args: vec![],
@@ -83,7 +83,7 @@ pub fn igt_parse_testcases_from_subtests(
 
     let mut tests: Vec<TestCase> = Vec::new();
     for subtest in subtests {
-        tests.push(TestCase::Igt(crate::IgtTest {
+        tests.push(TestCase::Binary(BinaryTest {
             name: format!("{}@{}", test, subtest),
             binary: test.to_string(),
             args: vec!["--run-subtest".to_string(), subtest],
@@ -97,7 +97,7 @@ pub fn igt_parse_testcases_from_caselist(caselists: &[PathBuf]) -> Result<Vec<cr
     let mut tests: Vec<TestCase> = Vec::new();
     for test in test_names {
         if !test.contains('@') {
-            tests.push(TestCase::Igt(crate::IgtTest {
+            tests.push(TestCase::Binary(BinaryTest {
                 name: test.to_string(),
                 binary: test.to_string(),
                 args: vec![],
@@ -108,7 +108,7 @@ pub fn igt_parse_testcases_from_caselist(caselists: &[PathBuf]) -> Result<Vec<cr
         let binary = splited[0];
         let subtest = splited[1];
 
-        tests.push(TestCase::Igt(crate::IgtTest {
+        tests.push(TestCase::Binary(BinaryTest {
             name: test.to_string(),
             binary: binary.to_string(),
             args: vec!["--run-subtest".to_string(), subtest.to_string()],
@@ -429,7 +429,7 @@ END TESTLIST";
         let results = igt_parse_testcases_from_subtests(test, vec![]).unwrap();
         assert_eq!(
             results,
-            vec![TestCase::Igt(crate::IgtTest {
+            vec![TestCase::Binary(BinaryTest {
                 name: "code_getclient".to_string(),
                 binary: "code_getclient".to_string(),
                 args: vec![],
@@ -450,12 +450,12 @@ END TESTLIST";
         assert_eq!(
             results,
             vec![
-                TestCase::Igt(crate::IgtTest {
+                TestCase::Binary(BinaryTest {
                     name: "code_auth@getclient-simple".to_string(),
                     binary: "code_auth".to_string(),
                     args: vec!["--run-subtest".to_string(), "getclient-simple".to_string()],
                 }),
-                TestCase::Igt(crate::IgtTest {
+                TestCase::Binary(BinaryTest {
                     name: "code_auth@getclient-master-drop".to_string(),
                     binary: "code_auth".to_string(),
                     args: vec![
@@ -463,12 +463,12 @@ END TESTLIST";
                         "getclient-master-drop".to_string()
                     ],
                 }),
-                TestCase::Igt(crate::IgtTest {
+                TestCase::Binary(BinaryTest {
                     name: "code_auth@basic-auth".to_string(),
                     binary: "code_auth".to_string(),
                     args: vec!["--run-subtest".to_string(), "basic-auth".to_string()],
                 }),
-                TestCase::Igt(crate::IgtTest {
+                TestCase::Binary(BinaryTest {
                     name: "code_auth@many-magics".to_string(),
                     binary: "code_auth".to_string(),
                     args: vec!["--run-subtest".to_string(), "many-magics".to_string()],
