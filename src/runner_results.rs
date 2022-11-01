@@ -35,7 +35,7 @@ impl fmt::Display for HMSDuration {
 /// `ExpectedFail` (yeah, it failed, but you knew it failed in the baseline
 /// anyway and weren't expecting to have fixed it) and `UnexpectedPass`
 /// (congrats, you've fixed a test, go clear the xfail out of your baseline!).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunnerStatus {
     Pass,
     Fail,
@@ -218,7 +218,7 @@ pub struct CaselistState {
     pub run_id: u32,
 }
 
-#[derive(Default, PartialEq, Debug)]
+#[derive(Default, PartialEq, Eq, Debug)]
 pub struct ResultCounts {
     pub pass: u32,
     pub fail: u32,

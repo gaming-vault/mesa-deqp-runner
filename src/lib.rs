@@ -764,7 +764,7 @@ pub trait TestCommand: Send + Sync {
 /// the core [parallel_test] can talk about lists of TestCases, while the
 /// specific [TestCommand] implementation can match the subtype out to get at
 /// the test's details.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TestCase {
     Deqp(String),
     GTest(String),

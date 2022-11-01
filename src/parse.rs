@@ -10,7 +10,7 @@ use crate::timeout::Timer;
 /// originally came from dEQP (see `s_qpTestResultMap` in `qpTestLog.c`), and
 /// the other test suites get mapped to it.  We normalize these into
 /// pass/fail/warn in `RunnerResult`.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TestStatus {
     Pass,
     Fail,
