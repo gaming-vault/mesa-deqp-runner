@@ -394,44 +394,35 @@ fn main() -> Result<()> {
             suite.common.setup()?;
 
             let toml_str = std::fs::read_to_string(&suite.suite).context("Reading config TOML")?;
-            let suite_config =
+            let mut suite_config =
                 toml::from_str::<SuiteConfig>(toml_str.as_str()).context("Parsing config TOML")?;
 
             // Apply defaults to the configs.
-            let mut deqp_configs = Vec::new();
-            for mut config in suite_config.deqp {
+            for config in &mut suite_config.deqp {
                 config
                     .sub_config
                     .apply_suite_top_config(&suite.common.sub_config);
-
-                deqp_configs.push(config);
             }
 
-            let mut piglit_configs = Vec::new();
-            for mut config in suite_config.piglit {
+            for config in &mut suite_config.piglit {
                 config
                     .sub_config
                     .apply_suite_top_config(&suite.common.sub_config);
-
-                piglit_configs.push(config);
             }
 
-            let mut cl_cts_configs = Vec::new();
-            for mut config in suite_config.cl_cts {
+            for config in &mut suite_config.cl_cts {
                 config
                     .sub_config
                     .apply_suite_top_config(&suite.common.sub_config);
-
-                cl_cts_configs.push(config);
             }
 
             let mut deqp = Vec::new();
-            for config in &deqp_configs {
+            for config in &suite_config.deqp {
                 deqp.push(config.deqp(&suite.common, &suite.deqp_global)?);
             }
 
             let mut piglit = Vec::new();
-            for config in &piglit_configs {
+            for config in &suite_config.piglit {
                 piglit.push(PiglitCommand {
                     piglit_folder: config.piglit_config.piglit_folder.clone(),
                     config: TestConfiguration::from_suite_config(
@@ -443,7 +434,7 @@ fn main() -> Result<()> {
             }
 
             let mut cl_cts = Vec::new();
-            for config in &cl_cts_configs {
+            for config in &suite_config.cl_cts {
                 cl_cts.push(ClCtsCommand {
                     conformance_dir: config.conformance_dir(),
                     config: TestConfiguration::from_suite_config(
@@ -455,15 +446,15 @@ fn main() -> Result<()> {
             }
 
             let mut test_groups = Vec::new();
-            for (config, deqp) in deqp_configs.iter().zip(deqp.iter()) {
+            for (config, deqp) in suite_config.deqp.iter().zip(deqp.iter()) {
                 let mut groups = config.test_groups(deqp, &suite.common.sub_config.include)?;
                 test_groups.append(&mut groups);
             }
-            for (config, piglit) in piglit_configs.iter().zip(piglit.iter()) {
+            for (config, piglit) in suite_config.piglit.iter().zip(piglit.iter()) {
                 let mut groups = config.test_groups(piglit, &suite.common.sub_config.include)?;
                 test_groups.append(&mut groups);
             }
-            for (config, cl_cts) in cl_cts_configs.iter().zip(cl_cts.iter()) {
+            for (config, cl_cts) in suite_config.cl_cts.iter().zip(cl_cts.iter()) {
                 let mut groups = config.test_groups(cl_cts, &suite.common.sub_config.include)?;
                 test_groups.append(&mut groups);
             }
