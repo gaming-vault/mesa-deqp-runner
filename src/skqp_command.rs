@@ -17,14 +17,17 @@ use structopt::StructOpt;
 pub struct SkqpCommand {
     pub skqp: PathBuf,
     pub config: TestConfiguration,
-    pub skqp_folder: PathBuf,
+    pub skqp_assets: PathBuf,
 }
 
 // Common structure for configuring a skqp on deqp-runner Suite (multiple Runs)
 #[derive(Debug, Deserialize, StructOpt)]
 pub struct SkqpRunConfig {
-    #[structopt(long, help = "path to folder containing the skqp assets")]
-    pub skqp_folder: PathBuf,
+    #[structopt(
+        long,
+        help = "path to skia/platform_tools/android/apps/skqp/src/main/assets"
+    )]
+    pub skqp_assets: PathBuf,
     #[structopt(long, help = "list of backends to run tests, ex: gl,gles,vk")]
     pub skqp_backends: String,
 }
@@ -40,8 +43,8 @@ pub struct SkqpTomlConfig {
     pub skqp_config: SkqpRunConfig,
 }
 
-fn skqp_get_test_list(test_folder: &Path, backends: &str) -> Result<Vec<TestCase>> {
-    let rendertests_path = test_folder
+fn skqp_get_test_list(skqp_assets: &Path, backends: &str) -> Result<Vec<TestCase>> {
+    let rendertests_path = skqp_assets
         .join("skqp")
         .join(SkqpTestFile::RenderTest.to_string());
 
@@ -51,7 +54,7 @@ fn skqp_get_test_list(test_folder: &Path, backends: &str) -> Result<Vec<TestCase
 
     let mut test_list = skqp_parse_testcases(rendertests, backends)?;
 
-    let unittests_path = test_folder
+    let unittests_path = skqp_assets
         .join("skqp")
         .join(SkqpTestFile::UnitTest.to_string());
 
@@ -71,11 +74,11 @@ impl SkqpTomlConfig {
         skqp: &'d SkqpCommand,
         filters: &[String],
     ) -> Result<Vec<(&'d dyn TestCommand, Vec<TestCase>)>> {
-        let test_folder = &self.skqp_config.skqp_folder;
+        let skqp_assets = &self.skqp_config.skqp_assets;
         let backends = &self.skqp_config.skqp_backends;
 
         let tests: Vec<TestCase> =
-            skqp_get_test_list(test_folder, backends).with_context(|| "Collecting skqp tests")?;
+            skqp_get_test_list(skqp_assets, backends).with_context(|| "Collecting skqp tests")?;
 
         let groups = skqp.test_groups(&self.sub_config, filters, tests)?;
 
@@ -117,12 +120,12 @@ impl TestCommand for SkqpCommand {
 
         let mut command = Command::new(&self.skqp);
         command
-            .current_dir(&self.skqp_folder)
+            .current_dir(&self.skqp_assets)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .stdin(Stdio::null())
             .args(vec![
-                self.skqp_folder.to_str().unwrap(),
+                self.skqp_assets.to_str().unwrap(),
                 test_output_dir.canonicalize()?.to_str().unwrap(),
                 &skqp_exec_test_name(test),
             ])

@@ -56,7 +56,7 @@ fn main() -> Result<()> {
             let skqp = SkqpCommand {
                 skqp: run.skqp.clone(),
                 config: TestConfiguration::from_cli(&run.common)?,
-                skqp_folder: config.skqp_config.skqp_folder.clone(),
+                skqp_assets: config.skqp_config.skqp_assets.clone(),
             };
             let results = parallel_test(std::io::stdout(), config.test_groups(&skqp, &[])?)?;
             process_results(&results, &run.common.output_dir, run.common.summary_limit)?;
