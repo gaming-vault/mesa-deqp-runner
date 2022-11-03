@@ -787,19 +787,8 @@ impl TestCase {
     }
 }
 
-/// trait for TestCommands that run a single BinaryTest per test group.
-pub trait SingleBinaryTestCommand: TestCommand {
-    /// Sanity-checks and returns the BinaryTest that the test list contains.
-    fn current_test<'a>(&self, tests: &'a [&TestCase]) -> &'a BinaryTest {
-        assert_eq!(tests.len(), 1);
-        let test = &tests[0];
-
-        match test {
-            TestCase::Binary(t) => t,
-            _ => panic!("Invalid case"),
-        }
-    }
-
+/// trait for TestCommands that run a single test per test group.
+pub trait SingleTestCommand: TestCommand {
     fn test_groups<'d>(
         &'d self,
         sub_config: &SubRunConfig,
@@ -830,6 +819,20 @@ pub trait SingleBinaryTestCommand: TestCommand {
         );
 
         Ok(groups)
+    }
+}
+
+/// trait for TestCommands that run a single BinaryTest per test group.
+pub trait SingleBinaryTestCommand: SingleTestCommand {
+    /// Sanity-checks and returns the BinaryTest that the test list contains.
+    fn current_test<'a>(&self, tests: &'a [&TestCase]) -> &'a BinaryTest {
+        assert_eq!(tests.len(), 1);
+        let test = &tests[0];
+
+        match test {
+            TestCase::Binary(t) => t,
+            _ => panic!("Invalid case"),
+        }
     }
 }
 

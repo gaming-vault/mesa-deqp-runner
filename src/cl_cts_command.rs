@@ -2,7 +2,7 @@ use crate::parse::{CaselistResult, ResultParser};
 use crate::parse_cl_cts::ClCtsResultParser;
 use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::{runner_results::*, runner_thread_index, BinaryTest, SubRunConfig, TestConfiguration};
-use crate::{SingleBinaryTestCommand, TestCase, TestCommand};
+use crate::{SingleBinaryTestCommand, SingleTestCommand, TestCase, TestCommand};
 use anyhow::{Context, Result};
 use log::*;
 use serde::Deserialize;
@@ -108,6 +108,7 @@ pub struct ClCtsCommand {
     pub prefix: String,
 }
 
+impl SingleTestCommand for ClCtsCommand {}
 impl SingleBinaryTestCommand for ClCtsCommand {}
 
 impl TestCommand for ClCtsCommand {

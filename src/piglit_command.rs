@@ -4,7 +4,7 @@ use crate::parse::{CaselistResult, ResultParser};
 use crate::parse_piglit::{parse_piglit_xml_testlist, read_profile_file, PiglitResultParser};
 use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::{runner_results::*, runner_thread_index, SubRunConfig, TestConfiguration};
-use crate::{SingleBinaryTestCommand, TestCase, TestCommand};
+use crate::{SingleBinaryTestCommand, SingleTestCommand, TestCase, TestCommand};
 use anyhow::{Context, Result};
 use log::*;
 use serde::Deserialize;
@@ -66,6 +66,7 @@ impl PiglitTomlConfig {
     }
 }
 
+impl SingleTestCommand for PiglitCommand {}
 impl SingleBinaryTestCommand for PiglitCommand {}
 
 impl TestCommand for PiglitCommand {

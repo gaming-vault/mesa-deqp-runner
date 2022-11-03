@@ -5,7 +5,9 @@ use crate::parse_igt::{
     read_testlist_file, IgtResultParser,
 };
 use crate::timeout::{TimeoutChildStdout, Timer};
-use crate::{runner_results::*, SingleBinaryTestCommand, SubRunConfig, TestConfiguration};
+use crate::{
+    runner_results::*, SingleBinaryTestCommand, SingleTestCommand, SubRunConfig, TestConfiguration,
+};
 use crate::{TestCase, TestCommand};
 use anyhow::{Context, Result};
 use log::*;
@@ -97,6 +99,7 @@ impl IgtTomlConfig {
     }
 }
 
+impl SingleTestCommand for IgtCommand {}
 impl SingleBinaryTestCommand for IgtCommand {}
 
 impl TestCommand for IgtCommand {
