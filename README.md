@@ -139,10 +139,8 @@ example run might look like:
 skqp-runner run \
       --output new-run \
       --skqp ~/src/skia/out/amd64-Debug/skqp \
-      --skqp-folder platform_tools/android/apps/skqp/src/main/assets/ \
+      --skqp-folder ~/src/skia/platform_tools/android/apps/skqp/src/main/assets/ \
       --skqp-backends gl,gles \
-      --caselist-rendertests platform_tools/android/apps/skqp/src/main/assets/skqp/rendertests.txt \
-      --caselist-unittests platform_tools/android/apps/skqp/src/main/assets/skqp/unittests.txt \
       --baseline last-run/failures.csv \
       --skips skips.txt
 ```

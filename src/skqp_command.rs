@@ -33,9 +33,6 @@ pub struct SkqpRunConfig {
 pub struct SkqpTomlConfig {
     pub skqp: PathBuf,
 
-    pub caselist_rendertests: Option<PathBuf>,
-    pub caselist_unittests: Option<PathBuf>,
-
     #[serde(flatten)]
     pub sub_config: SubRunConfig,
 
@@ -43,45 +40,24 @@ pub struct SkqpTomlConfig {
     pub skqp_config: SkqpRunConfig,
 }
 
-fn skqp_get_test_list(
-    caselists_rendertests: &Option<PathBuf>,
-    caselists_unittests: &Option<PathBuf>,
-    test_folder: &Path,
-    backends: &str,
-) -> Result<Vec<TestCase>> {
-    let unittests_file;
-    let rendertests_file;
+fn skqp_get_test_list(test_folder: &Path, backends: &str) -> Result<Vec<TestCase>> {
     let mut test_list = Vec::new();
 
-    if let Some(cl_rendertests) = caselists_rendertests {
-        let testfile_path = test_folder
-            .join("skqp")
-            .join(SkqpTestFile::RenderTest.to_string());
-        // skqp requires the render test list file on the skqp folder under the name rendertests.txt
-        if *cl_rendertests != testfile_path {
-            fs::copy(cl_rendertests, &testfile_path)
-                .with_context(|| format!("copying {:?}", testfile_path))?;
-        }
+    let rendertests_path = test_folder
+        .join("skqp")
+        .join(SkqpTestFile::RenderTest.to_string());
 
-        rendertests_file = std::fs::read_to_string(&testfile_path)
-            .with_context(|| format!("reading {:?}", testfile_path))?;
-        test_list.extend(skqp_parse_testlist_file(&rendertests_file)?);
-    }
+    let rendertests = std::fs::read_to_string(&rendertests_path)
+        .with_context(|| format!("reading {:?}", rendertests_path))?;
+    test_list.extend(skqp_parse_testlist_file(&rendertests)?);
 
-    if let Some(cl_unittests) = caselists_unittests {
-        let testfile_path = test_folder
-            .join("skqp")
-            .join(SkqpTestFile::UnitTest.to_string());
-        // skqp requires the unit test list file on the skqp folder under the name unittests.txt
-        if *cl_unittests != testfile_path {
-            fs::copy(cl_unittests, &testfile_path)
-                .with_context(|| format!("copying {:?}", testfile_path))?;
-        }
+    let unittests_path = test_folder
+        .join("skqp")
+        .join(SkqpTestFile::UnitTest.to_string());
 
-        unittests_file = std::fs::read_to_string(&testfile_path)
-            .with_context(|| format!("reading {:?}", testfile_path))?;
-        test_list.extend(skqp_parse_testlist_file(&unittests_file)?);
-    }
+    let unittests = std::fs::read_to_string(&unittests_path)
+        .with_context(|| format!("reading {:?}", unittests_path))?;
+    test_list.extend(skqp_parse_testlist_file(&unittests)?);
 
     let test_list = skqp_parse_testcases(test_list, backends)?;
     Ok(test_list)
@@ -96,13 +72,8 @@ impl SkqpTomlConfig {
         let test_folder = &self.skqp_config.skqp_folder;
         let backends = &self.skqp_config.skqp_backends;
 
-        let tests: Vec<TestCase> = skqp_get_test_list(
-            &self.caselist_rendertests,
-            &self.caselist_unittests,
-            test_folder,
-            backends,
-        )
-        .with_context(|| "Collecting skqp tests")?;
+        let tests: Vec<TestCase> =
+            skqp_get_test_list(test_folder, backends).with_context(|| "Collecting skqp tests")?;
 
         let groups = skqp.test_groups(&self.sub_config, filters, tests)?;
 

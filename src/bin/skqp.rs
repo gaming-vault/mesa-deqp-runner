@@ -38,20 +38,6 @@ pub struct Run {
 
     #[structopt(flatten)]
     pub skqp_config: SkqpRunConfig,
-
-    #[structopt(
-        long,
-        help = "path to skqp rendertests.txt",
-        required_unless("caselist-unittests")
-    )]
-    caselist_rendertests: Option<PathBuf>,
-
-    #[structopt(
-        long,
-        help = "path to skqp unittests.txt",
-        required_unless("caselist-rendertests")
-    )]
-    caselist_unittests: Option<PathBuf>,
 }
 
 fn main() -> Result<()> {
@@ -65,8 +51,6 @@ fn main() -> Result<()> {
                 skqp: run.skqp.clone(),
                 sub_config: run.common.sub_config.clone(),
                 skqp_config: run.skqp_config,
-                caselist_rendertests: run.caselist_rendertests,
-                caselist_unittests: run.caselist_unittests,
             };
 
             let skqp = SkqpCommand {
