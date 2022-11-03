@@ -150,7 +150,7 @@ impl TestCommand for SkqpCommand {
             .stdin(Stdio::null())
             .args(vec![
                 self.skqp_folder.to_str().unwrap(),
-                test_output_dir.to_str().unwrap(),
+                test_output_dir.canonicalize()?.to_str().unwrap(),
                 &skqp_exec_test_name(test),
             ])
             .envs(self.config.env.iter());
