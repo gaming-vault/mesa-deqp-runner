@@ -41,15 +41,15 @@ pub struct SkqpTomlConfig {
 }
 
 fn skqp_get_test_list(test_folder: &Path, backends: &str) -> Result<Vec<TestCase>> {
-    let mut test_list = Vec::new();
-
     let rendertests_path = test_folder
         .join("skqp")
         .join(SkqpTestFile::RenderTest.to_string());
 
     let rendertests = std::fs::read_to_string(&rendertests_path)
         .with_context(|| format!("reading {:?}", rendertests_path))?;
-    test_list.extend(skqp_parse_testlist_file(&rendertests)?);
+    let rendertests = skqp_parse_testlist_file(&rendertests).context("parsing render tests")?;
+
+    let mut test_list = skqp_parse_testcases(rendertests, backends)?;
 
     let unittests_path = test_folder
         .join("skqp")
@@ -57,9 +57,11 @@ fn skqp_get_test_list(test_folder: &Path, backends: &str) -> Result<Vec<TestCase
 
     let unittests = std::fs::read_to_string(&unittests_path)
         .with_context(|| format!("reading {:?}", unittests_path))?;
-    test_list.extend(skqp_parse_testlist_file(&unittests)?);
+    let unittests = skqp_parse_testlist_file(&unittests)?;
+    for test in unittests {
+        test_list.push(TestCase::Named(test.to_owned()));
+    }
 
-    let test_list = skqp_parse_testcases(test_list, backends)?;
     Ok(test_list)
 }
 
