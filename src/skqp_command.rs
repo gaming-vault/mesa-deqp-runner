@@ -1,6 +1,6 @@
 use crate::parse::{CaselistResult, ResultParser};
 use crate::parse_skqp::{
-    skqp_exec_test_name, skqp_parse_testcases, skqp_parse_testlist_file, SkqpResultParser,
+    skqp_parse_testcases, skqp_parse_testlist_file, SkqpResultParser,
     SkqpTestFile,
 };
 use crate::timeout::{TimeoutChildStdout, Timer};
@@ -127,7 +127,7 @@ impl TestCommand for SkqpCommand {
             .args(vec![
                 self.skqp_assets.to_str().unwrap(),
                 test_output_dir.canonicalize()?.to_str().unwrap(),
-                &skqp_exec_test_name(test),
+                test,
             ])
             .envs(self.config.env.iter());
 

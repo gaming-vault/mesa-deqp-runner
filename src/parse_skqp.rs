@@ -75,20 +75,6 @@ impl ResultParser for SkqpResultParser {
     }
 }
 
-/*
- * Remove ,Number sufix if any
- */
-pub fn skqp_exec_test_name(test: &str) -> String {
-    let thrshhold_re = Regex::new(r"(@-?\d+)").unwrap();
-
-    if let Some(cap) = thrshhold_re.captures(test) {
-        let suffix = &cap[1];
-        test.replace(suffix, "")
-    } else {
-        String::from(test)
-    }
-}
-
 fn skqp_format_test_name(backend: &str, test: &str) -> String {
     format!("{}_{}", backend, test.replace(',', "@"))
 }
@@ -115,6 +101,7 @@ pub fn skqp_parse_testlist_file(file_content: &str) -> Result<Vec<&str>> {
     let tests: Vec<&str> = file_content
         .lines()
         .filter(|line| !line.trim().is_empty() && !line.trim().starts_with('#'))
+        .map(|x| x.split(',').next().unwrap())
         .collect();
     Ok(tests)
 }
@@ -207,46 +194,36 @@ alpha_image,0
         assert_eq!(
             results,
             vec![
-                "3dgm,-1",
-                "3x3bitmaprect,0",
-                "AnimCodecPlayer,0",
-                "BlurDrawImage,-1",
-                "CubicStroke,-1",
-                "OverStroke,-1",
-                "PlusMergesAA,0",
-                "aaclip,-1",
-                "aarectmodes,-1",
-                "aaxfermodes,-1",
-                "addarc,-1",
-                "addarc_meas,-1",
-                "all_bitmap_configs,0",
-                "all_variants_8888,0",
-                "alpha_image,0"
+                "3dgm",
+                "3x3bitmaprect",
+                "AnimCodecPlayer",
+                "BlurDrawImage",
+                "CubicStroke",
+                "OverStroke",
+                "PlusMergesAA",
+                "aaclip",
+                "aarectmodes",
+                "aaxfermodes",
+                "addarc",
+                "addarc_meas",
+                "all_bitmap_configs",
+                "all_variants_8888",
+                "alpha_image"
             ],
         );
     }
 
     #[test]
-    fn parse_skqp_exec_test_name() {
-        let test = "gl_AnimCodecPlayer@-1";
-        let results = skqp_exec_test_name(test);
-        assert_eq!(results, "gl_AnimCodecPlayer");
-        let test = "gl_AnimCodecPlayer@0";
-        let results = skqp_exec_test_name(test);
-        assert_eq!(results, "gl_AnimCodecPlayer");
-    }
-
-    #[test]
     fn parse_skqp_testcase() {
-        let test = "AnimCodecPlayer,-1";
+        let test = "AnimCodecPlayer";
         let backends = vec!["gl", "gles", "vk"];
         let results = skqp_parse_testcase(test, &backends).unwrap();
         assert_eq!(
             results,
             vec![
-                TestCase::Named("gl_AnimCodecPlayer@-1".to_string(),),
-                TestCase::Named("gles_AnimCodecPlayer@-1".to_string(),),
-                TestCase::Named("vk_AnimCodecPlayer@-1".to_string(),),
+                TestCase::Named("gl_AnimCodecPlayer".to_string(),),
+                TestCase::Named("gles_AnimCodecPlayer".to_string(),),
+                TestCase::Named("vk_AnimCodecPlayer".to_string(),),
             ]
         );
     }
