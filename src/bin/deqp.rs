@@ -99,6 +99,10 @@ pub struct Suite {
     deqp_global: DeqpRunnerGlobalOptions,
 }
 
+fn default_deqp_tests_per_group() -> usize {
+    500
+}
+
 // CLI/toml options for a dEQP run
 #[derive(Debug, Deserialize, StructOpt)]
 struct DeqpRunConfig {
@@ -107,7 +111,7 @@ struct DeqpRunConfig {
         default_value = "500",
         help = "Starting number of tests to include in each deqp invocation (mitigates deqp startup overhead)"
     )]
-    #[serde(default)]
+    #[serde(default = "default_deqp_tests_per_group")]
     tests_per_group: usize,
 
     // The runner  corehas clever code I inherited from the parallel-deqp-runner
@@ -396,10 +400,6 @@ fn main() -> Result<()> {
             // Apply defaults to the configs.
             let mut deqp_configs = Vec::new();
             for mut config in suite_config.deqp {
-                if config.deqp_config.tests_per_group == 0 {
-                    config.deqp_config.tests_per_group = 500;
-                }
-
                 config
                     .sub_config
                     .apply_suite_top_config(&suite.common.sub_config);
