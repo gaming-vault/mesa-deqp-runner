@@ -836,6 +836,20 @@ pub trait SingleBinaryTestCommand: SingleTestCommand {
     }
 }
 
+/// trait for TestCommands that run a single TestCase::Named() per test group.
+pub trait SingleNamedTestCommand: SingleTestCommand {
+    /// Sanity-checks and returns the test name in the test list.
+    fn current_test<'a>(&self, tests: &'a [&TestCase]) -> &'a String {
+        assert_eq!(tests.len(), 1);
+        let test = &tests[0];
+
+        match test {
+            TestCase::Named(t) => t,
+            _ => panic!("Invalid case"),
+        }
+    }
+}
+
 impl AsRef<str> for TestCase {
     fn as_ref(&self) -> &str {
         self.name()
