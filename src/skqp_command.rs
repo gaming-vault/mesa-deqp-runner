@@ -77,9 +77,7 @@ impl SkqpTomlConfig {
         let tests: Vec<TestCase> = skqp_get_test_list(&self.skqp_config.skqp_assets)
             .with_context(|| "Collecting skqp tests")?;
 
-        let groups = skqp.test_groups(&self.sub_config, filters, tests)?;
-
-        Ok(groups)
+        skqp.test_groups(&self.sub_config, filters, tests)
     }
 }
 
