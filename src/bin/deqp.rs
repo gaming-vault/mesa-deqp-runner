@@ -457,7 +457,7 @@ fn main() -> Result<()> {
             let mut skqp = Vec::new();
             for config in &suite_config.skqp {
                 skqp.push(SkqpCommand {
-                    skqp: config.skqp.to_owned(),
+                    skqp: config.skqp_config.skqp.to_owned(),
                     config: TestConfiguration::from_suite_config(
                         &suite.common,
                         &config.sub_config,

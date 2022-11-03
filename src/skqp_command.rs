@@ -20,6 +20,9 @@ pub struct SkqpCommand {
 // Common structure for configuring a skqp on deqp-runner Suite (multiple Runs)
 #[derive(Debug, Deserialize, StructOpt)]
 pub struct SkqpRunConfig {
+    #[structopt(long, help = "path to skqp binary")]
+    pub skqp: PathBuf,
+
     #[structopt(
         long,
         help = "path to skia/platform_tools/android/apps/skqp/src/main/assets"
@@ -29,8 +32,6 @@ pub struct SkqpRunConfig {
 
 #[derive(Deserialize)]
 pub struct SkqpTomlConfig {
-    pub skqp: PathBuf,
-
     #[serde(flatten)]
     pub sub_config: SubRunConfig,
 

@@ -2,7 +2,6 @@ use anyhow::Result;
 use deqp_runner::mock_skqp::{mock_skqp, MockSkqp};
 use deqp_runner::skqp_command::{SkqpCommand, SkqpRunConfig, SkqpTomlConfig};
 use deqp_runner::{parallel_test, process_results, CommandLineRunOptions, TestConfiguration};
-use std::path::PathBuf;
 use structopt::StructOpt;
 
 #[derive(Debug, StructOpt)]
@@ -30,9 +29,6 @@ enum SubCommand {
 
 #[derive(Debug, StructOpt)]
 pub struct Run {
-    #[structopt(long, help = "path to skqp binary")]
-    skqp: PathBuf,
-
     #[structopt(flatten)]
     pub common: CommandLineRunOptions,
 
@@ -48,13 +44,12 @@ fn main() -> Result<()> {
             run.common.setup()?;
 
             let config = SkqpTomlConfig {
-                skqp: run.skqp.clone(),
                 sub_config: run.common.sub_config.clone(),
                 skqp_config: run.skqp_config,
             };
 
             let skqp = SkqpCommand {
-                skqp: run.skqp.clone(),
+                skqp: config.skqp_config.skqp.clone(),
                 config: TestConfiguration::from_cli(&run.common)?,
                 skqp_assets: config.skqp_config.skqp_assets.clone(),
             };
