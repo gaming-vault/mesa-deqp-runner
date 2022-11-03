@@ -1,8 +1,5 @@
 use crate::parse::{CaselistResult, ResultParser};
-use crate::parse_skqp::{
-    skqp_parse_testcases, skqp_parse_testlist_file, SkqpResultParser,
-    SkqpTestFile,
-};
+use crate::parse_skqp::{skqp_parse_testlist_file, SkqpResultParser, SkqpTestFile};
 use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::{runner_results::*, SubRunConfig, TestConfiguration};
 use crate::{SingleNamedTestCommand, SingleTestCommand, TestCase, TestCommand};
@@ -28,8 +25,6 @@ pub struct SkqpRunConfig {
         help = "path to skia/platform_tools/android/apps/skqp/src/main/assets"
     )]
     pub skqp_assets: PathBuf,
-    #[structopt(long, help = "list of backends to run tests, ex: gl,gles,vk")]
-    pub skqp_backends: String,
 }
 
 #[derive(Deserialize)]
@@ -43,7 +38,7 @@ pub struct SkqpTomlConfig {
     pub skqp_config: SkqpRunConfig,
 }
 
-fn skqp_get_test_list(skqp_assets: &Path, backends: &str) -> Result<Vec<TestCase>> {
+fn skqp_get_test_list(skqp_assets: &Path) -> Result<Vec<TestCase>> {
     let rendertests_path = skqp_assets
         .join("skqp")
         .join(SkqpTestFile::RenderTest.to_string());
@@ -52,7 +47,12 @@ fn skqp_get_test_list(skqp_assets: &Path, backends: &str) -> Result<Vec<TestCase
         .with_context(|| format!("reading {:?}", rendertests_path))?;
     let rendertests = skqp_parse_testlist_file(&rendertests).context("parsing render tests")?;
 
-    let mut test_list = skqp_parse_testcases(rendertests, backends)?;
+    let mut test_list = Vec::new();
+    for test in rendertests {
+        for backend in &["gl", "gles", "vk"] {
+            test_list.push(TestCase::Named(format!("{}_{}", backend, test)));
+        }
+    }
 
     let unittests_path = skqp_assets
         .join("skqp")
@@ -74,11 +74,8 @@ impl SkqpTomlConfig {
         skqp: &'d SkqpCommand,
         filters: &[String],
     ) -> Result<Vec<(&'d dyn TestCommand, Vec<TestCase>)>> {
-        let skqp_assets = &self.skqp_config.skqp_assets;
-        let backends = &self.skqp_config.skqp_backends;
-
-        let tests: Vec<TestCase> =
-            skqp_get_test_list(skqp_assets, backends).with_context(|| "Collecting skqp tests")?;
+        let tests: Vec<TestCase> = skqp_get_test_list(&self.skqp_config.skqp_assets)
+            .with_context(|| "Collecting skqp tests")?;
 
         let groups = skqp.test_groups(&self.sub_config, filters, tests)?;
 

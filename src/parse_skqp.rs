@@ -114,17 +114,6 @@ pub fn skqp_parse_testcase(test: &str, backends: &[&str]) -> Result<Vec<crate::T
     Ok(tests)
 }
 
-pub fn skqp_parse_testcases(tests: Vec<&str>, backends: &str) -> Result<Vec<crate::TestCase>> {
-    let mut testcases = Vec::new();
-    let backends_vec: Vec<&str> = backends.split(',').collect();
-
-    for test in tests {
-        testcases.extend(skqp_parse_testcase(test, &backends_vec)?);
-    }
-
-    Ok(testcases)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
