@@ -93,10 +93,10 @@ impl SkqpCommand {
         test_name: &str,
         caselist_state: &CaselistState,
     ) -> Result<PathBuf> {
-        Ok(self.config.output_dir.join(format!(
-            "{}.c{}.r{}",
-            test_name, caselist_state.caselist_id, caselist_state.run_id
-        )))
+        Ok(self
+            .config
+            .output_dir
+            .join(format!("{}.r{}", test_name, caselist_state.caselist_id)))
     }
 }
 
