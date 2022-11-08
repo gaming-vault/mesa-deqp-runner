@@ -64,6 +64,10 @@ impl ResultParser for ClCtsResultParser {
                     error!("{}", x);
                     TestStatus::Crash
                 });
+                // the buffer test sometimes prints "test passed" in between starting a test and ending it.
+                if test.as_str() == "test" {
+                    return Ok(None);
+                }
                 return Ok(Some(ParserState::SubTest(test.as_str().to_owned(), status)));
             }
         }
@@ -558,6 +562,47 @@ PASSED 13 of 13 tests.
                     subtest("atomic_xor", TestStatus::Pass),
                     subtest("atomic_add_index", TestStatus::Pass),
                     subtest("atomic_add_index_bin", TestStatus::Pass)
+                )
+            ),
+        );
+    }
+
+    #[test]
+    fn parse_buffer() {
+        // This is a subset of the test's output, where it has this "test passed" that we want to ignore (it's not a subtest result)
+        let output = r#"
+mem_read_write_flags...
+test passed
+mem_read_write_flags passed
+mem_write_only_flags...
+mem_write_only_flags passed
+mem_read_only_flags...
+test passed
+mem_read_only_flags passed
+mem_copy_host_flags...
+test passed
+mem_copy_host_flags passed
+mem_alloc_ref_flags...
+test passed
+mem_alloc_ref_flags passed
+array_info_size...
+ CL_MEM_SIZE passed.
+array_info_size passed
+PASSED sub-test.
+PASSED 91 of 91 tests.
+"#;
+
+        assert_eq!(
+            parse_cl_results(&mut output.as_bytes()).results,
+            result(
+                TestStatus::Pass,
+                vec!(
+                    subtest("mem_read_write_flags", TestStatus::Pass),
+                    subtest("mem_write_only_flags", TestStatus::Pass),
+                    subtest("mem_read_only_flags", TestStatus::Pass),
+                    subtest("mem_copy_host_flags", TestStatus::Pass),
+                    subtest("mem_alloc_ref_flags", TestStatus::Pass),
+                    subtest("array_info_size", TestStatus::Pass),
                 )
             ),
         );
