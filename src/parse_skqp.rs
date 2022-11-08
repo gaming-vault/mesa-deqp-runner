@@ -45,12 +45,14 @@ impl TestStatus {
 
 pub struct SkqpResultParser {
     test_name: String,
+    default_status: TestStatus,
 }
 
 impl SkqpResultParser {
     pub fn new(name: &str) -> SkqpResultParser {
         SkqpResultParser {
             test_name: String::from(name),
+            default_status: TestStatus::NotSupported,
         }
     }
 }
@@ -66,12 +68,23 @@ impl ResultParser for SkqpResultParser {
                 Regex::new(r#".*(passed|Passed|ERROR|FAILED).*: .*"#).unwrap();
         }
 
+        // If we get anything on stdout, then the test should have started and
+        // we expect a status.  If no stdout happens, then it's an unsupported
+        // testcase (such as when a feature is disabled in the build)
+        if !line.is_empty() {
+            self.default_status = TestStatus::Crash
+        }
+
         if let Some(cap) = STATUS_RE.captures(line) {
             let status = TestStatus::from_skqp_str(&cap[1]);
             Ok(Some(ParserState::EndTest(status)))
         } else {
             Ok(None)
         }
+    }
+
+    fn default_test_status(&self) -> TestStatus {
+        self.default_status
     }
 }
 
@@ -214,6 +227,40 @@ alpha_image,0
                 TestCase::Named("gles_AnimCodecPlayer".to_string(),),
                 TestCase::Named("vk_AnimCodecPlayer".to_string(),),
             ]
+        );
+    }
+
+    fn parse_stdout_to_status(name: &str, stdout: &str) -> Result<TestStatus> {
+        let parser = SkqpResultParser::new(name);
+        let results = parser
+            .parse_with_timer(stdout.as_bytes(), None)
+            .unwrap()
+            .results;
+
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].name, name);
+
+        Ok(results[0].status)
+    }
+
+    #[test]
+    fn parse_supported_testcase() {
+        let stdout = r#"
+Starting: gl_3x3bitmaprect
+Passed:   gl_3x3bitmaprect
+"#;
+
+        assert_eq!(
+            parse_stdout_to_status("gl_3x3bitmaprect", stdout).unwrap(),
+            TestStatus::Pass
+        );
+    }
+
+    #[test]
+    fn parse_unsupported_testcase() {
+        assert_eq!(
+            parse_stdout_to_status("test", "").unwrap(),
+            TestStatus::NotSupported
         );
     }
 }

@@ -72,6 +72,13 @@ pub trait ResultParser: Sized {
         self.parse_with_timer(output, None)
     }
 
+    /// Test status to return if no other test result was found.  Typically we
+    /// emit Crash if we didn't get a proper output, but some test commands may
+    /// want to create Skip or Missing results if a test didn't even start.
+    fn default_test_status(&self) -> TestStatus {
+        TestStatus::Crash
+    }
+
     fn parse_with_timer(
         mut self,
         output: impl Read,
@@ -161,7 +168,7 @@ pub trait ResultParser: Sized {
 
         // End current test if any
         if let Some((name, time)) = current_test.take() {
-            let status = reason.unwrap_or(TestStatus::Crash);
+            let status = reason.unwrap_or_else(|| self.default_test_status());
             push_result(&mut results, name, status, time, mem::take(&mut subtests));
         }
 
