@@ -490,7 +490,7 @@ pub trait TestCommand: Send + Sync {
         }
 
         let mut runner_results: Vec<RunnerResult> = Vec::new();
-        let mut save_log = self.should_save_log(caselist_state, tests);
+        let mut save_log = self.should_save_log(caselist_state, tests) || results.is_empty();
         for result in &mut results {
             result.name = format!("{}{}", self.prefix(), &result.name);
             for subtest in &mut result.subtests {
