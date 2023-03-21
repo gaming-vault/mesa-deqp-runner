@@ -138,12 +138,15 @@ impl DeqpMock {
             .with_context(|| format!("opening {:?}", &results_path))
             .and_then(|mut f| RunnerResults::from_csv(&mut f).context("reading results.csv"));
 
+        let output_dir_contents = dir_contents(output_dir.path());
+
         let _ = output_dir.close();
 
         Ok(RunnerCommandResult {
             status: output.status,
             stdout: String::from_utf8(output.stdout).context("UTF-8 of stdout")?,
             stderr: String::from_utf8(output.stderr).context("UTF-8 of stderr")?,
+            output_dir_contents,
             results,
         })
     }
@@ -351,12 +354,15 @@ impl DeqpSuite {
             .with_context(|| format!("opening {:?}", &results_path))
             .and_then(|mut f| RunnerResults::from_csv(&mut f).context("reading results.csv"));
 
+        let output_dir_contents = dir_contents(output_dir.path());
+
         let _ = output_dir.close();
 
         Ok(RunnerCommandResult {
             status: output.status,
             stdout: String::from_utf8(output.stdout).context("UTF-8 of stdout")?,
             stderr: String::from_utf8(output.stderr).context("UTF-8 of stderr")?,
+            output_dir_contents,
             results,
         })
     }
@@ -384,6 +390,12 @@ fn many_passes() {
     assert_eq!(result.status.code(), Some(0));
     assert!(result.stdout.contains("Pass: 1000"));
     assert_eq!(result.results.unwrap().result_counts.pass, 1000);
+
+    /* No logs should have been saved, since everything passed. */
+    assert!(!result
+        .output_dir_contents
+        .iter()
+        .any(|x| x.ends_with(".log")));
 }
 
 #[test]
@@ -583,13 +595,20 @@ fn missing() {
     }
     tests.push("dEQP-GLES2.test.m.foo".to_string());
 
-    let results = mocked_deqp_runner(tests);
+    let command_results = DeqpMock::new().with_cases(tests).run().unwrap();
+
+    let results = command_results.results.unwrap();
     assert_eq!(results.result_counts.pass, 100);
     assert_eq!(results.result_counts.missing, 1);
     assert_eq!(
         result_status(&results, "dEQP-GLES2.test.m.foo"),
         RunnerStatus::Missing
     );
+
+    assert!(command_results
+        .output_dir_contents
+        .iter()
+        .any(|x| x.ends_with(".log")));
 }
 
 // Tests round-tripping some results through csv formatting.

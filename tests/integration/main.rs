@@ -1,6 +1,7 @@
 use ::deqp_runner::RunnerResults;
 use anyhow::{Context, Result};
-use std::{io::prelude::*, path::PathBuf};
+use std::io::prelude::*;
+use std::path::{Path, PathBuf};
 
 /// Integration test binary.  See https://matklad.github.io/2021/02/27/delete-cargo-integration-tests.html
 mod deqp_runner;
@@ -12,6 +13,7 @@ struct RunnerCommandResult {
     status: std::process::ExitStatus,
     stdout: String,
     stderr: String,
+    output_dir_contents: Vec<String>,
 
     results: Result<RunnerResults>,
 }
@@ -31,6 +33,17 @@ pub fn lines_tempfile<S: AsRef<str>, I: IntoIterator<Item = S>>(
         writeln!(file, "{}", line.as_ref()).context("writing tempfile")?;
     }
     Ok(file.into_temp_path())
+}
+
+pub fn dir_contents(dir: &Path) -> Vec<String> {
+    if let Ok(contents) = dir.read_dir() {
+        contents
+            .filter_map(|x| x.ok())
+            .map(|x| x.file_name().to_string_lossy().as_ref().to_string())
+            .collect()
+    } else {
+        Vec::new()
+    }
 }
 
 // Returns the path to a test resource checked into git.
