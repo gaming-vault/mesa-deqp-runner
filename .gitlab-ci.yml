@@ -20,6 +20,30 @@ test:
     - cargo clippy -- --deny warnings
   needs: []
 
+deb:
+  stage: build
+  image: "rust:1.72.0-buster"
+  script:
+    - cargo install cargo-deb --version 1.44.1
+    - cargo deb
+  artifacts:
+    paths:
+      - target/debian/*.deb
+  needs: []
+
+deb-arm64:
+  stage: build
+  image: "arm64v8/rust:1.72.0-buster"
+  script:
+    - cargo install cargo-deb --version 1.44.1
+    - cargo deb
+  artifacts:
+    paths:
+      - target/debian/*.deb
+  tags:
+    - aarch64
+  needs: []
+
 test-stable:
   stage: build
   image: "rust:1.63.0-buster"
