@@ -18,6 +18,7 @@ test:
     - cargo test -j ${FDO_CI_CONCURRENT:-4}
     - cargo fmt -- --check
     - cargo clippy -- --deny warnings
+  needs: []
 
 test-stable:
   stage: build
@@ -25,6 +26,7 @@ test-stable:
   script:
     # Integration tests require newer compiler features so we can only build.
     - cargo build -j ${FDO_CI_CONCURRENT:-4}
+  needs: []
 
 .windows_docker:
   variables:
@@ -62,3 +64,5 @@ test-windows:
     - windows_container
   script:
     - cargo test -j4
+  needs: 
+    - windows_container
