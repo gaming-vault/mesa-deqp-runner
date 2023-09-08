@@ -16,12 +16,12 @@ fn runner_overhead(c: &mut Criterion) {
         b.iter(|| {
             let output_dir = tempfile::tempdir().context("Creating output dir").unwrap();
 
-            let mut cmd = Command::new(&deqp_runner);
+            let mut cmd = Command::new(deqp_runner);
             let child = cmd.stdout(Stdio::null()).stderr(Stdio::null());
             let child = child.arg("run");
 
             let child = child.arg("--deqp");
-            let child = child.arg(&deqp_runner);
+            let child = child.arg(deqp_runner);
 
             let child = child.arg("--output");
             let child = child.arg(output_dir.path());

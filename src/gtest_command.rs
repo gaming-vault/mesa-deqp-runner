@@ -27,8 +27,8 @@ impl TestStatus {
 }
 
 fn parse_test_list(input: &str) -> Result<Vec<TestCase>> {
-    let group_regex = Regex::new(r#"(\S*\.)"#).context("Compiling group RE")?;
-    let test_regex = Regex::new(r#"\s+(\S+)"#).context("Compiling test RE")?;
+    let group_regex = Regex::new(r"(\S*\.)").context("Compiling group RE")?;
+    let test_regex = Regex::new(r"\s+(\S+)").context("Compiling test RE")?;
 
     let mut tests = Vec::new();
 
@@ -64,8 +64,8 @@ impl GTestResultParser {
 impl ResultParser for GTestResultParser {
     fn parse_line(&mut self, line: &str) -> Result<Option<ParserState>> {
         lazy_static! {
-            static ref TEST_RE: Regex = Regex::new(r#"\[\sRUN\s*\]\s(.*)"#).unwrap();
-            static ref STATUS_RE: Regex = Regex::new(r#"\[\s*(\S*)\s*\]\s(\S*)"#).unwrap();
+            static ref TEST_RE: Regex = Regex::new(r"\[\sRUN\s*\]\s(.*)").unwrap();
+            static ref STATUS_RE: Regex = Regex::new(r"\[\s*(\S*)\s*\]\s(\S*)").unwrap();
         }
 
         let mut state = None;

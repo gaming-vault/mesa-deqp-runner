@@ -64,12 +64,12 @@ impl DeqpMock {
         // Get the location of our deqp-runner binary from rustc
         let deqp_runner = env!("CARGO_BIN_EXE_deqp-runner");
 
-        let mut cmd = Command::new(&deqp_runner);
+        let mut cmd = Command::new(deqp_runner);
         let child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
         let child = child.arg("run");
 
         let child = child.arg("--deqp");
-        let child = child.arg(&deqp_runner);
+        let child = child.arg(deqp_runner);
 
         let child = child.arg("--output");
         let child = child.arg(output_dir.path());
@@ -94,17 +94,17 @@ impl DeqpMock {
 
         for baseline_file in &self.baselines {
             child.arg("--baseline");
-            child.arg(&baseline_file);
+            child.arg(baseline_file);
         }
 
         for skips_file in &self.skips {
             child.arg("--skips");
-            child.arg(&skips_file);
+            child.arg(skips_file);
         }
 
         for flakes_file in &self.flakes {
             child.arg("--flakes");
-            child.arg(&flakes_file);
+            child.arg(flakes_file);
         }
 
         if !self.renderer_check.is_empty() {
@@ -343,7 +343,7 @@ impl DeqpSuite {
 
         //println!("toml: {}", std::fs::read_to_string(toml.path()).context("readback")?);
 
-        let mut cmd = Command::new(&deqp_runner);
+        let mut cmd = Command::new(deqp_runner);
         let child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
         let child = child.arg("suite");
 

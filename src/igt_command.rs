@@ -1,4 +1,4 @@
-///! Module for invoking [IGT GPU Tools](https://gitlab.freedesktop.org/drm/igt-gpu-tools) tests.
+//! Module for invoking [IGT GPU Tools](https://gitlab.freedesktop.org/drm/igt-gpu-tools) tests.
 use crate::parse::{CaselistResult, ResultParser, TestResult, TestStatus};
 use crate::parse_igt::{
     igt_parse_testcases_from_caselist, igt_parse_testcases_from_subtests, igt_parse_testlist_file,

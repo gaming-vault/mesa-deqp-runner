@@ -293,7 +293,7 @@ impl DeqpTomlConfig {
                     // Make sure that we test (and thus log) both GL renderer and version
                     // before exiting out due to a mismatch.
                     let qpa = deqp.deqp_test_qpa_output(
-                        &vec![
+                        &[
                             deqp_info_renderer.as_str(),
                             deqp_info_version.as_str(),
                             deqp_info_extensions.as_str(),

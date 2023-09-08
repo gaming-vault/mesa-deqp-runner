@@ -52,7 +52,7 @@ impl PiglitMock {
         let piglit_dir =
             temp_piglit(piglit_runner, tests).context("creating temporary piglit profile")?;
 
-        let mut cmd = Command::new(&piglit_runner);
+        let mut cmd = Command::new(piglit_runner);
         let child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
         let child = child.arg("run");
 
@@ -70,17 +70,17 @@ impl PiglitMock {
 
         for baseline_file in &self.baselines {
             child.arg("--baseline");
-            child.arg(&baseline_file);
+            child.arg(baseline_file);
         }
 
         for skips_file in &self.skips {
             child.arg("--skips");
-            child.arg(&skips_file);
+            child.arg(skips_file);
         }
 
         for flakes_file in &self.flakes {
             child.arg("--flakes");
-            child.arg(&flakes_file);
+            child.arg(flakes_file);
         }
 
         for arg in &self.runner_args {
@@ -105,8 +105,8 @@ impl PiglitMock {
 
         // Debug knob, flip it to save the output dirs so you can look into why things failed.
         if false {
-            piglit_dir.into_path();
-            output_dir.into_path();
+            let _ = piglit_dir.into_path();
+            let _ = output_dir.into_path();
         } else {
             let _ = piglit_dir.close();
             let _ = output_dir.close();

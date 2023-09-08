@@ -972,7 +972,7 @@ pub fn read_lines<I: IntoIterator<Item = impl AsRef<Path>>>(files: I) -> Result<
     for path in files {
         let path = path.as_ref();
         for line in BufReader::new(
-            File::open(&path).with_context(|| format!("opening path: {}", path.display()))?,
+            File::open(path).with_context(|| format!("opening path: {}", path.display()))?,
         )
         .lines()
         {
@@ -984,7 +984,7 @@ pub fn read_lines<I: IntoIterator<Item = impl AsRef<Path>>>(files: I) -> Result<
                 let sub_path = path.parent().context("Getting path parent dir")?.join(line);
 
                 lines.extend_from_slice(
-                    &read_lines(&[sub_path.as_path()])
+                    &read_lines([sub_path.as_path()])
                         .with_context(|| format!("reading sub-caselist {}", sub_path.display()))?,
                 );
             } else {
@@ -1005,8 +1005,8 @@ pub fn process_results(
     output_dir: &Path,
     summary_limit: usize,
 ) -> Result<()> {
-    results.write_results(&mut File::create(&output_dir.join("results.csv"))?)?;
-    results.write_failures(&mut File::create(&output_dir.join("failures.csv"))?)?;
+    results.write_results(&mut File::create(output_dir.join("results.csv"))?)?;
+    results.write_failures(&mut File::create(output_dir.join("failures.csv"))?)?;
 
     results.print_summary(if summary_limit == 0 {
         std::usize::MAX

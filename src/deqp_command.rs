@@ -403,7 +403,7 @@ impl TestCommand for DeqpCommand {
                 .caselist_file_path(caselist_state, "qpa")
                 .context("qpa path")?;
             if let Err(e) =
-                self.try_extract_qpa(result.name.trim_start_matches(&self.prefix), &qpa_path)
+                self.try_extract_qpa(result.name.trim_start_matches(&self.prefix), qpa_path)
             {
                 warn!("Failed to extract QPA resuls: {}", e)
             }

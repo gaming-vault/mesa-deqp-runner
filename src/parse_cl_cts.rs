@@ -40,7 +40,7 @@ impl ResultParser for ClCtsResultParser {
             static ref MULTI_STATUS_RE: Regex =
                 Regex::new(r#"^([A-Z]*) ([0-9]*) of ([0-9]*) tests.$"#).unwrap();
             static ref STATUS_RE: Regex = Regex::new(r#"^([A-Z]*) test.$"#).unwrap();
-            static ref SUB_STATUS_RE: Regex = Regex::new(r#"^(\w+) (passed|FAILED)$"#).unwrap();
+            static ref SUB_STATUS_RE: Regex = Regex::new(r"^(\w+) (passed|FAILED)$").unwrap();
         }
 
         // Should be able to use alterntion ('|') to collapse these two

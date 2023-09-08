@@ -22,12 +22,12 @@ impl GTestMock {
         // Get the location of our gtest-runner binary from rustc
         let gtest_runner = env!("CARGO_BIN_EXE_gtest-runner");
 
-        let mut cmd = Command::new(&gtest_runner);
+        let mut cmd = Command::new(gtest_runner);
         let child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
         let child = child.arg("run");
 
         let child = child.arg("--gtest");
-        let child = child.arg(&gtest_runner);
+        let child = child.arg(gtest_runner);
 
         let child = child.arg("--output");
         let child = child.arg(output_dir.path());
@@ -37,17 +37,17 @@ impl GTestMock {
 
         for baseline_file in &self.baselines {
             child.arg("--baseline");
-            child.arg(&baseline_file);
+            child.arg(baseline_file);
         }
 
         for skips_file in &self.skips {
             child.arg("--skips");
-            child.arg(&skips_file);
+            child.arg(skips_file);
         }
 
         for flakes_file in &self.flakes {
             child.arg("--flakes");
-            child.arg(&flakes_file);
+            child.arg(flakes_file);
         }
 
         for include in &includes {
@@ -76,7 +76,7 @@ impl GTestMock {
 
         // Debug knob, flip it to save the output dirs so you can look into why things failed.
         if false {
-            output_dir.into_path();
+            let _ = output_dir.into_path();
         } else {
             let _ = output_dir.close();
         }
