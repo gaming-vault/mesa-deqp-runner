@@ -21,7 +21,7 @@ test:
 
 test-stable:
   stage: build
-  image: "rust:1.41.1-buster"
+  image: "rust:1.63.0-buster"
   script:
     # Integration tests require newer compiler features so we can only build.
     - cargo build -j ${FDO_CI_CONCURRENT:-4}
