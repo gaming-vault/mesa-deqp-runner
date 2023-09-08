@@ -12,7 +12,7 @@ stages:
 
 test:
   stage: build
-  image: "rust:1.52.1-buster"
+  image: "rust:1.72.0-buster"
   script:
     - rustup component add rustfmt clippy
     - cargo test -j ${FDO_CI_CONCURRENT:-4}
