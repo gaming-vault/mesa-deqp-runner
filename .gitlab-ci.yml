@@ -5,6 +5,7 @@ variables:
   # Must be in the format of X.Y.Z, i.e. should match /\A\d+\.\d+\.\d+\z/ regular expresion.
   # See https://docs.gitlab.com/ee/user/packages/generic_packages/#publish-a-package-file
   PACKAGE_VERSION: "0.16.2"
+  PACKAGE_REGISTRY_URL: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/deqp-runner/${PACKAGE_VERSION}"
   AMD64_DEB: "deqp-runner_${PACKAGE_VERSION}_amd64.deb"
   ARM64_DEB: "deqp-runner_${PACKAGE_VERSION}_arm64.deb"
 
