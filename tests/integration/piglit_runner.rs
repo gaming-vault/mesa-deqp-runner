@@ -87,6 +87,9 @@ impl PiglitMock {
             child.arg(arg);
         }
 
+        child.arg("-j");
+        child.arg("3");
+
         let output = child
             .spawn()
             .with_context(|| format!("Spawning {:?}", piglit_runner))?

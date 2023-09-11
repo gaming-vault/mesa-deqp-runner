@@ -55,6 +55,9 @@ impl GTestMock {
             child.arg(include.as_ref());
         }
 
+        child.arg("-j");
+        child.arg("3");
+
         child.arg("--");
         child.arg("mock-gtest"); // Passed as the first arg of the "gtest" binary (the gtest-runner we passed as --bin!) to trigger its mock-gtest mode
 

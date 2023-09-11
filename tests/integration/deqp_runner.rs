@@ -45,11 +45,15 @@ struct DeqpMock {
     pub includes: Vec<String>,
     pub fraction: Option<u32>,
     pub fraction_start: Option<u32>,
+    pub j: u32,
 }
 
 impl DeqpMock {
     pub fn new() -> DeqpMock {
-        Default::default()
+        DeqpMock {
+            j: 3,
+            ..Default::default()
+        }
     }
 
     pub fn run(&self) -> Result<RunnerCommandResult> {
@@ -118,6 +122,9 @@ impl DeqpMock {
             child.arg(file.as_ref().as_os_str());
         }
 
+        child.arg("-j");
+        child.arg(format!("{}", self.j));
+
         add_includes(child, &self.includes);
 
         for arg in &self.runner_args {
@@ -176,6 +183,11 @@ impl DeqpMock {
     pub fn with_skips(&mut self, data: impl AsRef<str>) -> &mut DeqpMock {
         self.skips
             .push(tempfile(data).context("writing skips").unwrap());
+        self
+    }
+
+    pub fn with_j(&mut self, j: u32) -> &mut DeqpMock {
+        self.j = j;
         self
     }
 
@@ -1173,8 +1185,7 @@ fn fraction_scales_group_size() {
     deqp.with_cases(tests);
     deqp.with_fraction(10);
 
-    deqp.with_runner_arg("-j");
-    deqp.with_runner_arg("2");
+    deqp.with_j(2);
 
     let results = deqp.run().unwrap();
 
