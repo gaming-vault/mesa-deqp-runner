@@ -270,7 +270,7 @@ impl Source for BufStdio {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "android"))]
+#[cfg(not(windows))]
 mod imp {
     use mio::unix::pipe::Receiver;
 
