@@ -350,10 +350,13 @@ pub trait TestCommand: Send + Sync {
             .with_baseline(self.baseline_status(&result.name));
 
         if !status.is_success() && self.flakes().is_match(&result.name) {
-            status = RunnerStatus::Flake;
+            status = RunnerStatus::KnownFlake;
         }
 
-        if !status.is_success() || status == RunnerStatus::Flake {
+        if !status.is_success()
+            || status == RunnerStatus::Flake
+            || status == RunnerStatus::KnownFlake
+        {
             error!(
                 "Test {}: {}: {}",
                 &result.name,

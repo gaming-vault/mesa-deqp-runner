@@ -535,18 +535,17 @@ fn flake_handling() {
         let mut found_pass = false;
         let mut found_xfail = false;
         while !(found_flake && found_pass && found_xfail) {
-            let results = DeqpMock::new()
+            let result = DeqpMock::new()
                 .with_flakes("dEQP-GLES2.test.flaky.*\n")
                 .with_baseline("dEQP-GLES2.test.flaky.1,Fail")
                 .with_cases(tests.clone())
                 .run()
-                .unwrap()
-                .results
                 .unwrap();
 
+            let results = result.results.unwrap();
             match result_status(&results, "dEQP-GLES2.test.flaky.0") {
                 RunnerStatus::Pass => found_pass = true,
-                RunnerStatus::Flake => {
+                RunnerStatus::KnownFlake => {
                     found_flake = true;
                     assert!(results.result_counts.flake >= 1);
                 }
@@ -555,9 +554,14 @@ fn flake_handling() {
 
             match result_status(&results, "dEQP-GLES2.test.flaky.1") {
                 RunnerStatus::ExpectedFail => found_xfail = true,
-                RunnerStatus::Flake => {
+                RunnerStatus::KnownFlake => {
                     found_flake = true;
                     assert!(results.result_counts.flake >= 1);
+                    assert!(
+                        result.stdout.contains("known flakes found"),
+                        "stdout missing known flakes report:\n{}",
+                        result.stdout
+                    );
                 }
                 _ => unreachable!("bad test result"),
             }

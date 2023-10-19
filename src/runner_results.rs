@@ -42,6 +42,7 @@ pub enum RunnerStatus {
     Skip,
     Crash,
     Flake,
+    KnownFlake,
     Warn,
     Missing,
     ExpectedFail,
@@ -60,6 +61,7 @@ impl FromStr for RunnerStatus {
             "Crash" => Ok(RunnerStatus::Crash),
             "Skip" => Ok(RunnerStatus::Skip),
             "Flake" => Ok(RunnerStatus::Flake),
+            "KnownFlake" => Ok(RunnerStatus::KnownFlake),
             "Warn" => Ok(RunnerStatus::Warn),
             "Missing" => Ok(RunnerStatus::Missing),
             "ExpectedFail" => Ok(RunnerStatus::ExpectedFail),
@@ -77,6 +79,7 @@ impl RunnerStatus {
             | RunnerStatus::Skip
             | RunnerStatus::Warn
             | RunnerStatus::Flake
+            | RunnerStatus::KnownFlake
             | RunnerStatus::ExpectedFail => true,
             RunnerStatus::Fail
             | RunnerStatus::Crash
@@ -89,6 +92,7 @@ impl RunnerStatus {
     pub fn should_save_logs(&self, save_xfail_logs: bool) -> bool {
         !self.is_success()
             || *self == RunnerStatus::Flake
+            || *self == RunnerStatus::KnownFlake
             || (*self == RunnerStatus::ExpectedFail && save_xfail_logs)
     }
 
@@ -144,6 +148,7 @@ impl RunnerStatus {
                     self
                 }
                 Flake => Flake,
+                KnownFlake => KnownFlake,
                 Timeout => match baseline {
                     Timeout => ExpectedFail,
                     _ => Timeout,
@@ -166,6 +171,7 @@ impl fmt::Display for RunnerStatus {
             RunnerStatus::Crash => "Crash",
             RunnerStatus::Warn => "Warn",
             RunnerStatus::Flake => "Flake",
+            RunnerStatus::KnownFlake => "KnownFlake",
             RunnerStatus::Missing => "Missing",
             RunnerStatus::ExpectedFail => "ExpectedFail",
             RunnerStatus::UnexpectedPass => "UnexpectedPass",
@@ -243,7 +249,7 @@ impl ResultCounts {
             RunnerStatus::Skip => self.skip += 1,
             RunnerStatus::Crash => self.crash += 1,
             RunnerStatus::Warn => self.warn += 1,
-            RunnerStatus::Flake => self.flake += 1,
+            RunnerStatus::Flake | RunnerStatus::KnownFlake => self.flake += 1,
             RunnerStatus::Missing => self.missing += 1,
             RunnerStatus::ExpectedFail => self.expected_fail += 1,
             RunnerStatus::UnexpectedPass => self.unexpected_pass += 1,
@@ -260,7 +266,7 @@ impl ResultCounts {
             Skip => self.skip,
             Crash => self.crash,
             Warn => self.warn,
-            Flake => self.flake,
+            Flake | KnownFlake => self.flake,
             Missing => self.missing,
             ExpectedFail => self.expected_fail,
             UnexpectedPass => self.unexpected_pass,
@@ -536,7 +542,15 @@ impl RunnerResults {
 
         print_interesting_subset(
             &interesting_results,
-            "Some flakes found:",
+            "Some known flakes found:",
+            |x| x == RunnerStatus::KnownFlake,
+            summary_limit,
+            false,
+        );
+
+        print_interesting_subset(
+            &interesting_results,
+            "Some new flakes found:",
             |x| x == RunnerStatus::Flake,
             summary_limit,
             false,
