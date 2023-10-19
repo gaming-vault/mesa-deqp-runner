@@ -517,7 +517,7 @@ impl RunnerResults {
         if !fails.is_empty() {
             fails.sort_by_key(|x| x.0);
             println!();
-            println!("Some failures found:");
+            println!("Unexpected results:");
 
             for test in fails.iter().take(summary_limit) {
                 println!("  {},{}", test.0, test.1)
