@@ -20,7 +20,7 @@ impl TestStatus {
         match input {
             "OK" => Ok(TestStatus::Pass),
             "FAILED" => Ok(TestStatus::Fail),
-            "SKIPPED" => Ok(TestStatus::NotSupported),
+            "SKIPPED" => Ok(TestStatus::Skip),
             _ => anyhow::bail!("unknown gtest status '{}'", input),
         }
     }
@@ -255,7 +255,7 @@ numAttribs = 0
                 ),
                 result(
                     "GetCreateConfig/VAAPIGetCreateConfig.CreateConfigPackedHeaders/0",
-                    NotSupported
+                    Skip
                 ),
                 result(
                     "CreateSurfaces/VAAPICreateSurfaces.CreateSurfacesWithConfigAttribs/136",

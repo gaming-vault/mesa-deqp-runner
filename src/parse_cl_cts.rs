@@ -12,7 +12,7 @@ impl TestStatus {
             "PASSED" => Ok(TestStatus::Pass),
             "passed" => Ok(TestStatus::Pass),
             "FAILED" => Ok(TestStatus::Fail),
-            "SKIPPED" => Ok(TestStatus::NotSupported),
+            "SKIPPED" => Ok(TestStatus::Skip),
             _ => anyhow::bail!("unknown CL CTS status '{}'", input),
         }
     }
@@ -223,7 +223,7 @@ SKIPPED 17 of 17 tests.
 
         assert_eq!(
             parse_cl_results(&mut output.as_bytes()).results,
-            result(TestStatus::NotSupported, vec!()),
+            result(TestStatus::Skip, vec!()),
         );
     }
 

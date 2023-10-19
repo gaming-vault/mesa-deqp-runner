@@ -99,15 +99,10 @@ impl RunnerStatus {
     pub fn from_deqp(status: TestStatus) -> RunnerStatus {
         match status {
             TestStatus::Pass => RunnerStatus::Pass,
-            TestStatus::Fail
-            | TestStatus::ResourceError
-            | TestStatus::InternalError
-            | TestStatus::Pending => RunnerStatus::Fail,
+            TestStatus::Fail => RunnerStatus::Fail,
             TestStatus::Crash => RunnerStatus::Crash,
-            TestStatus::NotSupported => RunnerStatus::Skip,
-            TestStatus::CompatibilityWarning | TestStatus::QualityWarning | TestStatus::Waiver => {
-                RunnerStatus::Warn
-            }
+            TestStatus::Skip => RunnerStatus::Skip,
+            TestStatus::Warn => RunnerStatus::Warn,
             TestStatus::Timeout => RunnerStatus::Timeout,
         }
     }
@@ -598,11 +593,7 @@ mod tests {
         );
         assert_eq!(
             Warn,
-            RunnerStatus::from_deqp(TestStatus::CompatibilityWarning).with_baseline(None)
-        );
-        assert_eq!(
-            Warn,
-            RunnerStatus::from_deqp(TestStatus::QualityWarning).with_baseline(None)
+            RunnerStatus::from_deqp(TestStatus::Warn).with_baseline(None)
         );
 
         // Basic expected failures handling.
@@ -613,10 +604,6 @@ mod tests {
         assert_eq!(
             ExpectedFail,
             RunnerStatus::from_deqp(TestStatus::Crash).with_baseline(Some(Crash))
-        );
-        assert_eq!(
-            ExpectedFail,
-            RunnerStatus::from_deqp(TestStatus::CompatibilityWarning).with_baseline(Some(Warn))
         );
         assert_eq!(
             ExpectedFail,

@@ -144,9 +144,9 @@ impl TestCommand for IgtCommand {
         if let Some(result) = some_result {
             result.status = match code {
                 Some(IGT_EXIT_SUCCESS) => TestStatus::Pass,
-                Some(IGT_EXIT_INVALID) => TestStatus::NotSupported,
+                Some(IGT_EXIT_INVALID) => TestStatus::Skip,
                 Some(IGT_EXIT_FAILURE) => TestStatus::Fail,
-                Some(IGT_EXIT_SKIP) => TestStatus::NotSupported,
+                Some(IGT_EXIT_SKIP) => TestStatus::Skip,
                 _ => {
                     if result.status != TestStatus::Timeout {
                         TestStatus::Crash

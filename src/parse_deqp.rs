@@ -3,20 +3,23 @@ use anyhow::Result;
 use regex::Regex;
 
 impl TestStatus {
-    // Parses the status name from dEQP's output.
+    // Parses the status name from dEQP's output.  See `s_qpTestResultMap` in
+    // `qpTestLog.c`.
     fn from_deqp_str(input: &str) -> Result<TestStatus, anyhow::Error> {
         match input {
             "Pass" => Ok(TestStatus::Pass),
             "Fail" => Ok(TestStatus::Fail),
-            "QualityWarning" => Ok(TestStatus::QualityWarning),
-            "CompatibilityWarning" => Ok(TestStatus::CompatibilityWarning),
-            "Pending" => Ok(TestStatus::Pending),
-            "NotSupported" => Ok(TestStatus::NotSupported),
-            "ResourceError" => Ok(TestStatus::ResourceError),
-            "InternalError" => Ok(TestStatus::InternalError),
+            "QualityWarning" => Ok(TestStatus::Warn),
+            "CompatibilityWarning" => Ok(TestStatus::Warn),
+            "Pending" => Ok(TestStatus::Fail),
+            // This is the typical status used for a "skip" result.
+            "NotSupported" => Ok(TestStatus::Skip),
+            "ResourceError" => Ok(TestStatus::Fail),
+            "InternalError" => Ok(TestStatus::Fail),
             "Crash" => Ok(TestStatus::Crash),
             "Timeout" => Ok(TestStatus::Timeout),
-            "Waiver" => Ok(TestStatus::Waiver),
+            // Treat waivers as "the test shouldn't be an error, but is a warning"
+            "Waiver" => Ok(TestStatus::Warn),
             _ => anyhow::bail!("unknown dEQP status '{}'", input),
         }
     }
@@ -124,15 +127,15 @@ Test run totals:
             vec![
                 result("dEQP-GLES2.test.p", TestStatus::Pass),
                 result("dEQP-GLES2.test.f", TestStatus::Fail),
-                result("dEQP-GLES2.test.q", TestStatus::QualityWarning),
-                result("dEQP-GLES2.test.c", TestStatus::CompatibilityWarning),
-                result("dEQP-GLES2.test.pend", TestStatus::Pending),
-                result("dEQP-GLES2.test.ns", TestStatus::NotSupported),
-                result("dEQP-GLES2.test.re", TestStatus::ResourceError),
-                result("dEQP-GLES2.test.ie", TestStatus::InternalError),
+                result("dEQP-GLES2.test.q", TestStatus::Warn),
+                result("dEQP-GLES2.test.c", TestStatus::Warn),
+                result("dEQP-GLES2.test.pend", TestStatus::Fail),
+                result("dEQP-GLES2.test.ns", TestStatus::Skip),
+                result("dEQP-GLES2.test.re", TestStatus::Fail),
+                result("dEQP-GLES2.test.ie", TestStatus::Fail),
                 result("dEQP-GLES2.test.cr", TestStatus::Crash),
                 result("dEQP-GLES2.test.time", TestStatus::Timeout),
-                result("dEQP-GLES2.test.waive", TestStatus::Waiver),
+                result("dEQP-GLES2.test.waive", TestStatus::Warn),
             ]
         );
     }
@@ -208,7 +211,7 @@ Test case 'dEQP-GLES2.test.parens'..
 
         assert_eq!(
             parse_deqp_results(&mut output.as_bytes()).unwrap().results,
-            vec![result("dEQP-GLES2.test.parens", TestStatus::NotSupported),]
+            vec![result("dEQP-GLES2.test.parens", TestStatus::Skip),]
         );
     }
 
@@ -245,7 +248,7 @@ Test case 'dEQP-VK.api.buffer_memory_requirements.create_sparse_binding_sparse_r
 
         let caselist_results = parse_deqp_results(&mut output.as_bytes())?;
         let results = caselist_results.results;
-        assert_eq!(results[0].status, TestStatus::NotSupported);
+        assert_eq!(results[0].status, TestStatus::Skip);
 
         Ok(())
     }

@@ -37,9 +37,9 @@ impl TestStatus {
         match input {
             "pass" => TestStatus::Pass,
             "fail" => TestStatus::Fail,
-            "warn" => TestStatus::CompatibilityWarning,
+            "warn" => TestStatus::Warn,
             "crash" => TestStatus::Crash,
-            "skip" => TestStatus::NotSupported,
+            "skip" => TestStatus::Skip,
             "timeout" => TestStatus::Timeout,
             _ => {
                 error!("unknown piglit status '{}'", input);
@@ -545,13 +545,13 @@ PIGLIT: {\"result\": \"pass\" }";
             },
             TestResult {
                 name: "Check valid float border color values".to_owned(),
-                status: TestStatus::NotSupported,
+                status: TestStatus::Skip,
                 duration: Duration::new(0, 0),
                 subtests: Vec::new(),
             },
             TestResult {
                 name: "Check invalid float border color values".to_owned(),
-                status: TestStatus::CompatibilityWarning,
+                status: TestStatus::Warn,
                 duration: Duration::new(0, 0),
                 subtests: Vec::new(),
             },

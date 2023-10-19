@@ -52,7 +52,7 @@ impl SkqpResultParser {
     pub fn new(name: &str) -> SkqpResultParser {
         SkqpResultParser {
             test_name: String::from(name),
-            default_status: TestStatus::NotSupported,
+            default_status: TestStatus::Skip,
         }
     }
 }
@@ -260,7 +260,7 @@ Passed:   gl_3x3bitmaprect
     fn parse_unsupported_testcase() {
         assert_eq!(
             parse_stdout_to_status("test", "").unwrap(),
-            TestStatus::NotSupported
+            TestStatus::Skip
         );
     }
 }
