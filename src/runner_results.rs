@@ -293,6 +293,40 @@ impl fmt::Display for ResultCounts {
     }
 }
 
+fn print_interesting_subset(
+    results: &[(&String, RunnerStatus)],
+    header: &str,
+    filter: fn(RunnerStatus) -> bool,
+    summary_limit: usize,
+    failures_mode: bool,
+) {
+    let results: Vec<_> = results.iter().filter(|x| filter(x.1)).collect();
+    if results.is_empty() {
+        return;
+    }
+
+    println!();
+    println!("{}", header);
+
+    for test in results.iter().take(summary_limit) {
+        if failures_mode {
+            println!("  {},{}", test.0, test.1)
+        } else {
+            println!("  {}", test.0)
+        }
+    }
+    if results.len() > summary_limit {
+        println!(
+            "  ... and more (see {})",
+            if failures_mode {
+                "failures.csv"
+            } else {
+                "results.csv"
+            }
+        );
+    }
+}
+
 pub struct RunnerResults {
     pub tests: HashSet<RunnerResultNameHash>,
     pub result_counts: ResultCounts,
@@ -489,43 +523,32 @@ impl RunnerResults {
             println!("  {} ({:.02}s)", test.0, test.1);
         }
 
-        let mut flakes: Vec<_> = self
+        // For printing interesting test results, first collect all the test
+        // names/status that aren't pass/skip (trims the list to almost
+        // nothing), sorted by name.
+        let mut interesting_results: Vec<_> = self
             .tests
             .iter()
+            .filter(|result| !matches!(result.0.status, RunnerStatus::Pass | RunnerStatus::Skip))
             .map(|result| (&result.0.test, result.0.status))
-            .filter(|(_, status)| *status == RunnerStatus::Flake)
             .collect();
-        if !flakes.is_empty() {
-            flakes.sort_by_key(|x| x.0);
-            println!();
-            println!("Some flaky tests found:");
+        interesting_results.sort_by_key(|x| x.0);
 
-            for test in flakes.iter().take(summary_limit) {
-                println!("  {}", test.0)
-            }
-            if flakes.len() > summary_limit {
-                println!("  ... and more (see results.csv)");
-            }
-        }
+        print_interesting_subset(
+            &interesting_results,
+            "Some flakes found:",
+            |x| x == RunnerStatus::Flake,
+            summary_limit,
+            false,
+        );
 
-        let mut fails: Vec<_> = self
-            .tests
-            .iter()
-            .map(|result| (&result.0.test, result.0.status))
-            .filter(|(_, status)| !status.is_success())
-            .collect();
-        if !fails.is_empty() {
-            fails.sort_by_key(|x| x.0);
-            println!();
-            println!("Unexpected results:");
-
-            for test in fails.iter().take(summary_limit) {
-                println!("  {},{}", test.0, test.1)
-            }
-            if fails.len() > summary_limit {
-                println!("  ... and more (see failures.csv)");
-            }
-        }
+        print_interesting_subset(
+            &interesting_results,
+            "Unexpected results:",
+            |x| !x.is_success(),
+            summary_limit,
+            true,
+        );
     }
 }
 
