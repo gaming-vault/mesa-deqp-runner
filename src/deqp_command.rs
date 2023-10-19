@@ -1,9 +1,10 @@
 //! Module for invoking [VK-GL-CTS](https://github.com/KhronosGroup/) (aka
 //! dEQP) tests.
 
-use crate::parse::{CaselistResult, ResultParser, TestResult};
+use crate::parse::ResultParser;
 use crate::parse_deqp::DeqpResultParser;
 use crate::runner_results::*;
+pub use crate::test_status::{CaselistResult, TestResult, TestStatus};
 use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::{runner_thread_index, TestCase, TestCommand, TestConfiguration};
 use anyhow::{Context, Result};

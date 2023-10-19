@@ -1,4 +1,5 @@
-use crate::parse::{ParserState, ResultParser, TestStatus};
+use crate::parse::{ParserState, ResultParser};
+use crate::TestStatus;
 use anyhow::Result;
 use regex::Regex;
 
@@ -56,7 +57,7 @@ impl ResultParser for DeqpResultParser {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{parse::CaselistResult, TestResult};
+    use crate::{CaselistResult, TestResult};
     use std::time::Duration;
 
     fn parse_deqp_results(output: &mut &[u8]) -> Result<CaselistResult> {

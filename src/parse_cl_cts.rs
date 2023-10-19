@@ -1,6 +1,9 @@
 //! Parses the output of OpenCL CTS test binaries into a deqp-runner status
 
-use crate::parse::{ParserState, ResultParser, TestStatus};
+use crate::{
+    parse::{ParserState, ResultParser},
+    TestStatus,
+};
 use anyhow::Result;
 use log::*;
 use regex::Regex;
@@ -79,7 +82,7 @@ impl ResultParser for ClCtsResultParser {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{parse::CaselistResult, TestResult};
+    use crate::{CaselistResult, TestResult};
     use std::time::Duration;
 
     fn parse_cl_results(output: &mut &[u8]) -> CaselistResult {

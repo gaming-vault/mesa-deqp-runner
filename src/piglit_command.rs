@@ -1,10 +1,10 @@
 //! Module for invoking [piglit](https://piglit.freedesktop.org/) tests.
 
-use crate::parse::{CaselistResult, ResultParser};
+use crate::parse::ResultParser;
 use crate::parse_piglit::{parse_piglit_xml_testlist, read_profile_file, PiglitResultParser};
 use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::{runner_results::*, runner_thread_index, SubRunConfig, TestConfiguration};
-use crate::{SingleBinaryTestCommand, SingleTestCommand, TestCase, TestCommand};
+use crate::{CaselistResult, SingleBinaryTestCommand, SingleTestCommand, TestCase, TestCommand};
 use anyhow::{Context, Result};
 use log::*;
 use serde::Deserialize;

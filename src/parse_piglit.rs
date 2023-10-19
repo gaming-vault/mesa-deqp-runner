@@ -28,8 +28,8 @@ use std::fs::File;
 use std::io::prelude::*;
 use std::path::Path;
 
-use crate::parse::{ParserState, ResultParser, TestStatus};
-use crate::{BinaryTest, TestCase};
+use crate::parse::{ParserState, ResultParser};
+use crate::{BinaryTest, TestCase, TestStatus};
 
 impl TestStatus {
     // Parses the status name from piglit's output.
@@ -349,7 +349,7 @@ pub fn parse_piglit_xml_testlist(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::parse::{CaselistResult, TestResult};
+    use crate::{CaselistResult, TestResult};
     use std::path::PathBuf;
     use std::time::Duration;
 

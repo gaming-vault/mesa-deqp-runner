@@ -24,8 +24,8 @@ use log::*;
 use regex::Regex;
 use std::fmt::Display;
 
-use crate::parse::{ParserState, ResultParser, TestStatus};
-use crate::TestCase;
+use crate::parse::{ParserState, ResultParser};
+use crate::{TestCase, TestStatus};
 
 impl TestStatus {
     // Parses the status name from piglit's output.

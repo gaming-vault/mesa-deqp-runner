@@ -1,4 +1,4 @@
-use crate::parse::TestStatus;
+use crate::TestStatus;
 use anyhow::{Context, Result};
 use log::*;
 use regex::Regex;

@@ -1,9 +1,11 @@
 //! Module for invoking [googletest](https://github.com/google/googletest) tests.
 
-use crate::parse::{CaselistResult, ParserState, ResultParser, TestStatus};
+use crate::parse::{ParserState, ResultParser};
 use crate::runner_results::*;
 use crate::timeout::{TimeoutChildStdout, Timer};
-use crate::{runner_thread_index, TestCase, TestCommand, TestConfiguration};
+use crate::{
+    runner_thread_index, CaselistResult, TestCase, TestCommand, TestConfiguration, TestStatus,
+};
 use anyhow::{Context, Result};
 use regex::Regex;
 use std::path::PathBuf;
@@ -172,7 +174,7 @@ impl TestCommand for GTestCommand {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{parse::CaselistResult, TestResult};
+    use crate::{CaselistResult, TestResult};
     use std::time::Duration;
 
     fn parse_gtest_results(output: &mut &[u8]) -> Result<CaselistResult> {

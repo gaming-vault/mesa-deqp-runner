@@ -1,5 +1,5 @@
 //! Module for invoking [IGT GPU Tools](https://gitlab.freedesktop.org/drm/igt-gpu-tools) tests.
-use crate::parse::{CaselistResult, ResultParser, TestResult, TestStatus};
+use crate::parse::ResultParser;
 use crate::parse_igt::{
     igt_parse_testcases_from_caselist, igt_parse_testcases_from_subtests, igt_parse_testlist_file,
     read_testlist_file, IgtResultParser,
@@ -8,6 +8,7 @@ use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::{
     runner_results::*, SingleBinaryTestCommand, SingleTestCommand, SubRunConfig, TestConfiguration,
 };
+use crate::{CaselistResult, TestResult, TestStatus};
 use crate::{TestCase, TestCommand};
 use anyhow::{Context, Result};
 use log::*;

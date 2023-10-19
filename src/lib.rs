@@ -44,14 +44,15 @@ pub mod parse_skqp;
 pub mod piglit_command;
 mod runner_results;
 pub mod skqp_command;
+mod test_status;
 mod timeout;
 
 use anyhow::bail;
 pub use runner_results::*;
 
+pub use crate::test_status::{CaselistResult, TestResult, TestStatus};
 use anyhow::{Context, Result};
 use log::*;
-use parse::{CaselistResult, TestResult, TestStatus};
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
 use rand::SeedableRng;

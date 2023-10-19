@@ -1,8 +1,8 @@
-use crate::parse::{CaselistResult, ResultParser};
+use crate::parse::ResultParser;
 use crate::parse_skqp::{skqp_parse_testlist_file, SkqpResultParser, SkqpTestFile};
 use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::{runner_results::*, SubRunConfig, TestConfiguration};
-use crate::{SingleNamedTestCommand, SingleTestCommand, TestCase, TestCommand};
+use crate::{CaselistResult, SingleNamedTestCommand, SingleTestCommand, TestCase, TestCommand};
 use anyhow::{Context, Result};
 use log::*;
 use serde::Deserialize;

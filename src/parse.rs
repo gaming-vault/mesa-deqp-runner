@@ -2,53 +2,10 @@ use anyhow::Result;
 use log::*;
 use std::io::{BufRead, BufReader, ErrorKind, Read};
 use std::mem;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use crate::timeout::Timer;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TestStatus {
-    Pass,
-    Fail,
-    Warn,
-    Skip,
-    Crash,
-    Timeout,
-}
-
-impl std::fmt::Display for TestStatus {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "{:?}", self)
-    }
-}
-
-#[derive(Debug)]
-pub struct TestResult {
-    pub name: String,
-    pub status: TestStatus,
-    pub duration: Duration,
-    pub subtests: Vec<TestResult>,
-}
-
-#[derive(Debug)]
-pub struct CaselistResult {
-    pub results: Vec<TestResult>,
-    pub stdout: Vec<String>,
-}
-
-// For comparing equality, we ignore the test runtime (particularly of use for the unit tests )
-impl PartialEq for TestResult {
-    fn eq(&self, other: &Self) -> bool {
-        self.name == other.name && self.status == other.status && self.subtests == other.subtests
-    }
-}
-
-// For comparing equality, we ignore the test runtime (particularly of use for the unit tests )
-impl PartialEq for CaselistResult {
-    fn eq(&self, other: &Self) -> bool {
-        self.results == other.results && self.stdout == other.stdout
-    }
-}
+use crate::{CaselistResult, TestResult, TestStatus};
 
 #[derive(Debug)]
 pub enum ParserState {
@@ -169,14 +126,5 @@ pub trait ResultParser: Sized {
         }
 
         Ok(CaselistResult { results, stdout })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn test_status_display() {
-        assert_eq!(format!("{}", TestStatus::Pass), "Pass".to_owned());
     }
 }

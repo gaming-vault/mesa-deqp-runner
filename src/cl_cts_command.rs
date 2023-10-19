@@ -1,8 +1,8 @@
-use crate::parse::{CaselistResult, ResultParser};
+use crate::parse::ResultParser;
 use crate::parse_cl_cts::ClCtsResultParser;
 use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::{runner_results::*, runner_thread_index, BinaryTest, SubRunConfig, TestConfiguration};
-use crate::{SingleBinaryTestCommand, SingleTestCommand, TestCase, TestCommand};
+use crate::{CaselistResult, SingleBinaryTestCommand, SingleTestCommand, TestCase, TestCommand};
 use anyhow::{Context, Result};
 use log::*;
 use serde::Deserialize;
