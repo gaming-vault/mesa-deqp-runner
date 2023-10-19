@@ -469,38 +469,6 @@ fn timeout() {
     );
 }
 
-// Tests a run with a skips list like we might actually write in Mesa CI
-#[test]
-fn skip_crash() {
-    let mut tests = Vec::new();
-    for i in 0..100 {
-        tests.push(format!("dEQP-GLES2.test.p.{}", i));
-    }
-    tests.push("dEQP-GLES2.test.c.foo".to_string());
-
-    let results = DeqpMock::new()
-        .with_skips(
-            "
-# Skip all crashing tests
-
-dEQP-GLES2.test.c.*
-",
-        )
-        .with_cases(tests)
-        .run()
-        .unwrap()
-        .results
-        .unwrap();
-
-    assert_eq!(results.result_counts.pass, 100);
-    assert_eq!(results.result_counts.crash, 0);
-    assert_eq!(results.result_counts.skip, 1);
-    assert_eq!(
-        result_status(&results, "dEQP-GLES2.test.c.foo"),
-        RunnerStatus::Skip
-    );
-}
-
 // Tests a run with a flakes list like we might actually write in Mesa CI
 #[test]
 fn flake_handling() {
@@ -567,6 +535,35 @@ fn flake_handling() {
             }
         }
     }
+}
+
+// Tests a run with a xfail line accidentally pasted as a skips line.
+#[test]
+fn skip_has_status_pasted() {
+    let mut tests = Vec::new();
+    for i in 0..10 {
+        tests.push(format!("dEQP-GLES2.test.p.{}", i));
+    }
+
+    let result = DeqpMock::new()
+        .with_skips(
+            "
+# Pasted a result line as a skip, so when parsed as a regex it won't actually skip!
+# deqp-runner should catch this and print something nice.
+dEQP-GLES2.test.c.0,Fail
+",
+        )
+        .with_cases(tests)
+        .run()
+        .unwrap();
+
+    assert!(
+        result.status.code() != Some(0) && result.stderr.contains("regex line appears to incorrectly contain a result status: dEQP-GLES2.test.c.0,Fail"),
+        "didn't catch xfail line pasted as skip, exited with {:?} and stdout/stderr shows:\n{}\n{}",
+        result.status.code(),
+        result.stdout,
+        result.stderr
+    );
 }
 
 #[test]

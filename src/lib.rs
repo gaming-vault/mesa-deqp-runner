@@ -959,12 +959,22 @@ where
     S: AsRef<str>,
     I: IntoIterator<Item = S>,
 {
-    RegexSet::new(
-        exprs
-            .into_iter()
-            .filter(|x| !x.as_ref().is_empty() && !x.as_ref().starts_with('#')),
-    )
-    .context("Parsing regex set")
+    let lines: Vec<_> = exprs
+        .into_iter()
+        .filter(|x| !x.as_ref().is_empty() && !x.as_ref().starts_with('#'))
+        .collect();
+
+    for line in &lines {
+        if let Some(after_comma) = line.as_ref().rsplit(',').next() {
+            if after_comma.parse::<RunnerStatus>().is_ok() {
+                bail!(
+                    "regex line appears to incorrectly contain a result status: {}",
+                    line.as_ref()
+                );
+            }
+        }
+    }
+    RegexSet::new(lines).context("Parsing regex set")
 }
 
 /// Common helper for reading the lines of a caselist/baseline/skips/flakes
