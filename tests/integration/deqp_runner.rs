@@ -1,5 +1,5 @@
 use super::*;
-use ::deqp_runner::{RunnerResults, RunnerStatus};
+use ::deqp_runner::{RunnerResults, RunnerStatus, TestStatus};
 use anyhow::{Context, Result};
 use std::borrow::Borrow;
 use std::fs::File;
@@ -594,7 +594,7 @@ dEQP-GLES2.test.c.1,Crash",
         .unwrap();
 
     assert_eq!(results.result_counts.pass, 9);
-    assert_eq!(results.result_counts.unexpected_pass, 1);
+    assert_eq!(results.result_counts.unexpected_improvement, 1);
     assert_eq!(results.result_counts.crash, 1);
     assert_eq!(results.result_counts.fail, 2);
     assert_eq!(results.result_counts.expected_fail, 3);
@@ -733,6 +733,28 @@ fn bad_includes() {
     assert_eq!(Some(1), results.status.code());
 }
 
+/// Make sure that we nicely report fail -> skip transitions
+#[test]
+fn fail_to_skip() {
+    let result = DeqpMock::new()
+        .with_cases(vec!["dEQP-GLES2.test.s.1"])
+        .with_baseline("dEQP-GLES2.test.s.1,Fail")
+        .run()
+        .unwrap();
+    assert_eq!(Some(1), result.status.code());
+    assert!(
+        result
+            .stdout
+            .contains("dEQP-GLES2.test.s.1,UnexpectedImprovement(Skip)"),
+        "skip improvement not reported in stdout:\n{}",
+        result.stdout,
+    );
+    assert_eq!(
+        result.results.unwrap().result_counts.unexpected_improvement,
+        1
+    );
+}
+
 #[test]
 fn suite_pass() {
     let mut deqp1 = DeqpMock::new();
@@ -817,11 +839,11 @@ fn suite_prefix_test() {
     assert_eq!(Some(1), results.status.code());
     assert!(results
         .stdout
-        .contains("Pass: 2, UnexpectedPass: 1, Skip: 1"));
+        .contains("Pass: 2, UnexpectedImprovement: 1, Skip: 1"));
 
     let results = results.results.unwrap();
     assert_eq!(results.result_counts.pass, 2);
-    assert_eq!(results.result_counts.unexpected_pass, 1);
+    assert_eq!(results.result_counts.unexpected_improvement, 1);
 
     assert_eq!(
         results.get("dEQP-GLES2.test.p.1").unwrap().status,
@@ -837,7 +859,7 @@ fn suite_prefix_test() {
     );
     assert_eq!(
         results.get("variant2-dEQP-GLES2.test.p.1").unwrap().status,
-        RunnerStatus::UnexpectedPass
+        RunnerStatus::UnexpectedImprovement(TestStatus::Pass)
     );
 }
 

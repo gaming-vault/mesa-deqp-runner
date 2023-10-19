@@ -33,7 +33,7 @@ impl fmt::Display for HMSDuration {
 
 /// The result types logged to the console: like [TestStatus] but with
 /// `ExpectedFail` (yeah, it failed, but you knew it failed in the baseline
-/// anyway and weren't expecting to have fixed it) and `UnexpectedPass`
+/// anyway and weren't expecting to have fixed it) and `UnexpectedImprovement`
 /// (congrats, you've fixed a test, go clear the xfail out of your baseline!).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunnerStatus {
@@ -46,7 +46,7 @@ pub enum RunnerStatus {
     Warn,
     Missing,
     ExpectedFail,
-    UnexpectedPass,
+    UnexpectedImprovement(TestStatus),
     Timeout,
 }
 
@@ -55,6 +55,13 @@ impl FromStr for RunnerStatus {
 
     // Parses the status name from dEQP's output.
     fn from_str(input: &str) -> Result<RunnerStatus, Self::Err> {
+        if let Some(status_with_paren) = input.strip_prefix("UnexpectedImprovement(") {
+            if let Some(status) = status_with_paren.strip_suffix(')') {
+                if let Ok(status) = status.parse::<TestStatus>() {
+                    return Ok(RunnerStatus::UnexpectedImprovement(status));
+                }
+            }
+        }
         match input {
             "Pass" => Ok(RunnerStatus::Pass),
             "Fail" => Ok(RunnerStatus::Fail),
@@ -65,7 +72,6 @@ impl FromStr for RunnerStatus {
             "Warn" => Ok(RunnerStatus::Warn),
             "Missing" => Ok(RunnerStatus::Missing),
             "ExpectedFail" => Ok(RunnerStatus::ExpectedFail),
-            "UnexpectedPass" => Ok(RunnerStatus::UnexpectedPass),
             "Timeout" => Ok(RunnerStatus::Timeout),
             _ => anyhow::bail!("unknown runner status '{}'", input),
         }
@@ -84,7 +90,7 @@ impl RunnerStatus {
             RunnerStatus::Fail
             | RunnerStatus::Crash
             | RunnerStatus::Missing
-            | RunnerStatus::UnexpectedPass
+            | RunnerStatus::UnexpectedImprovement(_)
             | RunnerStatus::Timeout => false,
         }
     }
@@ -115,15 +121,14 @@ impl RunnerStatus {
                 Fail => match baseline {
                     Fail | ExpectedFail => ExpectedFail,
                     // This is a tricky one -- if you expected a crash and you got fail, that's
-                    // an improvement where we should want to record the change in expectation,
-                    // even though it's not properly a Pass.
-                    Crash => UnexpectedPass,
+                    // an improvement where we should want to record the change in expectation.
+                    Crash => UnexpectedImprovement(TestStatus::Fail),
                     // Ditto for timeouts
-                    Timeout => UnexpectedPass,
+                    Timeout => UnexpectedImprovement(TestStatus::Fail),
                     _ => self,
                 },
                 Pass => match baseline {
-                    Fail | Crash | Missing | Timeout => UnexpectedPass,
+                    Fail | Crash | Missing | Timeout => UnexpectedImprovement(TestStatus::Pass),
                     _ => Pass,
                 },
                 Crash => match baseline {
@@ -133,22 +138,21 @@ impl RunnerStatus {
                     _ => Crash,
                 },
                 Warn => match baseline {
-                    Fail | Crash => UnexpectedPass,
+                    Fail | Crash => UnexpectedImprovement(TestStatus::Warn),
                     Warn => ExpectedFail,
                     _ => Warn,
                 },
-                Skip => {
-                    // Should we report some state about tests going from Skip to Pass
-                    // or vice versa?  The old runner didn't, so maintain that for now.
-                    self
-                }
+                Skip => match baseline {
+                    Fail | Crash | Missing | Timeout => UnexpectedImprovement(TestStatus::Skip),
+                    _ => self,
+                },
                 Flake => Flake,
                 KnownFlake => KnownFlake,
                 Timeout => match baseline {
                     Timeout => ExpectedFail,
                     _ => Timeout,
                 },
-                Missing | ExpectedFail | UnexpectedPass => {
+                Missing | ExpectedFail | UnexpectedImprovement(_) => {
                     unreachable!("can't appear from TestStatus")
                 }
             }
@@ -159,19 +163,19 @@ impl RunnerStatus {
 }
 impl fmt::Display for RunnerStatus {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str(match self {
-            RunnerStatus::Pass => "Pass",
-            RunnerStatus::Fail => "Fail",
-            RunnerStatus::Skip => "Skip",
-            RunnerStatus::Crash => "Crash",
-            RunnerStatus::Warn => "Warn",
-            RunnerStatus::Flake => "Flake",
-            RunnerStatus::KnownFlake => "KnownFlake",
-            RunnerStatus::Missing => "Missing",
-            RunnerStatus::ExpectedFail => "ExpectedFail",
-            RunnerStatus::UnexpectedPass => "UnexpectedPass",
-            RunnerStatus::Timeout => "Timeout",
-        })
+        match self {
+            RunnerStatus::Pass => f.write_str("Pass"),
+            RunnerStatus::Fail => f.write_str("Fail"),
+            RunnerStatus::Skip => f.write_str("Skip"),
+            RunnerStatus::Crash => f.write_str("Crash"),
+            RunnerStatus::Warn => f.write_str("Warn"),
+            RunnerStatus::Flake => f.write_str("Flake"),
+            RunnerStatus::KnownFlake => f.write_str("KnownFlake"),
+            RunnerStatus::Missing => f.write_str("Missing"),
+            RunnerStatus::ExpectedFail => f.write_str("ExpectedFail"),
+            RunnerStatus::UnexpectedImprovement(s) => write!(f, "UnexpectedImprovement({})", s),
+            RunnerStatus::Timeout => f.write_str("Timeout"),
+        }
     }
 }
 
@@ -229,7 +233,7 @@ pub struct ResultCounts {
     pub flake: u32,
     pub missing: u32,
     pub expected_fail: u32,
-    pub unexpected_pass: u32,
+    pub unexpected_improvement: u32,
     pub timeout: u32,
     pub total: u32,
 }
@@ -247,7 +251,7 @@ impl ResultCounts {
             RunnerStatus::Flake | RunnerStatus::KnownFlake => self.flake += 1,
             RunnerStatus::Missing => self.missing += 1,
             RunnerStatus::ExpectedFail => self.expected_fail += 1,
-            RunnerStatus::UnexpectedPass => self.unexpected_pass += 1,
+            RunnerStatus::UnexpectedImprovement(_) => self.unexpected_improvement += 1,
             RunnerStatus::Timeout => self.timeout += 1,
         }
     }
@@ -264,7 +268,7 @@ impl ResultCounts {
             Flake | KnownFlake => self.flake,
             Missing => self.missing,
             ExpectedFail => self.expected_fail,
-            UnexpectedPass => self.unexpected_pass,
+            UnexpectedImprovement(_) => self.unexpected_improvement,
             Timeout => self.timeout,
         }
     }
@@ -277,7 +281,7 @@ impl fmt::Display for ResultCounts {
         for status in &[
             Fail,
             Crash,
-            UnexpectedPass,
+            UnexpectedImprovement(TestStatus::Pass), /* note: the inner status is ignored. */
             ExpectedFail,
             Warn,
             Skip,
@@ -287,7 +291,12 @@ impl fmt::Display for ResultCounts {
         ] {
             let count = self.get_count(*status);
             if count != 0 {
-                write!(f, ", {}: {}", status, count)?;
+                match status {
+                    // Don't print the dummy inner teststatus -- we don't track
+                    // those in ResultCounts.
+                    UnexpectedImprovement(_) => write!(f, ", UnexpectedImprovement: {}", count)?,
+                    _ => write!(f, ", {}: {}", status, count)?,
+                }
             }
         }
         Ok(())
@@ -610,20 +619,20 @@ mod tests {
             RunnerStatus::from_deqp(TestStatus::Timeout).with_baseline(Some(Timeout))
         );
         assert_eq!(
-            UnexpectedPass,
+            UnexpectedImprovement(TestStatus::Pass),
             RunnerStatus::from_deqp(TestStatus::Pass).with_baseline(Some(Fail))
         );
 
         assert_eq!(
-            UnexpectedPass,
+            UnexpectedImprovement(TestStatus::Fail),
             RunnerStatus::from_deqp(TestStatus::Fail).with_baseline(Some(Crash))
         );
         assert_eq!(
-            UnexpectedPass,
+            UnexpectedImprovement(TestStatus::Fail),
             RunnerStatus::from_deqp(TestStatus::Fail).with_baseline(Some(Timeout))
         );
         assert_eq!(
-            UnexpectedPass,
+            UnexpectedImprovement(TestStatus::Pass),
             RunnerStatus::from_deqp(TestStatus::Pass).with_baseline(Some(Timeout))
         );
 
@@ -639,7 +648,7 @@ mod tests {
 
         // If we expected this internal runner error and it stops happening, time to update expectaions
         assert_eq!(
-            UnexpectedPass,
+            UnexpectedImprovement(TestStatus::Pass),
             RunnerStatus::from_deqp(TestStatus::Pass).with_baseline(Some(Missing))
         );
     }

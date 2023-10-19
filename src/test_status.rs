@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{str::FromStr, time::Duration};
 
 /// Enum for the basic types of test result that we track
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,6 +14,23 @@ pub enum TestStatus {
 impl std::fmt::Display for TestStatus {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         write!(f, "{:?}", self)
+    }
+}
+
+impl FromStr for TestStatus {
+    type Err = anyhow::Error;
+
+    // Parses the status name from dEQP's output.
+    fn from_str(input: &str) -> Result<TestStatus, Self::Err> {
+        match input {
+            "Pass" => Ok(TestStatus::Pass),
+            "Fail" => Ok(TestStatus::Fail),
+            "Skip" => Ok(TestStatus::Skip),
+            "Warn" => Ok(TestStatus::Warn),
+            "Crash" => Ok(TestStatus::Crash),
+            "Timeout" => Ok(TestStatus::Timeout),
+            _ => anyhow::bail!("unknown test status '{}'", input),
+        }
     }
 }
 
@@ -54,5 +71,12 @@ mod tests {
     #[test]
     fn test_status_display() {
         assert_eq!(format!("{}", TestStatus::Pass), "Pass".to_owned());
+    }
+    #[test]
+    fn test_status_parse() {
+        assert_eq!(
+            "Warn".parse::<TestStatus>().expect("parsing"),
+            TestStatus::Warn
+        );
     }
 }
