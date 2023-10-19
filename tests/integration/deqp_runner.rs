@@ -762,6 +762,11 @@ fn suite_fail() {
     let counts = results.results.unwrap().result_counts;
     assert_eq!(counts.pass, 1);
     assert_eq!(counts.fail, 1);
+    assert!(
+        results.stdout.contains("dEQP-GLES2.test.f.2,Fail"),
+        "stdout missed failure printout:\n{}",
+        results.stdout
+    );
 }
 
 // Same-named test between deqps should be a fail since you can't distinguish them.
