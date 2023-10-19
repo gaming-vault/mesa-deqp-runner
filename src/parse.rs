@@ -26,6 +26,12 @@ pub enum TestStatus {
     Waiver,
 }
 
+impl std::fmt::Display for TestStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "{:?}", self)
+    }
+}
+
 #[derive(Debug)]
 pub struct TestResult {
     pub name: String,
@@ -173,5 +179,14 @@ pub trait ResultParser: Sized {
         }
 
         Ok(CaselistResult { results, stdout })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn test_status_display() {
+        assert_eq!(format!("{}", TestStatus::Pass), "Pass".to_owned());
     }
 }
