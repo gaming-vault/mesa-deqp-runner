@@ -99,6 +99,25 @@ pub fn log_info_deduped(header: &str, info: &str) {
     }
 }
 
+/// Tries to find dEQP version output in the stdout contents passed in, and
+/// prints it if so.  Deduplicates repeated dEQP versions.
+pub fn log_deqp_version(output: &str) -> Option<String> {
+    lazy_static! {
+        static ref VERSIONS_SEEN: Mutex<HashSet<String>> = Mutex::new(HashSet::new());
+        static ref DEQP_VERSION_REGEX: Regex = Regex::new(r"dEQP Core (.*) starting")
+            .context("Compiling deqp version RE")
+            .unwrap();
+    }
+
+    let deqp_version = DEQP_VERSION_REGEX.captures(output);
+    if let Some(version) = deqp_version {
+        let version = &version[1];
+        log_info_deduped("dEQP version", version);
+    }
+
+    None
+}
+
 impl DeqpCommand {
     fn caselist_path(&self, caselist_state: &CaselistState) -> Result<PathBuf> {
         self.caselist_file_path(caselist_state, "caselist.txt")
@@ -204,6 +223,8 @@ impl DeqpCommand {
                 String::from_utf8_lossy(&output.stderr)
             );
         }
+
+        log_deqp_version(&String::from_utf8_lossy(&output.stdout));
 
         let mut qpa = String::new();
         File::open(qpa_path)
