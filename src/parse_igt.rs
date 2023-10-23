@@ -74,20 +74,24 @@ pub fn igt_parse_testcases_from_subtests(
     subtests: Vec<String>,
 ) -> Result<Vec<crate::TestCase>> {
     if subtests.is_empty() {
-        return Ok(vec![TestCase::Binary(BinaryTest {
+        return Ok(vec![BinaryTest {
             name: test.to_string(),
             binary: test.to_string(),
             args: vec![],
-        })]);
+        }
+        .into()]);
     }
 
     let mut tests: Vec<TestCase> = Vec::new();
     for subtest in subtests {
-        tests.push(TestCase::Binary(BinaryTest {
-            name: format!("{}@{}", test, subtest),
-            binary: test.to_string(),
-            args: vec!["--run-subtest".to_string(), subtest],
-        }));
+        tests.push(
+            BinaryTest {
+                name: format!("{}@{}", test, subtest),
+                binary: test.to_string(),
+                args: vec!["--run-subtest".to_string(), subtest],
+            }
+            .into(),
+        );
     }
     Ok(tests)
 }
@@ -97,22 +101,28 @@ pub fn igt_parse_testcases_from_caselist(caselists: &[PathBuf]) -> Result<Vec<cr
     let mut tests: Vec<TestCase> = Vec::new();
     for test in test_names {
         if !test.contains('@') {
-            tests.push(TestCase::Binary(BinaryTest {
-                name: test.to_string(),
-                binary: test.to_string(),
-                args: vec![],
-            }));
+            tests.push(
+                BinaryTest {
+                    name: test.to_string(),
+                    binary: test.to_string(),
+                    args: vec![],
+                }
+                .into(),
+            );
             continue;
         }
         let splited: Vec<&str> = test.split('@').collect();
         let binary = splited[0];
         let subtest = splited[1];
 
-        tests.push(TestCase::Binary(BinaryTest {
-            name: test.to_string(),
-            binary: binary.to_string(),
-            args: vec!["--run-subtest".to_string(), subtest.to_string()],
-        }));
+        tests.push(
+            BinaryTest {
+                name: test.to_string(),
+                binary: binary.to_string(),
+                args: vec!["--run-subtest".to_string(), subtest.to_string()],
+            }
+            .into(),
+        );
     }
     Ok(tests)
 }
@@ -429,11 +439,12 @@ END TESTLIST";
         let results = igt_parse_testcases_from_subtests(test, vec![]).unwrap();
         assert_eq!(
             results,
-            vec![TestCase::Binary(BinaryTest {
+            vec![BinaryTest {
                 name: "code_getclient".to_string(),
                 binary: "code_getclient".to_string(),
                 args: vec![],
-            })]
+            }
+            .into()]
         );
     }
 
@@ -450,29 +461,33 @@ END TESTLIST";
         assert_eq!(
             results,
             vec![
-                TestCase::Binary(BinaryTest {
+                BinaryTest {
                     name: "code_auth@getclient-simple".to_string(),
                     binary: "code_auth".to_string(),
                     args: vec!["--run-subtest".to_string(), "getclient-simple".to_string()],
-                }),
-                TestCase::Binary(BinaryTest {
+                }
+                .into(),
+                BinaryTest {
                     name: "code_auth@getclient-master-drop".to_string(),
                     binary: "code_auth".to_string(),
                     args: vec![
                         "--run-subtest".to_string(),
                         "getclient-master-drop".to_string()
                     ],
-                }),
-                TestCase::Binary(BinaryTest {
+                }
+                .into(),
+                BinaryTest {
                     name: "code_auth@basic-auth".to_string(),
                     binary: "code_auth".to_string(),
                     args: vec!["--run-subtest".to_string(), "basic-auth".to_string()],
-                }),
-                TestCase::Binary(BinaryTest {
+                }
+                .into(),
+                BinaryTest {
                     name: "code_auth@many-magics".to_string(),
                     binary: "code_auth".to_string(),
                     args: vec!["--run-subtest".to_string(), "many-magics".to_string()],
-                }),
+                }
+                .into(),
             ]
         );
     }

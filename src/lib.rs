@@ -774,7 +774,7 @@ pub trait TestCommand: Send + Sync {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TestCase {
     Named(String),
-    Binary(BinaryTest),
+    Binary(Box<BinaryTest>),
 }
 
 /// TestCase struct for test commands where each test is a separate binary and set of args.
@@ -791,6 +791,12 @@ impl TestCase {
             TestCase::Named(name) => name,
             TestCase::Binary(test) => &test.name,
         }
+    }
+}
+
+impl From<BinaryTest> for TestCase {
+    fn from(value: BinaryTest) -> Self {
+        TestCase::Binary(Box::new(value))
     }
 }
 

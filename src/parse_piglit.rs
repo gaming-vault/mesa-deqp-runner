@@ -208,11 +208,12 @@ fn parse_piglit_command(
         }
     }
 
-    Ok(TestCase::Binary(BinaryTest {
+    Ok(BinaryTest {
         name: test_name.to_string(),
         binary,
         args,
-    }))
+    }
+    .into())
 }
 
 /* Replace ',' to avoid conflicts in the csv file */
@@ -259,11 +260,14 @@ pub fn parse_piglit_test(tests: &mut Vec<TestCase>, test: &roxmltree::Node) -> R
                     a.push("-auto".to_string());
                     a.push("-fbo".to_string());
 
-                    tests.push(TestCase::Binary(BinaryTest {
-                        name: format!("{}|{}", test_name, i),
-                        binary: "shader_runner".to_string(),
-                        args: a,
-                    }));
+                    tests.push(
+                        BinaryTest {
+                            name: format!("{}|{}", test_name, i),
+                            binary: "shader_runner".to_string(),
+                            args: a,
+                        }
+                        .into(),
+                    );
 
                     i += 1;
                 }
@@ -271,14 +275,17 @@ pub fn parse_piglit_test(tests: &mut Vec<TestCase>, test: &roxmltree::Node) -> R
         }
 
         Some("asm_parser") => {
-            tests.push(TestCase::Binary(BinaryTest {
-                name: test_name,
-                binary: "asmparsertest".to_string(),
-                args: vec![
-                    get_option_value(test, "type_")?.replace('\'', ""),
-                    get_option_value(test, "filename")?.replace('\'', ""),
-                ],
-            }));
+            tests.push(
+                BinaryTest {
+                    name: test_name,
+                    binary: "asmparsertest".to_string(),
+                    args: vec![
+                        get_option_value(test, "type_")?.replace('\'', ""),
+                        get_option_value(test, "filename")?.replace('\'', ""),
+                    ],
+                }
+                .into(),
+            );
         }
 
         Some("cl") => {
@@ -287,11 +294,14 @@ pub fn parse_piglit_test(tests: &mut Vec<TestCase>, test: &roxmltree::Node) -> R
         }
 
         Some("cl_prog") => {
-            tests.push(TestCase::Binary(BinaryTest {
-                name: test_name,
-                binary: "cl-program-tester".to_string(),
-                args: vec![get_option_value(test, "filename")?.replace('\'', "")],
-            }));
+            tests.push(
+                BinaryTest {
+                    name: test_name,
+                    binary: "cl-program-tester".to_string(),
+                    args: vec![get_option_value(test, "filename")?.replace('\'', "")],
+                }
+                .into(),
+            );
         }
         Some(test_type) => {
             let command = get_option_value(test, "command").context("parsing command")?;
@@ -368,7 +378,7 @@ mod tests {
 
         assert_eq!(
             parse_immediate_xml(xml).unwrap()[0],
-            TestCase::Binary(BinaryTest {
+            BinaryTest {
                 name: "fast_color_clear@fcc-read-after-clear blit rb".to_string(),
                 binary: "fcc-read-after-clear".to_string(),
                 args: vec![
@@ -377,7 +387,8 @@ mod tests {
                     "-auto".to_string(),
                     "-fbo".to_string(),
                 ],
-            })
+            }
+            .into()
         );
     }
 
@@ -391,14 +402,15 @@ mod tests {
 
         assert_eq!(
             parse_immediate_xml(xml).unwrap()[0],
-            TestCase::Binary(BinaryTest {
+            BinaryTest {
                 name: "asmparsertest@arbfp1.0@cos-03.txt".to_string(),
                 binary: "asmparsertest".to_string(),
                 args: vec![
                     "ARBfp1.0".to_string(),
                     "tests/asmparsertest/shaders/ARBfp1.0/cos-03.txt".to_string()
                 ],
-            })
+            }
+            .into()
         );
     }
 
@@ -414,7 +426,7 @@ mod tests {
 
         assert_eq!(
             parse_immediate_xml(xml).unwrap()[0],
-            TestCase::Binary(BinaryTest {
+            BinaryTest {
                 name: "spec@ext_clip_cull_distance@preprocessor@disabled-defined-es.comp"
                     .to_string(),
                 binary: "glslparsertest_gles2".to_string(),
@@ -422,7 +434,7 @@ mod tests {
                     "generated_tests/spec/ext_clip_cull_distance/preprocessor/disabled-defined-es.comp".to_string(),
                     "pass".to_string(), "3.10 es".to_string(), "!GL_EXT_clip_cull_distance".to_string()
                 ],
-            })
+            }.into()
         );
     }
 
@@ -438,11 +450,12 @@ mod tests {
 
         assert_eq!(
             parse_immediate_xml(xml).unwrap()[0],
-            TestCase::Binary(BinaryTest {
+            BinaryTest {
                 name: "glx@glx-query-drawable-glxbaddrawable".to_string(),
                 binary: "glx-query-drawable".to_string(),
                 args: vec!["--bad-drawable".to_string(), "-auto".to_string()],
-            })
+            }
+            .into()
         );
     }
 
@@ -457,7 +470,7 @@ mod tests {
 
         assert_eq!(
             test,
-            TestCase::Binary(BinaryTest {
+            BinaryTest {
                 name: "test".to_string(),
                 binary: "ext_transform_feedback-output-type".to_string(),
                 args: vec!(
@@ -466,7 +479,8 @@ mod tests {
                     "-auto".to_string(),
                     "-fbo".to_string(),
                 )
-            })
+            }
+            .into()
         );
 
         Ok(())
@@ -632,11 +646,12 @@ PIGLIT: {"subtest": {"vs-sign-neg" : "pass"}}
 
         assert_eq!(
             parse_immediate_xml(xml).unwrap()[0],
-            TestCase::Binary(BinaryTest {
+            BinaryTest {
                 name: "api@clgeteventinfo".to_string(),
                 binary: "cl-api-get-event-info".to_string(),
                 args: vec![],
-            })
+            }
+            .into()
         );
     }
 
@@ -649,11 +664,12 @@ PIGLIT: {"subtest": {"vs-sign-neg" : "pass"}}
 
         assert_eq!(
             parse_immediate_xml(xml).unwrap()[0],
-            TestCase::Binary(BinaryTest {
+            BinaryTest {
                 name: "program@build@define-gentype".to_string(),
                 binary: "cl-program-tester".to_string(),
                 args: vec!["tests/cl/program/build/define-GENTYPE.cl".to_string()],
-            })
+            }
+            .into()
         );
     }
 }

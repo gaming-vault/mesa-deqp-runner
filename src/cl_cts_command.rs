@@ -66,14 +66,17 @@ fn parse_caselist<R: Read>(caselist: R) -> Result<Vec<crate::TestCase>> {
         if let Some((name, command)) = compat_rsplit_once(&line, ',') {
             let mut command = command.split(' ');
 
-            tests.push(TestCase::Binary(BinaryTest {
-                name: name.to_string(),
-                binary: command
-                    .next()
-                    .with_context(|| format!("extracting binary from {}", &line))?
-                    .to_string(),
-                args: command.map(|x| (*x).to_string()).collect(),
-            }));
+            tests.push(
+                BinaryTest {
+                    name: name.to_string(),
+                    binary: command
+                        .next()
+                        .with_context(|| format!("extracting binary from {}", &line))?
+                        .to_string(),
+                    args: command.map(|x| (*x).to_string()).collect(),
+                }
+                .into(),
+            );
         } else {
             anyhow::bail!("Failed to parse caselist line {}", line);
         }
@@ -187,11 +190,12 @@ mod tests {
     use super::*;
 
     fn case(name: &str, binary: &str, args: Vec<&str>) -> TestCase {
-        TestCase::Binary(BinaryTest {
+        BinaryTest {
             name: name.to_string(),
             binary: binary.to_string(),
             args: args.iter().map(|x| (*x).to_string()).collect(),
-        })
+        }
+        .into()
     }
 
     #[test]
