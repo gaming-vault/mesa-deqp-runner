@@ -235,11 +235,7 @@ impl DeqpTomlConfig {
             .map(TestCase::Named)
             .collect::<Vec<TestCase>>();
 
-        if !test_names.is_empty()
-            && (!self.deqp_config.renderer_check.is_empty()
-                || !self.deqp_config.version_check.is_empty()
-                || !self.deqp_config.extensions_check.is_empty())
-        {
+        if !test_names.is_empty() {
             // Look at the testcases in the caselist to decide how to probe the
             // renderer.  Note that we do some inference, because the caselist
             // might not contain dEQP-GLESn.info.renderer or whatever in it.
@@ -279,10 +275,15 @@ impl DeqpTomlConfig {
                 }
 
                 "KHR-GLES2" | "KHR-GLES3" | "KHR-GLES31" => {
-                    anyhow::bail!(
-                        "Can't do a renderer check based on testcase name {}",
-                        test_names[0].name()
-                    );
+                    if !self.deqp_config.renderer_check.is_empty()
+                        || !self.deqp_config.version_check.is_empty()
+                        || !self.deqp_config.extensions_check.is_empty()
+                    {
+                        anyhow::bail!(
+                            "Can't do a renderer check based on testcase name {}",
+                            test_names[0].name()
+                        );
+                    }
                 }
 
                 _ => {
