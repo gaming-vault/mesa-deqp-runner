@@ -16,6 +16,7 @@ use std::io::prelude::*;
 use std::io::{BufReader, BufWriter};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 
 pub struct DeqpCommand {
     /// Path to the dEQP binary (deqp-gles2, deqp-vk, glcts).
@@ -83,6 +84,19 @@ fn qpa_xml_text(xml: &str) -> Result<String> {
         .filter_map(|node| node.text())
         .collect::<Vec<&str>>()
         .join("\n"))
+}
+
+/// deduplicing printer for renderer/version check information before starting the run.
+pub fn log_info_deduped(header: &str, info: &str) {
+    lazy_static! {
+        static ref LOGGED: Mutex<HashSet<(String, String)>> = Mutex::new(HashSet::new());
+    }
+
+    if let Ok(mut logged) = LOGGED.lock() {
+        if logged.insert((header.to_string(), info.to_string())) {
+            println!("{}: {}", header, info);
+        }
+    }
 }
 
 impl DeqpCommand {
@@ -233,7 +247,7 @@ impl DeqpCommand {
 
         for text in doc.descendants().filter(|n| n.has_tag_name("Text")) {
             if let Some(text) = text.text() {
-                println!("{}: {}", log_name, text);
+                log_info_deduped(log_name, text);
                 if regex.is_empty() {
                     return Ok(true);
                 } else {
