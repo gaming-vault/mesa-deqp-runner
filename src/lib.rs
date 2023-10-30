@@ -550,6 +550,7 @@ pub trait TestCommand: Send + Sync {
             // Use a closure to wrap all the try operator paths with one .context().
             || -> Result<()> {
                 writeln!(file, "command: {}", command_line)?;
+                writeln!(file, "pid: {}", child.id())?;
                 writeln!(file, "exit status: {}", status)?;
                 write_output(&mut file, "stdout", &stdout)?;
                 write_output(&mut file, "stderr", &stderr)?;
