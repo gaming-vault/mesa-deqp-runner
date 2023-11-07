@@ -1,6 +1,7 @@
 use anyhow::{Context, Result};
 use deqp_runner::cl_cts_command::{ClCtsCommand, ClCtsTomlConfig};
 use deqp_runner::deqp_command::DeqpCommand;
+use deqp_runner::fluster_command::{FlusterCommand, FlusterTomlConfig};
 use deqp_runner::mock_deqp::{mock_deqp, MockDeqp};
 use deqp_runner::piglit_command::{PiglitCommand, PiglitTomlConfig};
 use deqp_runner::skqp_command::{SkqpCommand, SkqpTomlConfig};
@@ -15,6 +16,7 @@ use std::collections::HashSet;
 use std::fs::File;
 use std::path::PathBuf;
 use structopt::StructOpt;
+use tempfile::tempdir;
 
 #[derive(Debug, StructOpt)]
 #[structopt(
@@ -407,6 +409,8 @@ struct SuiteConfig {
     cl_cts: Vec<ClCtsTomlConfig>,
     #[serde(default)]
     skqp: Vec<SkqpTomlConfig>,
+    #[serde(default)]
+    fluster: Vec<FlusterTomlConfig>,
 }
 
 fn main() -> Result<()> {
@@ -461,6 +465,12 @@ fn main() -> Result<()> {
                     .apply_suite_top_config(&suite.common.sub_config);
             }
 
+            for config in &mut suite_config.fluster {
+                config
+                    .sub_config
+                    .apply_suite_top_config(&suite.common.sub_config);
+            }
+
             let mut deqp = Vec::new();
             for config in &suite_config.deqp {
                 deqp.push(config.deqp(&suite.common, &suite.deqp_global)?);
@@ -502,6 +512,19 @@ fn main() -> Result<()> {
                 });
             }
 
+            let mut fluster = Vec::new();
+            for config in &suite_config.fluster {
+                fluster.push(FlusterCommand {
+                    run_config: config.fluster_config.clone(),
+                    config: TestConfiguration::from_suite_config(
+                        &suite.common,
+                        &config.sub_config,
+                    )?,
+                    args: vec![],
+                    results_dir: tempdir().context("Creating tempdir")?.into_path(),
+                });
+            }
+
             let mut test_groups = Vec::new();
             for (config, deqp) in suite_config.deqp.iter().zip(deqp.iter()) {
                 let mut groups = config.test_groups(deqp, &suite.common.sub_config.include)?;
@@ -517,6 +540,10 @@ fn main() -> Result<()> {
             }
             for (config, skqp) in suite_config.skqp.iter().zip(skqp.iter()) {
                 let mut groups = config.test_groups(skqp, &suite.common.sub_config.include)?;
+                test_groups.append(&mut groups);
+            }
+            for (config, fluster) in suite_config.fluster.iter().zip(fluster.iter()) {
+                let mut groups = config.test_groups(fluster, &suite.common.sub_config.include)?;
                 test_groups.append(&mut groups);
             }
 

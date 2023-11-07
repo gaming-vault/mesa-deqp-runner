@@ -34,6 +34,9 @@ path = "src/bin/igt.rs"
 name = "skqp-runner"
 path = "src/bin/skqp.rs"
 
+[[bin]]
+name = "fluster-runner"
+path = "src/bin/fluster.rs"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -59,6 +62,8 @@ toml = "0.5"
 serde = { version = "1.0", features = ["derive"] }
 serde-tuple-vec-map = "1.0.0"
 zstd = "0.13.0"
+serde_yaml = "=0.9.21"
+tempfile = "3.2"
 [dev-dependencies]
 criterion = "0.3.0"
 tempfile = "3.2"

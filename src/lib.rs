@@ -28,6 +28,7 @@
 extern crate lazy_static;
 pub mod cl_cts_command;
 pub mod deqp_command;
+pub mod fluster_command;
 pub mod gtest_command;
 pub mod igt_command;
 pub mod mock_deqp;
@@ -38,6 +39,7 @@ pub mod mock_skqp;
 pub mod parse;
 pub mod parse_cl_cts;
 mod parse_deqp;
+pub mod parse_fluster;
 pub mod parse_igt;
 pub mod parse_piglit;
 pub mod parse_skqp;
