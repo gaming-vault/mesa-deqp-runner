@@ -32,6 +32,7 @@ pub mod fluster_command;
 pub mod gtest_command;
 pub mod igt_command;
 pub mod mock_deqp;
+pub mod mock_fluster;
 pub mod mock_gtest;
 pub mod mock_igt;
 pub mod mock_piglit;
