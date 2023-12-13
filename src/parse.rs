@@ -12,6 +12,7 @@ pub enum ParserState {
     BeginTest(String),
     SubTest(String, TestStatus),
     EndTest(TestStatus),
+    FullTest(String, TestStatus),
 }
 
 pub trait ResultParser: Sized {
@@ -45,6 +46,7 @@ pub trait ResultParser: Sized {
         let mut results = Vec::new();
         let mut subtests = Vec::new();
         let mut subtest_start = None;
+        let mut fulltest_start = None;
 
         fn push_result(
             results: &mut Vec<TestResult>,
@@ -75,6 +77,8 @@ pub trait ResultParser: Sized {
                 }
                 _ => panic!("Unexpected state while initializing parser: {:?}", state),
             }
+        } else {
+            fulltest_start = Some(Instant::now())
         }
 
         for line in output.lines() {
@@ -114,6 +118,13 @@ pub trait ResultParser: Sized {
                             push_result(&mut results, name, status, time, mem::take(&mut subtests));
                         }
                         subtest_start = None;
+                    }
+                    ParserState::FullTest(name, status) => {
+                        let time = fulltest_start.replace(Instant::now()).unwrap();
+                        push_result(&mut results, name, status, time, vec![]);
+                        if let Some(ref timer) = timer {
+                            timer.reset();
+                        }
                     }
                 }
             }
