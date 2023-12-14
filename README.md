@@ -110,6 +110,12 @@ process_isolation = true
   [piglit.env]
   PIGLIT_PLATFORM = "gbm"
 
+# And even fluster
+[[fluster]]
+fluster = "/opt/fluster/fluster.py"
+decoders = ["GStreamer-VP8-VAAPI-Gst1.0", "GStreamer-VP9-VAAPI-Gst1.0"]
+baseline = "/home/anholt/src/mesa/src/amd/ci/radeonsi-raven-vp9-fluster-fails.txt"
+skips = ["/home/anholt/src/mesa/.gitlab-ci/all-skips.txt", "/home/anholt/src/mesa/src/amd/ci/radeonsi-raven-vp8-fluster-skips.txt"]
 ```
 
 The testlog-to-xml is specified on the command line, and fractions can be
@@ -186,6 +192,21 @@ It has some known issues:
 
 - gtest is slow at handling the long gtest_filter arguments we create.
   (https://github.com/google/googletest/issues/3614)
+
+### fluster support
+
+fluster-runner now contains experimental support for running fluster tests.  An
+example run might look like:
+
+```
+fluster-runner run \
+      --output new-run \
+      --fluster fluster-binary \
+      --decoders FFmpeg-H.264
+      --baseline last-run/failures.csv
+```
+
+Note that decoder names are case sensitive.
 
 ### Cross building for your embedded device
 
