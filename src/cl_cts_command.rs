@@ -1,7 +1,10 @@
 use crate::parse::ResultParser;
 use crate::parse_cl_cts::ClCtsResultParser;
 use crate::timeout::{TimeoutChildStdout, Timer};
-use crate::{runner_results::*, runner_thread_index, BinaryTest, SubRunConfig, TestConfiguration};
+use crate::{
+    runner_results::*, runner_thread_index, BinaryTest, FailCounter, SubRunConfig,
+    TestConfiguration,
+};
 use crate::{CaselistResult, SingleBinaryTestCommand, SingleTestCommand, TestCase, TestCommand};
 use anyhow::{Context, Result};
 use log::*;
@@ -153,10 +156,11 @@ impl TestCommand for ClCtsCommand {
         tests: &[&TestCase],
         stdout: TimeoutChildStdout,
         timer: Option<Timer>,
+        fail_counter: Option<FailCounter>,
     ) -> Result<CaselistResult> {
         let test = self.current_test(tests);
         let parser = ClCtsResultParser::new(&test.name);
-        parser.parse_with_timer(stdout, timer)
+        parser.parse_with_timer(stdout, timer, fail_counter)
     }
 
     fn should_save_log(&self, _caselist_state: &CaselistState, tests: &[&TestCase]) -> bool {

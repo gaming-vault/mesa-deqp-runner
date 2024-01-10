@@ -1,7 +1,7 @@
 use crate::parse::ResultParser;
 use crate::parse_skqp::{skqp_parse_testlist_file, SkqpResultParser, SkqpTestFile};
 use crate::timeout::{TimeoutChildStdout, Timer};
-use crate::{runner_results::*, SubRunConfig, TestConfiguration};
+use crate::{runner_results::*, FailCounter, SubRunConfig, TestConfiguration};
 use crate::{CaselistResult, SingleNamedTestCommand, SingleTestCommand, TestCase, TestCommand};
 use anyhow::{Context, Result};
 use log::*;
@@ -162,10 +162,11 @@ impl TestCommand for SkqpCommand {
         tests: &[&TestCase],
         stdout: TimeoutChildStdout,
         timer: Option<Timer>,
+        fail_counter: Option<FailCounter>,
     ) -> Result<CaselistResult> {
         let test = self.current_test(tests);
         let parser = SkqpResultParser::new(test);
-        parser.parse_with_timer(stdout, timer)
+        parser.parse_with_timer(stdout, timer, fail_counter)
     }
 
     fn log_path(&self, _caselist_state: &CaselistState, tests: &[&TestCase]) -> Result<PathBuf> {

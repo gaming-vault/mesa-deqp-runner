@@ -179,7 +179,7 @@ impl fmt::Display for RunnerStatus {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct RunnerResult {
     pub test: String,
     pub status: RunnerStatus,
@@ -194,6 +194,7 @@ impl PartialEq for RunnerResult {
     }
 }
 
+#[derive(Clone)]
 pub struct RunnerResultNameHash(RunnerResult);
 
 // Use the test name as the hash key, which lets us store a HashSet<RunnerResult> intead of HashMap<String,RunnerResult>.
@@ -223,7 +224,7 @@ pub struct CaselistState {
     pub run_id: u32,
 }
 
-#[derive(Default, PartialEq, Eq, Debug)]
+#[derive(Default, PartialEq, Eq, Debug, Clone)]
 pub struct ResultCounts {
     pub pass: u32,
     pub fail: u32,
@@ -337,6 +338,7 @@ fn print_interesting_subset(
     }
 }
 
+#[derive(Clone)]
 pub struct RunnerResults {
     pub tests: HashSet<RunnerResultNameHash>,
     pub result_counts: ResultCounts,

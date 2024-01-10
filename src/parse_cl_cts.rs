@@ -87,7 +87,7 @@ mod tests {
 
     fn parse_cl_results(output: &mut &[u8]) -> CaselistResult {
         let parser = ClCtsResultParser::new("test");
-        parser.parse(output).expect("Parser error")
+        parser.parse(output, None).expect("Parser error")
     }
 
     fn result(status: TestStatus, subtests: Vec<TestResult>) -> Vec<TestResult> {
