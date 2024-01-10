@@ -4,7 +4,8 @@ use crate::parse::{ParserState, ResultParser};
 use crate::runner_results::*;
 use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::{
-    runner_thread_index, CaselistResult, TestCase, TestCommand, TestConfiguration, TestStatus,
+    runner_thread_index, CaselistResult, FailCounter, TestCase, TestCommand, TestConfiguration,
+    TestStatus,
 };
 use anyhow::{Context, Result};
 use regex::Regex;
@@ -149,9 +150,10 @@ impl TestCommand for GTestCommand {
         _tests: &[&TestCase],
         stdout: TimeoutChildStdout,
         timer: Option<Timer>,
+        fail_counter: Option<FailCounter>,
     ) -> Result<CaselistResult> {
         let parser = GTestResultParser::new();
-        parser.parse_with_timer(stdout, timer)
+        parser.parse_with_timer(stdout, timer, fail_counter)
     }
 
     fn see_more(&self, _name: &str, caselist_state: &CaselistState) -> String {
@@ -179,7 +181,7 @@ mod tests {
 
     fn parse_gtest_results(output: &mut &[u8]) -> Result<CaselistResult> {
         let parser = GTestResultParser::new();
-        parser.parse(output)
+        parser.parse(output, None)
     }
 
     fn result(name: &str, status: TestStatus) -> TestResult {

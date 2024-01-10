@@ -233,7 +233,7 @@ alpha_image,0
     fn parse_stdout_to_status(name: &str, stdout: &str) -> Result<TestStatus> {
         let parser = SkqpResultParser::new(name);
         let results = parser
-            .parse_with_timer(stdout.as_bytes(), None)
+            .parse_with_timer(stdout.as_bytes(), None, None)
             .unwrap()
             .results;
 

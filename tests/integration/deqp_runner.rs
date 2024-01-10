@@ -44,6 +44,7 @@ struct DeqpMock {
     pub extensions_check: Option<MaybeTempFile>,
     pub includes: Vec<String>,
     pub fraction: Option<u32>,
+    pub max_fails: Option<usize>,
     pub fraction_start: Option<u32>,
     pub j: u32,
 }
@@ -80,6 +81,11 @@ impl DeqpMock {
         if let Some(fraction) = self.fraction {
             child.arg("--fraction");
             child.arg(format!("{}", fraction));
+        }
+
+        if let Some(max_fails) = self.max_fails {
+            child.arg("--max-fails");
+            child.arg(format!("{}", max_fails));
         }
 
         if let Some(fraction_start) = self.fraction_start {
@@ -234,6 +240,11 @@ impl DeqpMock {
 
     pub fn with_extensions_check(&mut self, path: MaybeTempFile) -> &mut DeqpMock {
         self.extensions_check = Some(path);
+        self
+    }
+
+    pub fn with_max_fails(&mut self, max_fails: usize) -> &mut DeqpMock {
+        self.max_fails = Some(max_fails);
         self
     }
 }
@@ -425,6 +436,87 @@ fn many_passes_and_a_fail() {
         result_status(&results, "dEQP-GLES2.test.f.foo"),
         RunnerStatus::Fail
     );
+}
+
+#[test]
+fn all_fail_with_max_fails() {
+    let mut tests = Vec::new();
+    for i in 0..15 {
+        tests.push(format!("dEQP-GLES2.test.f.{}", i));
+    }
+
+    // Add a timeout test at the end to make sure that the program is still running when max_fail
+    // is reached and mark the last failed test as Crashed.
+    tests.push("dEQP-GLES2.test.timeout.0".to_string());
+
+    let results = DeqpMock::new()
+        .with_cases(tests)
+        .with_max_fails(3)
+        .with_j(1)
+        .run()
+        .unwrap()
+        .results
+        .unwrap();
+
+    // With max_fails set to 3, the execution will stop when a 4th test fails.
+    // Last failing test will be marked as crashed because we killed the runner
+    // Note that they are added together because the Crash state doesn't happen on Windows
+    assert_eq!(results.result_counts.fail + results.result_counts.crash, 4);
+}
+
+#[test]
+fn all_fail_with_max_fails_j3() {
+    let mut tests = Vec::new();
+    for i in 0..15 {
+        tests.push(format!("dEQP-GLES2.test.f.{}", i));
+    }
+
+    let results = DeqpMock::new()
+        .with_cases(tests)
+        .with_max_fails(2)
+        .run()
+        .unwrap()
+        .results
+        .unwrap();
+
+    // With max_fails set to 2, the execution will stop when a 3rd test fails.
+    // But because there are 3 threads running, when 1 reaches the max_fails value,
+    // the 2 others can still be running a tests that will fail, and add them to the list of failed
+    // tests. So the number of fails will be between 3 and =5.
+    // This takes into account the last test of each runner that can become a Crash if the runner
+    // had to be killed.
+    let crash_fails = results.result_counts.fail + results.result_counts.crash;
+    assert!((3..=5).contains(&crash_fails));
+}
+
+#[test]
+fn all_fail_with_max_fails_expect() {
+    let mut tests = Vec::new();
+    for i in 0..15 {
+        tests.push(format!("dEQP-GLES2.test.f.{}", i));
+    }
+
+    // Add a timeout test at the end to make sure that the program is still running when max_fail
+    // is reached and mark the last failed test as Crashed.
+    tests.push("dEQP-GLES2.test.timeout.0".to_string());
+
+    let results = DeqpMock::new()
+        .with_cases(&tests)
+        .with_max_fails(5)
+        .with_j(1)
+        .with_baseline("dEQP-GLES2.test.f.0,Fail")
+        .run()
+        .unwrap()
+        .results
+        .unwrap();
+
+    // With max_fails set to 5, the execution will stop when a 6th test fails.
+    // The last failing test is marked as crashed, because we had to kill the runner.
+    // Note that they are added together because the Crash state doesn't happen on Windows
+    assert_eq!(results.result_counts.fail + results.result_counts.crash, 6);
+
+    // The test expected to fail is not accounted for in the max_fail threshold.
+    assert_eq!(results.result_counts.expected_fail, 1);
 }
 
 #[test]

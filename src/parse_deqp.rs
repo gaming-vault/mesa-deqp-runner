@@ -63,7 +63,7 @@ mod tests {
 
     fn parse_deqp_results(output: &mut &[u8]) -> Result<CaselistResult> {
         let parser = DeqpResultParser {};
-        parser.parse(output)
+        parser.parse(output, None)
     }
 
     fn result(name: &str, status: TestStatus) -> TestResult {

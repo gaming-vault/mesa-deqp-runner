@@ -6,7 +6,7 @@ use crate::parse_deqp::DeqpResultParser;
 use crate::runner_results::*;
 pub use crate::test_status::{CaselistResult, TestResult, TestStatus};
 use crate::timeout::{TimeoutChildStdout, Timer};
-use crate::{runner_thread_index, TestCase, TestCommand, TestConfiguration};
+use crate::{runner_thread_index, FailCounter, TestCase, TestCommand, TestConfiguration};
 use anyhow::{Context, Result};
 use log::*;
 use regex::Regex;
@@ -429,9 +429,10 @@ impl TestCommand for DeqpCommand {
         _tests: &[&TestCase],
         stdout: TimeoutChildStdout,
         timer: Option<Timer>,
+        fail_counter: Option<FailCounter>,
     ) -> Result<CaselistResult> {
         let parser = DeqpResultParser {};
-        parser.parse_with_timer(stdout, timer)
+        parser.parse_with_timer(stdout, timer, fail_counter)
     }
 
     fn handle_result(

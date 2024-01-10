@@ -5,8 +5,8 @@ use crate::parse_fluster::FlusterResultParser;
 use crate::runner_results::*;
 use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::{
-    parse_regex_set, CaselistResult, SubRunConfig, TestCase, TestCommand, TestConfiguration,
-    TestStatus,
+    parse_regex_set, CaselistResult, FailCounter, SubRunConfig, TestCase, TestCommand,
+    TestConfiguration, TestStatus,
 };
 use anyhow::{Context, Result};
 use regex::{Regex, RegexSet};
@@ -274,9 +274,10 @@ impl TestCommand for FlusterCommand {
         _tests: &[&TestCase],
         stdout: TimeoutChildStdout,
         timer: Option<Timer>,
+        fail_counter: Option<FailCounter>,
     ) -> Result<CaselistResult> {
         let parser = FlusterResultParser::new();
-        parser.parse_with_timer(stdout, timer)
+        parser.parse_with_timer(stdout, timer, fail_counter)
     }
 
     fn clean(
@@ -309,7 +310,7 @@ mod tests {
 
     fn parse_fluster_results(output: &mut &[u8]) -> Result<CaselistResult> {
         let parser = FlusterResultParser::new();
-        parser.parse(output)
+        parser.parse(output, None)
     }
 
     fn result(name: &str, status: TestStatus) -> TestResult {
@@ -320,6 +321,7 @@ mod tests {
             subtests: vec![],
         }
     }
+
     #[test]
     fn parse_results() -> Result<()> {
         use TestStatus::*;
@@ -347,13 +349,13 @@ Ran 3/3 tests successfully               in 0.166 secs";
                 result("GStreamer-VP8-VAAPI-Gst1.0@vp80-00-comprehensive-001", Skip),
                 result(
                     "GStreamer-VP8-VAAPI-Gst1.0@vp80-00-comprehensive-002",
-                    Timeout
+                    Timeout,
                 ),
                 result("GStreamer-VP8-VAAPI-Gst1.0@vp80-00-comprehensive-003", Fail),
                 result("GStreamer-VP8-VAAPI-Gst1.0@vp80-00-comprehensive-004", Pass),
                 result(
                     "GStreamer-VP8-VAAPI-Gst1.0@vp80-00-comprehensive-005",
-                    Crash
+                    Crash,
                 ),
             )
         );
