@@ -60,6 +60,7 @@ use rayon::prelude::*;
 use regex::RegexSet;
 use serde::Deserialize;
 use std::collections::HashMap;
+use std::ffi::OsStr;
 use std::fs::File;
 use std::io::prelude::*;
 use std::io::BufReader;
@@ -70,6 +71,7 @@ use std::time::Duration;
 use std::time::Instant;
 use structopt::StructOpt;
 use timeout::{TimeoutChildExt, TimeoutChildStdout, Timer};
+use zstd::stream::read::Decoder;
 
 fn parse_key_val<T, U>(s: &str) -> Result<(T, U), Box<dyn std::error::Error>>
 where
@@ -991,17 +993,32 @@ pub fn read_lines<I: IntoIterator<Item = impl AsRef<Path>>>(files: I) -> Result<
     let mut lines: Vec<String> = Vec::new();
 
     for path in files {
-        let path = path.as_ref();
-        for line in BufReader::new(
-            File::open(path).with_context(|| format!("opening path: {}", path.display()))?,
-        )
-        .lines()
-        {
+        let mut path: &Path = path.as_ref();
+        let mut path_compressed: PathBuf = path.to_path_buf();
+
+        // always try append zst extension (and keep existing one, e.g. .txt)
+        let ext = if let Some(file_ext) = path.extension().and_then(|ext| ext.to_str()) {
+            format!("{}.zst", file_ext)
+        } else {
+            (".zst").to_string()
+        };
+
+        path_compressed.set_extension(ext);
+        if path_compressed.exists() {
+            path = path_compressed.as_ref();
+        }
+        let file = File::open(path).with_context(|| format!("opening path: {}", path.display()))?;
+        let reader: Box<dyn Read> = match path.extension().and_then(OsStr::to_str) {
+            Some("zst") => Box::new(Decoder::new(file).unwrap()),
+            _ => Box::new(file),
+        };
+
+        for line in BufReader::new(reader).lines() {
             let line = line.with_context(|| format!("reading line from {}", path.display()))?;
             // In newer dEQP, vk-master.txt just contains a list of .txt
             // caselist files relative to its current path, so recursively read
             // thoseand append their contents.
-            if line.ends_with(".txt") {
+            if line.ends_with(".txt") || line.ends_with(".txt.zst") {
                 let sub_path = path.parent().context("Getting path parent dir")?.join(line);
 
                 lines.extend_from_slice(
