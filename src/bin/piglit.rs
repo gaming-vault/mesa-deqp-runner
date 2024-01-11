@@ -38,7 +38,7 @@ struct Opts {
 #[derive(Debug, StructOpt)]
 enum SubCommand {
     #[structopt(name = "run")]
-    Run(Run),
+    Run(Box<Run>),
     #[structopt(name = "mock-piglit")]
     MockPiglit(MockPiglit),
 }
