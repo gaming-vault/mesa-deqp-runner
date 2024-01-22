@@ -4,13 +4,13 @@ use crate::parse::{ParserState, ResultParser};
 use crate::runner_results::*;
 use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::{
-    runner_thread_index, CaselistResult, FailCounter, TestCase, TestCommand, TestConfiguration,
-    TestStatus,
+    runner_thread_index, CaselistResult, TestCase, TestCommand, TestConfiguration, TestStatus,
 };
 use anyhow::{Context, Result};
 use regex::Regex;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::atomic::AtomicBool;
 
 pub struct GTestCommand {
     pub bin: PathBuf,
@@ -150,10 +150,10 @@ impl TestCommand for GTestCommand {
         _tests: &[&TestCase],
         stdout: TimeoutChildStdout,
         timer: Option<Timer>,
-        fail_counter: Option<FailCounter>,
+        early_exit: &AtomicBool,
     ) -> Result<CaselistResult> {
         let parser = GTestResultParser::new();
-        parser.parse_with_timer(stdout, timer, fail_counter)
+        parser.parse_with_timer(stdout, timer, early_exit)
     }
 
     fn see_more(&self, _name: &str, caselist_state: &CaselistState) -> String {
@@ -181,7 +181,7 @@ mod tests {
 
     fn parse_gtest_results(output: &mut &[u8]) -> Result<CaselistResult> {
         let parser = GTestResultParser::new();
-        parser.parse(output, None)
+        parser.parse(output, &AtomicBool::new(false))
     }
 
     fn result(name: &str, status: TestStatus) -> TestResult {

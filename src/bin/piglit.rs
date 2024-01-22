@@ -70,7 +70,11 @@ fn main() -> Result<()> {
                 config: TestConfiguration::from_cli(&run.common)?,
                 prefix: "".to_owned(),
             };
-            let results = parallel_test(std::io::stdout(), config.test_groups(&piglit, &[])?)?;
+            let results = parallel_test(
+                std::io::stdout(),
+                config.test_groups(&piglit, &[])?,
+                run.common.max_fails,
+            )?;
             process_results(&results, &run.common.output_dir, run.common.summary_limit)?;
         }
 

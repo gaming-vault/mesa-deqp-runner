@@ -44,6 +44,7 @@ struct DeqpMock {
     pub extensions_check: Option<MaybeTempFile>,
     pub includes: Vec<String>,
     pub fraction: Option<u32>,
+    pub tests_per_group: Option<u32>,
     pub max_fails: Option<usize>,
     pub fraction_start: Option<u32>,
     pub j: u32,
@@ -86,6 +87,11 @@ impl DeqpMock {
         if let Some(max_fails) = self.max_fails {
             child.arg("--max-fails");
             child.arg(format!("{}", max_fails));
+        }
+
+        if let Some(tests_per_group) = self.tests_per_group {
+            child.arg("--tests-per-group");
+            child.arg(format!("{}", tests_per_group));
         }
 
         if let Some(fraction_start) = self.fraction_start {
@@ -194,6 +200,11 @@ impl DeqpMock {
 
     pub fn with_j(&mut self, j: u32) -> &mut DeqpMock {
         self.j = j;
+        self
+    }
+
+    pub fn with_tests_per_group(&mut self, tests_per_group: u32) -> &mut DeqpMock {
+        self.tests_per_group = Some(tests_per_group);
         self
     }
 
@@ -445,23 +456,25 @@ fn all_fail_with_max_fails() {
         tests.push(format!("dEQP-GLES2.test.f.{}", i));
     }
 
-    // Add a timeout test at the end to make sure that the program is still running when max_fail
-    // is reached and mark the last failed test as Crashed.
-    tests.push("dEQP-GLES2.test.timeout.0".to_string());
-
     let results = DeqpMock::new()
         .with_cases(tests)
         .with_max_fails(3)
         .with_j(1)
+        .with_tests_per_group(1)
         .run()
-        .unwrap()
-        .results
         .unwrap();
 
-    // With max_fails set to 3, the execution will stop when a 4th test fails.
-    // Last failing test will be marked as crashed because we killed the runner
-    // Note that they are added together because the Crash state doesn't happen on Windows
-    assert_eq!(results.result_counts.fail + results.result_counts.crash, 4);
+    println!("output:");
+    print!("{}", results.stdout);
+    print!("{}", results.stderr);
+
+    let counts = results.results.unwrap().result_counts;
+
+    // With max_fails set to 3, the execution will be wound down when a 4th test
+    // is recorded as failing. Last failing test will be marked as crashed
+    // because we killed the runner Note that they are added together because
+    // the Crash state doesn't happen on Windows
+    assert_eq!(counts.fail + counts.crash, 4);
 }
 
 #[test]

@@ -390,7 +390,11 @@ fn main() -> Result<()> {
             };
             let deqp = config.deqp(&run.common, &run.deqp_global)?;
 
-            let results = parallel_test(std::io::stdout(), config.test_groups(&deqp, &[])?)?;
+            let results = parallel_test(
+                std::io::stdout(),
+                config.test_groups(&deqp, &[])?,
+                run.common.max_fails,
+            )?;
             process_results(&results, &run.common.output_dir, run.common.summary_limit)?;
         }
 
@@ -485,7 +489,7 @@ fn main() -> Result<()> {
                 test_groups.append(&mut groups);
             }
 
-            let results = parallel_test(std::io::stdout(), test_groups)?;
+            let results = parallel_test(std::io::stdout(), test_groups, suite.common.max_fails)?;
             process_results(
                 &results,
                 &suite.common.output_dir,

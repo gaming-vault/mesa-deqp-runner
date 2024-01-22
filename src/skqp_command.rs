@@ -1,13 +1,14 @@
 use crate::parse::ResultParser;
 use crate::parse_skqp::{skqp_parse_testlist_file, SkqpResultParser, SkqpTestFile};
 use crate::timeout::{TimeoutChildStdout, Timer};
-use crate::{runner_results::*, FailCounter, SubRunConfig, TestConfiguration};
+use crate::{runner_results::*, SubRunConfig, TestConfiguration};
 use crate::{CaselistResult, SingleNamedTestCommand, SingleTestCommand, TestCase, TestCommand};
 use anyhow::{Context, Result};
 use log::*;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::AtomicBool;
 use std::{fs, str};
 use structopt::StructOpt;
 
@@ -162,11 +163,11 @@ impl TestCommand for SkqpCommand {
         tests: &[&TestCase],
         stdout: TimeoutChildStdout,
         timer: Option<Timer>,
-        fail_counter: Option<FailCounter>,
+        early_exit: &AtomicBool,
     ) -> Result<CaselistResult> {
         let test = self.current_test(tests);
         let parser = SkqpResultParser::new(test);
-        parser.parse_with_timer(stdout, timer, fail_counter)
+        parser.parse_with_timer(stdout, timer, early_exit)
     }
 
     fn log_path(&self, _caselist_state: &CaselistState, tests: &[&TestCase]) -> Result<PathBuf> {

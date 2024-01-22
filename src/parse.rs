@@ -2,10 +2,11 @@ use anyhow::Result;
 use log::*;
 use std::io::{BufRead, BufReader, ErrorKind, Read};
 use std::mem;
+use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
 use crate::timeout::Timer;
-use crate::{CaselistResult, FailCounter, TestResult, TestStatus};
+use crate::{CaselistResult, TestResult, TestStatus};
 
 #[derive(Debug)]
 pub enum ParserState {
@@ -21,8 +22,8 @@ pub trait ResultParser: Sized {
 
     fn parse_line(&mut self, line: &str) -> Result<Option<ParserState>>;
 
-    fn parse(self, output: impl Read, fail_counter: Option<FailCounter>) -> Result<CaselistResult> {
-        self.parse_with_timer(output, None, fail_counter)
+    fn parse(self, output: impl Read, early_exit: &AtomicBool) -> Result<CaselistResult> {
+        self.parse_with_timer(output, None, early_exit)
     }
 
     /// Test status to return if no other test result was found.  Typically we
@@ -36,7 +37,7 @@ pub trait ResultParser: Sized {
         mut self,
         output: impl Read,
         timer: Option<Timer>,
-        fail_counter: Option<FailCounter>,
+        early_exit: &AtomicBool,
     ) -> Result<CaselistResult> {
         let output = BufReader::new(output);
         let mut stdout: Vec<String> = Vec::new();
@@ -53,17 +54,12 @@ pub trait ResultParser: Sized {
             status: TestStatus,
             time: Instant,
             subtests: Vec<TestResult>,
-            fail_counter: Option<FailCounter>,
         ) {
             // Check for duplicate test result
             if let Some(pos) = results.iter().position(|x: &TestResult| x.name == name) {
                 error!("Duplicate test found, marking test failed: {}", name);
                 results[pos].status = TestStatus::Fail;
             } else {
-                if let Some(counter) = fail_counter {
-                    counter.add_test_result(status, &name);
-                }
-
                 results.push(TestResult {
                     name,
                     status,
@@ -110,53 +106,29 @@ pub trait ResultParser: Sized {
                     }
                     ParserState::SubTest(name, status) => {
                         let time = subtest_start.replace(Instant::now()).unwrap();
-                        push_result(
-                            &mut subtests,
-                            name,
-                            status,
-                            time,
-                            vec![],
-                            fail_counter.clone(),
-                        );
+                        push_result(&mut subtests, name, status, time, vec![]);
                         if let Some(ref timer) = timer {
                             timer.reset();
                         }
                     }
                     ParserState::EndTest(status) => {
                         if let Some((name, time)) = current_test.take() {
-                            push_result(
-                                &mut results,
-                                name,
-                                status,
-                                time,
-                                mem::take(&mut subtests),
-                                fail_counter.clone(),
-                            );
+                            push_result(&mut results, name, status, time, mem::take(&mut subtests));
                         }
                         subtest_start = None;
                     }
                 }
             }
 
-            if let Some(counter) = &fail_counter {
-                if counter.max_reached() {
-                    eprintln!("Too many failures: {}", counter.count());
-                    break;
-                }
+            if early_exit.load(std::sync::atomic::Ordering::Acquire) {
+                break;
             }
         }
 
         // End current test if any
         if let Some((name, time)) = current_test.take() {
             let status = reason.unwrap_or_else(|| self.default_test_status());
-            push_result(
-                &mut results,
-                name,
-                status,
-                time,
-                mem::take(&mut subtests),
-                fail_counter,
-            );
+            push_result(&mut results, name, status, time, mem::take(&mut subtests));
         }
 
         Ok(CaselistResult { results, stdout })

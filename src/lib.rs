@@ -65,8 +65,8 @@ use std::io::prelude::*;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{channel, Receiver};
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use std::time::Instant;
 use structopt::StructOpt;
@@ -294,7 +294,6 @@ pub struct TestConfiguration {
     pub timeout: Duration,
     pub env: HashMap<String, String>,
     pub save_xfail_logs: bool,
-    pub max_fails: Option<usize>,
 }
 
 impl TestConfiguration {
@@ -316,38 +315,7 @@ impl TestConfiguration {
             timeout: Duration::from_secs_f32(sub_config.timeout),
             env: sub_config.env.iter().cloned().collect(),
             save_xfail_logs: run.save_xfail_logs,
-            max_fails: run.max_fails,
         })
-    }
-}
-
-#[derive(Clone)]
-pub struct FailCounter {
-    pub counter: Arc<Mutex<usize>>,
-    pub max_fails: usize,
-    pub baseline: RunnerResults,
-}
-
-impl FailCounter {
-    pub fn add_fail(&self) {
-        *self.counter.lock().unwrap() += 1;
-    }
-
-    pub fn max_reached(&self) -> bool {
-        *self.counter.lock().unwrap() > self.max_fails
-    }
-
-    pub fn add_test_result(&self, status: TestStatus, name: &str) {
-        if !RunnerStatus::from_deqp(status)
-            .with_baseline(self.baseline.get(name).map(|x| x.status))
-            .is_success()
-        {
-            self.add_fail();
-        }
-    }
-
-    pub fn count(&self) -> usize {
-        *self.counter.lock().unwrap()
     }
 }
 
@@ -421,7 +389,7 @@ pub trait TestCommand: Send + Sync {
         tests: &[&TestCase],
         stdout: TimeoutChildStdout,
         timer: Option<Timer>,
-        fail_counter: Option<FailCounter>,
+        early_exit: &AtomicBool,
     ) -> Result<CaselistResult>;
 
     /// Used for doing any extra logging that might need to be done for failed tests.
@@ -483,7 +451,7 @@ pub trait TestCommand: Send + Sync {
         &self,
         caselist_state: &CaselistState,
         tests: &[&TestCase],
-        fail_counter: Option<FailCounter>,
+        early_exit: &AtomicBool,
     ) -> Result<Vec<RunnerResult>> {
         let mut command = self.prepare(caselist_state, tests)?;
         let command_line = format!("{:?}", command);
@@ -496,7 +464,7 @@ pub trait TestCommand: Send + Sync {
         let stdout = child.stdout().context("opening stdout")?;
 
         let results = self
-            .parse_results(caselist_state, tests, stdout, Some(timer), fail_counter)
+            .parse_results(caselist_state, tests, stdout, Some(timer), early_exit)
             .context("parsing results");
 
         // The child should have run to completion based on the parser consuming its output,
@@ -612,7 +580,7 @@ pub trait TestCommand: Send + Sync {
         &self,
         caselist: &[TestCase],
         caselist_state: &mut CaselistState,
-        fail_counter: Option<FailCounter>,
+        early_exit: &AtomicBool,
     ) -> Result<Vec<RunnerResult>> {
         // Sort the caselists within test groups.  dEQP runs tests in sorted order, and when one
         // is debugging a failure in one case in a caselist, it can be nice to be able to easily trim
@@ -621,7 +589,7 @@ pub trait TestCommand: Send + Sync {
         caselist.sort_by(|x, y| x.name().cmp(y.name()));
 
         caselist_state.run_id += 1;
-        let mut results = self.run(caselist_state, caselist.as_slice(), fail_counter.clone())?;
+        let mut results = self.run(caselist_state, caselist.as_slice(), early_exit)?;
         // If we made no more progress on the whole caselist,
         // then dEQP doesn't know about some of our tests and they'll report Missing.
         if results.is_empty() {
@@ -630,19 +598,11 @@ pub trait TestCommand: Send + Sync {
             );
         }
 
-        if let Some(counter) = &fail_counter {
-            // If we have too many unexpected fails, bail out now
-            if counter.max_reached() {
-                return Ok(results);
-            }
-        }
-
         // If any results came back with an unexpected failure, run the caselist again
         // to see if we get the same results, and mark any changing results as flaky tests.
         if results.iter().any(|x| !x.status.is_success()) {
             caselist_state.run_id += 1;
-            let retest_results =
-                self.run(caselist_state, caselist.as_slice(), fail_counter.clone())?;
+            let retest_results = self.run(caselist_state, caselist.as_slice(), early_exit)?;
             for pair in results.iter_mut().zip(retest_results.iter()) {
                 if pair.0.status != pair.1.status {
                     pair.0.status = RunnerStatus::Flake;
@@ -657,7 +617,7 @@ pub trait TestCommand: Send + Sync {
         &self,
         tests: Vec<TestCase>,
         caselist_id: u32,
-        total_failures: Arc<Mutex<usize>>,
+        early_exit: &AtomicBool,
     ) -> Result<Vec<RunnerResult>> {
         let mut caselist_results: Vec<RunnerResult> = Vec::new();
         let mut remaining_tests = Vec::new();
@@ -686,17 +646,11 @@ pub trait TestCommand: Send + Sync {
             run_id: 0,
         };
 
-        let fail_counter = self.config().max_fails.map(|max| FailCounter {
-            counter: Arc::clone(&total_failures),
-            baseline: self.config().baseline.clone(),
-            max_fails: max,
-        });
-
         while !remaining_tests.is_empty() {
             let results = self.run_caselist_and_flake_detect(
                 &remaining_tests,
                 &mut caselist_state,
-                fail_counter.clone(),
+                early_exit,
             );
 
             match results {
@@ -722,8 +676,7 @@ pub trait TestCommand: Send + Sync {
 
                     // Do not run the next tests if the maximum of failures has been reached and
                     // return the caselist_results as is.
-                    let failures = *total_failures.lock().unwrap();
-                    if self.config().max_fails.unwrap_or(failures) < failures {
+                    if early_exit.load(std::sync::atomic::Ordering::Acquire) {
                         break;
                     }
                 }
@@ -949,6 +902,8 @@ fn results_collection<W: Write>(
     status_output: &mut W,
     run_results: &mut RunnerResults,
     total_tests: u32,
+    max_fails: Option<usize>,
+    early_exit: &AtomicBool,
     receiver: Receiver<Result<Vec<RunnerResult>>>,
 ) {
     let update_interval = Duration::new(2, 0);
@@ -961,6 +916,17 @@ fn results_collection<W: Write>(
             Ok(group_results) => {
                 for result in group_results {
                     run_results.record_result(result);
+                }
+
+                // If we've had more than the requested maximum number of
+                // failures, tell all the threads to exit early.
+                if let Some(max_fails) = max_fails {
+                    let fail_count = run_results.result_counts.failure_count();
+                    if fail_count >= max_fails {
+                        if !early_exit.swap(true, std::sync::atomic::Ordering::AcqRel) {
+                            eprintln!("Too many failures, exiting early: {}", fail_count);
+                        }
+                    }
                 }
             }
             Err(e) => {
@@ -985,10 +951,9 @@ fn results_collection<W: Write>(
 pub fn parallel_test(
     status_output: impl Write + Sync + Send,
     test_groups: Vec<(&dyn TestCommand, Vec<TestCase>)>,
+    max_fails: Option<usize>,
 ) -> Result<RunnerResults> {
     let test_count = test_groups.iter().map(|x| x.1.len() as u32).sum();
-    let failures = Arc::new(Mutex::new(0));
-
     let mut run_results = RunnerResults::new();
 
     // Make a channel for the parallel iterator to send results to, which is what will be
@@ -997,10 +962,21 @@ pub fn parallel_test(
 
     let mut status_output = status_output;
 
+    let early_exit = AtomicBool::new(false);
+
     crossbeam_utils::thread::scope(|s| {
         // Spawn the results collection in a crossbeam scope, so that it doesn't
         // take a slot in rayon's thread pool.
-        s.spawn(|_| results_collection(&mut status_output, &mut run_results, test_count, receiver));
+        s.spawn(|_| {
+            results_collection(
+                &mut status_output,
+                &mut run_results,
+                test_count,
+                max_fails,
+                &early_exit,
+                receiver,
+            )
+        });
 
         // Rayon parallel iterator takes our vector and runs it on its thread
         // pool.
@@ -1009,7 +985,7 @@ pub fn parallel_test(
             .enumerate()
             .par_bridge()
             .try_for_each_with(sender, |sender, (i, (deqp, tests))| {
-                sender.send(deqp.process_caselist(tests, i as u32, Arc::clone(&failures)))
+                sender.send(deqp.process_caselist(tests, i as u32, &early_exit))
             })
             .unwrap();
 

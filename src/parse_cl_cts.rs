@@ -83,11 +83,13 @@ impl ResultParser for ClCtsResultParser {
 mod tests {
     use super::*;
     use crate::{CaselistResult, TestResult};
-    use std::time::Duration;
+    use std::{sync::atomic::AtomicBool, time::Duration};
 
     fn parse_cl_results(output: &mut &[u8]) -> CaselistResult {
         let parser = ClCtsResultParser::new("test");
-        parser.parse(output, None).expect("Parser error")
+        parser
+            .parse(output, &AtomicBool::new(false))
+            .expect("Parser error")
     }
 
     fn result(status: TestStatus, subtests: Vec<TestResult>) -> Vec<TestResult> {

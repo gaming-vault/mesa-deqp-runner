@@ -273,6 +273,11 @@ impl ResultCounts {
             Timeout => self.timeout,
         }
     }
+
+    pub fn failure_count(&self) -> usize {
+        (self.fail + self.crash + self.missing + self.unexpected_improvement + self.timeout)
+            as usize
+    }
 }
 impl fmt::Display for ResultCounts {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {

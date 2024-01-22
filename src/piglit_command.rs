@@ -3,13 +3,14 @@
 use crate::parse::ResultParser;
 use crate::parse_piglit::{parse_piglit_xml_testlist, read_profile_file, PiglitResultParser};
 use crate::timeout::{TimeoutChildStdout, Timer};
-use crate::{runner_results::*, runner_thread_index, FailCounter, SubRunConfig, TestConfiguration};
+use crate::{runner_results::*, runner_thread_index, SubRunConfig, TestConfiguration};
 use crate::{CaselistResult, SingleBinaryTestCommand, SingleTestCommand, TestCase, TestCommand};
 use anyhow::{Context, Result};
 use log::*;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::AtomicBool;
 use structopt::StructOpt;
 
 pub struct PiglitCommand {
@@ -112,11 +113,11 @@ impl TestCommand for PiglitCommand {
         tests: &[&TestCase],
         stdout: TimeoutChildStdout,
         timer: Option<Timer>,
-        fail_counter: Option<FailCounter>,
+        early_exit: &AtomicBool,
     ) -> Result<CaselistResult> {
         let test = self.current_test(tests);
         let parser = PiglitResultParser::new(&test.name);
-        parser.parse_with_timer(stdout, timer, fail_counter)
+        parser.parse_with_timer(stdout, timer, early_exit)
     }
 
     fn should_save_log(&self, _caselist_state: &CaselistState, tests: &[&TestCase]) -> bool {

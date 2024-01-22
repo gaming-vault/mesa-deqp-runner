@@ -361,6 +361,7 @@ mod tests {
     use super::*;
     use crate::{CaselistResult, TestResult};
     use std::path::PathBuf;
+    use std::sync::atomic::AtomicBool;
     use std::time::Duration;
 
     fn parse_immediate_xml(xml: &str) -> Result<Vec<TestCase>> {
@@ -492,7 +493,9 @@ mod tests {
 
     fn parse_piglit_results<B: Read>(output: B) -> CaselistResult {
         let parser = PiglitResultParser::new("test");
-        parser.parse(output, None).expect("Parser error")
+        parser
+            .parse(output, &AtomicBool::new(false))
+            .expect("Parser error")
     }
 
     fn result(status: TestStatus, subtests: Vec<TestResult>, orig_output: &str) -> CaselistResult {

@@ -129,6 +129,8 @@ pub fn skqp_parse_testcase(test: &str, backends: &[&str]) -> Result<Vec<crate::T
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::AtomicBool;
+
     use super::*;
 
     #[test]
@@ -233,7 +235,7 @@ alpha_image,0
     fn parse_stdout_to_status(name: &str, stdout: &str) -> Result<TestStatus> {
         let parser = SkqpResultParser::new(name);
         let results = parser
-            .parse_with_timer(stdout.as_bytes(), None, None)
+            .parse_with_timer(stdout.as_bytes(), None, &AtomicBool::new(false))
             .unwrap()
             .results;
 

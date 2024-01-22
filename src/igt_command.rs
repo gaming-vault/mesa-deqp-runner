@@ -6,8 +6,7 @@ use crate::parse_igt::{
 };
 use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::{
-    runner_results::*, FailCounter, SingleBinaryTestCommand, SingleTestCommand, SubRunConfig,
-    TestConfiguration,
+    runner_results::*, SingleBinaryTestCommand, SingleTestCommand, SubRunConfig, TestConfiguration,
 };
 use crate::{CaselistResult, TestResult, TestStatus};
 use crate::{TestCase, TestCommand};
@@ -17,6 +16,7 @@ use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::str;
+use std::sync::atomic::AtomicBool;
 use structopt::StructOpt;
 
 pub struct IgtCommand {
@@ -166,11 +166,11 @@ impl TestCommand for IgtCommand {
         tests: &[&TestCase],
         stdout: TimeoutChildStdout,
         timer: Option<Timer>,
-        fail_counter: Option<FailCounter>,
+        early_exit: &AtomicBool,
     ) -> Result<CaselistResult> {
         let test = self.current_test(tests);
         let parser = IgtResultParser::new(&test.name);
-        parser.parse_with_timer(stdout, timer, fail_counter)
+        parser.parse_with_timer(stdout, timer, early_exit)
     }
 
     fn should_save_log(&self, _caselist_state: &CaselistState, tests: &[&TestCase]) -> bool {

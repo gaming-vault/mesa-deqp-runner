@@ -97,7 +97,7 @@ fn main() -> Result<()> {
                 }
             );
 
-            let results = parallel_test(std::io::stdout(), groups)?;
+            let results = parallel_test(std::io::stdout(), groups, run.common.max_fails)?;
             process_results(&results, &run.common.output_dir, run.common.summary_limit)?;
         }
 

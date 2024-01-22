@@ -58,11 +58,11 @@ impl ResultParser for DeqpResultParser {
 mod tests {
     use super::*;
     use crate::{CaselistResult, TestResult};
-    use std::time::Duration;
+    use std::{sync::atomic::AtomicBool, time::Duration};
 
     fn parse_deqp_results(output: &mut &[u8]) -> Result<CaselistResult> {
         let parser = DeqpResultParser {};
-        parser.parse(output, None)
+        parser.parse(output, &AtomicBool::new(false))
     }
 
     fn result(name: &str, status: TestStatus) -> TestResult {
