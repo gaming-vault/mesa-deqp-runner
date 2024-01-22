@@ -351,7 +351,7 @@ impl DeqpTomlConfig {
         println!(
             "Running dEQP on {} threads in {}-test groups",
             rayon_threads,
-            if let Some((_, tests)) = groups.get(0) {
+            if let Some((_, tests)) = groups.first() {
                 tests.len()
             } else {
                 0
