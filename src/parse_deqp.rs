@@ -18,6 +18,7 @@ impl TestStatus {
             "ResourceError" => Ok(TestStatus::Fail),
             "InternalError" => Ok(TestStatus::Fail),
             "Crash" => Ok(TestStatus::Crash),
+            "DeviceLost" => Ok(TestStatus::Crash),
             "Timeout" => Ok(TestStatus::Timeout),
             // Treat waivers as "the test shouldn't be an error, but is a warning"
             "Waiver" => Ok(TestStatus::Warn),
