@@ -165,6 +165,13 @@ struct DeqpRunConfig {
     #[serde(default)]
     version_check: String,
 
+    #[structopt(
+        long,
+        help = "Vulkan device id (passed as --deqp-vk-device-id). This can be specified multiple times in which case deqp-runner will shard across devices"
+    )]
+    #[serde(default)]
+    vk_device_id: Vec<u8>,
+
     #[structopt(help = "arguments to deqp binary")]
     #[serde(default)]
     deqp_args: Vec<String>,
@@ -196,6 +203,7 @@ impl DeqpTomlConfig {
         Ok(DeqpCommand {
             deqp: self.deqp.clone(),
             args: self.deqp_config.deqp_args.clone(),
+            vk_device_ids: self.deqp_config.vk_device_id.clone(),
             config: TestConfiguration::from_suite_config(run, &self.sub_config)?,
             shader_cache_dir: deqp_global
                 .shader_cache_dir

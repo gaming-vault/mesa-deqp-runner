@@ -25,6 +25,7 @@ pub struct DeqpCommand {
     pub shader_cache_dir: PathBuf,
     /// Command line arguments to the dEQP binary.
     pub args: Vec<String>,
+    pub vk_device_ids: Vec<u8>,
     pub config: TestConfiguration,
     /// Path to the built dEQP `executor/testlog-to-xml` binary, for turning the
     /// produced .qpa files into something you can point a web browser at.
@@ -358,6 +359,11 @@ impl TestCommand for DeqpCommand {
         add_filename_arg(&mut args, "--deqp-shadercache-filename", &cache_path)
             .context("adding cache to args")?;
         args.push("--deqp-shadercache-truncate=disable".to_string());
+
+        if !self.vk_device_ids.is_empty() {
+            let dev_id = self.vk_device_ids[runner_thread_index()? % self.vk_device_ids.len()];
+            args.push(format!("--deqp-vk-device-id={dev_id}"));
+        }
 
         debug!(
             "Begin caselist c{}.r{}",
