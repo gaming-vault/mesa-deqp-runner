@@ -11,6 +11,7 @@ use deqp_runner::{
 use deqp_runner::{JunitGeneratorOptions, TestConfiguration};
 use log::*;
 use serde::Deserialize;
+use std::collections::HashSet;
 use std::fs::File;
 use std::path::PathBuf;
 use structopt::StructOpt;
@@ -200,10 +201,36 @@ impl DeqpTomlConfig {
         run: &CommandLineRunOptions,
         deqp_global: &DeqpRunnerGlobalOptions,
     ) -> Result<DeqpCommand> {
+        let mut unique_devs = HashSet::new();
+        let mut vk_device_ids = self.deqp_config.vk_device_id.clone();
+        vk_device_ids.retain(|id| {
+            if !unique_devs.insert(*id) {
+                warn!("--vk-device-id={id} was specified more than once");
+                false
+            } else {
+                true
+            }
+        });
+
+        let num_dev_ids = vk_device_ids.len();
+        let rayon_threads = rayon::current_num_threads();
+        if num_dev_ids > rayon_threads {
+            warn!(
+                "Running on {num_dev_ids} devices with {rayon_threads} \
+                   threads.  Not all devices will be used."
+            );
+        } else if num_dev_ids % rayon_threads != 0 && rayon_threads < num_dev_ids * 4 {
+            warn!(
+                "Running on {num_dev_ids} devices with {rayon_threads} \
+                   threads.  Some devices will get more threads than others \
+                   and load balancing may be poor."
+            );
+        }
+
         Ok(DeqpCommand {
             deqp: self.deqp.clone(),
             args: self.deqp_config.deqp_args.clone(),
-            vk_device_ids: self.deqp_config.vk_device_id.clone(),
+            vk_device_ids,
             config: TestConfiguration::from_suite_config(run, &self.sub_config)?,
             shader_cache_dir: deqp_global
                 .shader_cache_dir
