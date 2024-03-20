@@ -44,30 +44,17 @@ deb:
   needs: []
 
 deb-arm64:
-  stage: build
+  extends: deb
   image: "arm64v8/rust:1.72.0-buster"
-  script:
-    - cargo install cargo-deb --version 1.44.1
-    - cargo deb
-  artifacts:
-    paths:
-      - target/debian/*.deb
   tags:
     - aarch64
-  needs: []
 
 deb-armhf:
-  stage: build
+  extends: deb-arm64
   image: "arm32v7/rust:1.72.0-buster"
   script:
     - cargo install cargo-deb --version 1.44.1
     - cargo deb -Z gz # fails with "cargo-deb: lzma compression error: Mem" without the -Z
-  artifacts:
-    paths:
-      - target/debian/*.deb
-  tags:
-    - aarch64
-  needs: []
 
 test-stable:
   stage: build
