@@ -50,6 +50,9 @@ test:
   needs: []
 
 deb:
+  rules:
+    - if: *merged
+    - if: *tag
   stage: build
   image: "rust:1.72.0-buster"
   script:
