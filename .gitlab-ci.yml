@@ -30,7 +30,6 @@ test:
     - cargo test -j ${FDO_CI_CONCURRENT:-4}
     - cargo fmt -- --check
     - cargo clippy -- --deny warnings
-
   needs: []
 
 deb:
@@ -114,8 +113,6 @@ test-windows:
     - windows_container
   script:
     - cargo test -j4
-  needs: 
-    - windows_container
 
 upload:
   stage: upload
