@@ -133,7 +133,7 @@ pub struct SubRunConfig {
     #[structopt(
         long,
         default_value = "1",
-        help = "Skips the first N-1 tests in the test list before applying --fraction (useful for running N/M fraciton of the test list across multiple devices)."
+        help = "Skips the first N-1 tests in the test list before applying --fraction (useful for running N/M fraction of the test list across multiple devices)."
     )]
     #[serde(default)]
     pub fraction_start: usize,
