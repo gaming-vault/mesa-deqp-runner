@@ -650,7 +650,7 @@ dEQP-GLES2.test.c.0,Fail
         .unwrap();
 
     assert!(
-        result.status.code() != Some(0) && result.stderr.contains("regex line appears to incorrectly contain a result status: dEQP-GLES2.test.c.0,Fail"),
+        result.status.code() != Some(0) && result.stderr.contains("regex line appears to incorrectly contain a result status: dEQP-GLES2\\.test\\.c\\.0,Fail"),
         "didn't catch xfail line pasted as skip, exited with {:?} and stdout/stderr shows:\n{}\n{}",
         result.status.code(),
         result.stdout,

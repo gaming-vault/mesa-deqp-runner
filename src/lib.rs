@@ -91,6 +91,20 @@ where
     Ok((s[..pos].parse()?, s[pos + 1..].parse()?))
 }
 
+fn escape_dots_if_no_regex(input: &str) -> String {
+    // Define regex characters that indicate a regex pattern is present
+    let regex_chars = "*+?()[]{}|^$\\";
+    let trimmed = input.trim();
+    // Check if the input contains any regex characters
+    if trimmed.chars().any(|c| regex_chars.contains(c)) {
+        // Return the original string if regex patterns are detected
+        trimmed.to_string()
+    } else {
+        // Escape dots if no regex patterns are found
+        trimmed.replace('.', "\\.")
+    }
+}
+
 // Cross test-type CLI/toml options
 #[derive(Clone, Debug, Deserialize, StructOpt)]
 pub struct SubRunConfig {
@@ -1046,14 +1060,15 @@ where
     let lines: Vec<_> = exprs
         .into_iter()
         .filter(|x| !x.as_ref().is_empty() && !x.as_ref().starts_with('#'))
+        .map(|x| escape_dots_if_no_regex(x.as_ref()))
         .collect();
 
     for line in &lines {
-        if let Some(after_comma) = line.as_ref().rsplit(',').next() {
+        if let Some(after_comma) = line.rsplit(',').next() {
             if after_comma.parse::<RunnerStatus>().is_ok() {
                 bail!(
                     "regex line appears to incorrectly contain a result status: {}",
-                    line.as_ref()
+                    line
                 );
             }
         }
