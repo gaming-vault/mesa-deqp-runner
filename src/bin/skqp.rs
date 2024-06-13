@@ -1,7 +1,9 @@
 use anyhow::Result;
 use deqp_runner::mock_skqp::{mock_skqp, MockSkqp};
 use deqp_runner::skqp_command::{SkqpCommand, SkqpRunConfig, SkqpTomlConfig};
-use deqp_runner::{parallel_test, process_results, CommandLineRunOptions, TestConfiguration};
+use deqp_runner::{
+    parallel_test, process_results, CommandLineRunOptions, Expectations, TestConfiguration,
+};
 use structopt::StructOpt;
 
 #[derive(Debug, StructOpt)]
@@ -54,7 +56,12 @@ fn main() -> Result<()> {
                 skqp_assets: config.skqp_config.skqp_assets.clone(),
             };
             let results = parallel_test(std::io::stdout(), config.test_groups(&skqp, &[])?)?;
-            process_results(&results, &run.common.output_dir, run.common.summary_limit)?;
+            process_results(
+                &results,
+                &run.common.output_dir,
+                run.common.summary_limit,
+                Expectations::from_sub_run_config(&run.common.sub_config, "skqp"),
+            )?;
         }
 
         SubCommand::MockSkqp(mock) => {

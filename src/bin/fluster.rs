@@ -1,6 +1,8 @@
 use anyhow::{Context, Result};
 use deqp_runner::fluster_command::{FlusterCommand, FlusterRunConfig};
-use deqp_runner::{parallel_test, process_results, CommandLineRunOptions, TestConfiguration};
+use deqp_runner::{
+    parallel_test, process_results, CommandLineRunOptions, Expectations, TestConfiguration,
+};
 use std::path::PathBuf;
 use structopt::StructOpt;
 use tempfile::tempdir;
@@ -94,7 +96,12 @@ fn main() -> Result<()> {
             )?;
 
             let results = parallel_test(std::io::stdout(), groups)?;
-            process_results(&results, &run.common.output_dir, run.common.summary_limit)?;
+            process_results(
+                &results,
+                &run.common.output_dir,
+                run.common.summary_limit,
+                Expectations::from_sub_run_config(&run.common.sub_config, "fluster"),
+            )?;
         }
 
         SubCommand::MockFluster(mock) => {

@@ -61,7 +61,7 @@ use rand::seq::SliceRandom;
 use rand::SeedableRng;
 use rayon::prelude::*;
 use regex::RegexSet;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::fs::File;
@@ -164,6 +164,13 @@ pub struct SubRunConfig {
     )]
     #[serde(with = "tuple_vec_map", default)]
     pub env: Vec<(String, String)>,
+
+    #[structopt(
+        long,
+        help = "Name to be used to associate with test results. It only affects the `run` subcommand."
+    )]
+    #[serde(default)]
+    pub name: Option<String>,
 }
 
 impl SubRunConfig {
@@ -1131,6 +1138,7 @@ pub fn process_results(
     results: &RunnerResults,
     output_dir: &Path,
     summary_limit: usize,
+    expectations: Expectations,
 ) -> Result<()> {
     results.write_results(&mut File::create(output_dir.join("results.csv"))?)?;
     results.write_failures(&mut File::create(output_dir.join("failures.csv"))?)?;
@@ -1140,6 +1148,11 @@ pub fn process_results(
     } else {
         summary_limit
     });
+
+    serde_json::to_writer_pretty(
+        &mut File::create(output_dir.join("expectations.json"))?,
+        &expectations.expectations,
+    )?;
 
     if !results.is_success() {
         std::process::exit(1);
@@ -1158,5 +1171,55 @@ pub fn read_baseline(path: Option<&PathBuf>) -> Result<RunnerResults> {
             RunnerResults::from_csv(&mut file)
         }
         None => Ok(RunnerResults::new()),
+    }
+}
+
+#[derive(Serialize)]
+pub struct Expectation {
+    pub name: String,
+    pub baseline: Option<PathBuf>,
+    pub flakes: Vec<PathBuf>,
+    pub skips: Vec<PathBuf>,
+}
+
+impl Expectation {
+    pub fn from_sub_run_config(config: &SubRunConfig, name: &str) -> Expectation {
+        Expectation {
+            name: name.to_string(),
+            baseline: config.baseline.clone(),
+            flakes: config.flakes.clone(),
+            skips: config.skips.clone(),
+        }
+    }
+}
+
+pub struct Expectations {
+    pub expectations: Vec<Expectation>,
+}
+
+impl Expectations {
+    pub fn new() -> Expectations {
+        Expectations {
+            expectations: Vec::new(),
+        }
+    }
+
+    pub fn from_sub_run_config(config: &SubRunConfig, default_name: &str) -> Expectations {
+        let name = config.name.as_deref().unwrap_or(default_name);
+        Expectations {
+            expectations: vec![Expectation::from_sub_run_config(config, name)],
+        }
+    }
+
+    pub fn add_sub_run_config(&mut self, config: &SubRunConfig, default_name: &str) {
+        let name = config.name.as_deref().unwrap_or(default_name);
+        self.expectations
+            .push(Expectation::from_sub_run_config(config, name));
+    }
+}
+
+impl Default for Expectations {
+    fn default() -> Self {
+        Self::new()
     }
 }

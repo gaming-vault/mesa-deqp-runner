@@ -7,7 +7,7 @@ use deqp_runner::piglit_command::{PiglitCommand, PiglitTomlConfig};
 use deqp_runner::skqp_command::{SkqpCommand, SkqpTomlConfig};
 use deqp_runner::{
     parallel_test, parse_regex_set, process_results, read_lines, CommandLineRunOptions,
-    RunnerResults, SubRunConfig, TestCase, TestCommand,
+    Expectations, RunnerResults, SubRunConfig, TestCase, TestCommand,
 };
 use deqp_runner::{JunitGeneratorOptions, TestConfiguration};
 use log::*;
@@ -430,7 +430,12 @@ fn main() -> Result<()> {
             let deqp = config.deqp(&run.common, &run.deqp_global)?;
 
             let results = parallel_test(std::io::stdout(), config.test_groups(&deqp, &[])?)?;
-            process_results(&results, &run.common.output_dir, run.common.summary_limit)?;
+            process_results(
+                &results,
+                &run.common.output_dir,
+                run.common.summary_limit,
+                Expectations::from_sub_run_config(&run.common.sub_config, "deqp"),
+            )?;
         }
 
         SubCommand::Suite(suite) => {
@@ -440,35 +445,42 @@ fn main() -> Result<()> {
             let mut suite_config =
                 toml::from_str::<SuiteConfig>(toml_str.as_str()).context("Parsing config TOML")?;
 
+            let mut expectations = Expectations::new();
+
             // Apply defaults to the configs.
-            for config in &mut suite_config.deqp {
+            for (idx, config) in suite_config.deqp.iter_mut().enumerate() {
                 config
                     .sub_config
                     .apply_suite_top_config(&suite.common.sub_config);
+                expectations.add_sub_run_config(&config.sub_config, &format!("dqp{idx}"));
             }
 
-            for config in &mut suite_config.piglit {
+            for (idx, config) in &mut suite_config.piglit.iter_mut().enumerate() {
                 config
                     .sub_config
                     .apply_suite_top_config(&suite.common.sub_config);
+                expectations.add_sub_run_config(&config.sub_config, &format!("piglit{idx}"));
             }
 
-            for config in &mut suite_config.cl_cts {
+            for (idx, config) in &mut suite_config.cl_cts.iter_mut().enumerate() {
                 config
                     .sub_config
                     .apply_suite_top_config(&suite.common.sub_config);
+                expectations.add_sub_run_config(&config.sub_config, &format!("clcts{idx}"));
             }
 
-            for config in &mut suite_config.skqp {
+            for (idx, config) in &mut suite_config.skqp.iter_mut().enumerate() {
                 config
                     .sub_config
                     .apply_suite_top_config(&suite.common.sub_config);
+                expectations.add_sub_run_config(&config.sub_config, &format!("skqp{idx}"));
             }
 
-            for config in &mut suite_config.fluster {
+            for (idx, config) in &mut suite_config.fluster.iter_mut().enumerate() {
                 config
                     .sub_config
                     .apply_suite_top_config(&suite.common.sub_config);
+                expectations.add_sub_run_config(&config.sub_config, &format!("fluster{idx}"));
             }
 
             let mut deqp = Vec::new();
@@ -552,6 +564,7 @@ fn main() -> Result<()> {
                 &results,
                 &suite.common.output_dir,
                 suite.common.summary_limit,
+                expectations,
             )?;
         }
 
