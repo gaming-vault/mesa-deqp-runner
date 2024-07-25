@@ -339,39 +339,54 @@ impl DeqpTomlConfig {
                         .join(","),
                         &format!("{}.info.qpa", deqp_version),
                     )?;
-                    let renderer_ok = deqp
-                        .qpa_gl_renderer_version_check(
+
+                    // If the inferred test names are wrong, so that the probe fails,
+                    // just skip the check unless an express regex was provided
+                    if !qpa.contains("TestCaseResult") {
+                        if !self.deqp_config.renderer_check.is_empty()
+                            || !self.deqp_config.version_check.is_empty()
+                            || !self.deqp_config.extensions_check.is_empty()
+                        {
+                            anyhow::bail!(
+                                "Can't check renderer, version or extensions for {}",
+                                deqp_version
+                            );
+                        }
+                    } else {
+                        let renderer_ok = deqp
+                            .qpa_gl_renderer_version_check(
+                                &qpa,
+                                &deqp_info_renderer,
+                                &self.deqp_config.renderer_check,
+                                "renderer",
+                            )
+                            .context("checking renderer")?;
+                        let version_ok = deqp
+                            .qpa_gl_renderer_version_check(
+                                &qpa,
+                                &deqp_info_version,
+                                &self.deqp_config.version_check,
+                                "version",
+                            )
+                            .context("checking version")?;
+
+                        if !renderer_ok {
+                            error!("Renderer mismatch ({})", &self.deqp_config.renderer_check);
+                            std::process::exit(1);
+                        }
+
+                        if !version_ok {
+                            error!("Version mismatch ({})", &self.deqp_config.version_check);
+                            std::process::exit(1);
+                        }
+
+                        if !deqp.qpa_extensions_check(
                             &qpa,
-                            &deqp_info_renderer,
-                            &self.deqp_config.renderer_check,
-                            "renderer",
-                        )
-                        .context("checking renderer")?;
-                    let version_ok = deqp
-                        .qpa_gl_renderer_version_check(
-                            &qpa,
-                            &deqp_info_version,
-                            &self.deqp_config.version_check,
-                            "version",
-                        )
-                        .context("checking version")?;
-
-                    if !renderer_ok {
-                        error!("Renderer mismatch ({})", &self.deqp_config.renderer_check);
-                        std::process::exit(1);
-                    }
-
-                    if !version_ok {
-                        error!("Version mismatch ({})", &self.deqp_config.version_check);
-                        std::process::exit(1);
-                    }
-
-                    if !deqp.qpa_extensions_check(
-                        &qpa,
-                        &deqp_info_extensions,
-                        &self.deqp_config.extensions_check,
-                    )? {
-                        std::process::exit(1);
+                            &deqp_info_extensions,
+                            &self.deqp_config.extensions_check,
+                        )? {
+                            std::process::exit(1);
+                        }
                     }
                 }
             };
