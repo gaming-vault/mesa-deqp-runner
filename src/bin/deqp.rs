@@ -324,6 +324,7 @@ impl DeqpTomlConfig {
                 }
 
                 _ => {
+                    let deqp_version = deqp.sanitize_deqp_version(deqp_version.to_string());
                     let deqp_info_renderer = format!("{}.info.renderer", deqp_version);
                     let deqp_info_version = format!("{}.info.version", deqp_version);
                     let deqp_info_extensions = format!("{}.info.extensions", deqp_version);

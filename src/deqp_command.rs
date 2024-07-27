@@ -182,6 +182,45 @@ impl DeqpCommand {
         Ok(())
     }
 
+    pub fn sanitize_deqp_version(&self, mut deqp_version: String) -> String {
+        let patterns = [
+            ("KHR", "GL30"),
+            ("KHR", "GL31"),
+            ("KHR", "GL32"),
+            ("KHR", "GL33"),
+            ("KHR", "GL40"),
+            ("KHR", "GL41"),
+            ("KHR", "GL42"),
+            ("KHR", "GL43"),
+            ("KHR", "GL44"),
+            ("KHR", "GL45"),
+            ("KHR", "GL46"),
+            ("KHR", "GLES32"),
+            ("dEQP", "GLES2"),
+            ("dEQP", "GLES31"),
+            ("dEQP", "GLES3"),
+            ("dEQP", "GL45-ES31"),
+            ("dEQP", "GL45-ES3"),
+            ("dEQP", "GL45"),
+        ];
+
+        for &(col1, col2) in &patterns {
+            if deqp_version.contains(col1) && deqp_version.contains(col2) {
+                let replacement = format!("{}-{}", col1, col2);
+                if deqp_version != replacement {
+                    debug!(
+                        "Changed '{}' to '{}' for renderer/version/extensions check.",
+                        deqp_version, replacement
+                    );
+                    deqp_version = replacement;
+                }
+                break;
+            }
+        }
+
+        deqp_version.to_owned()
+    }
+
     // Runs dEQP for a testcase and collects the QPA file to a string.
     pub fn deqp_test_qpa_output(&self, testcase: &str, filename: &str) -> Result<String> {
         let qpa_path = self
