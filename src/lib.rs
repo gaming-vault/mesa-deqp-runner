@@ -1174,7 +1174,7 @@ pub fn read_baseline(path: Option<&PathBuf>) -> Result<RunnerResults> {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 pub struct Expectation {
     pub name: String,
     pub baseline: Option<PathBuf>,
@@ -1193,6 +1193,7 @@ impl Expectation {
     }
 }
 
+#[derive(Deserialize)]
 pub struct Expectations {
     pub expectations: Vec<Expectation>,
 }
@@ -1215,6 +1216,13 @@ impl Expectations {
         let name = config.name.as_deref().unwrap_or(default_name);
         self.expectations
             .push(Expectation::from_sub_run_config(config, name));
+    }
+
+    // Mainly used for unit/integration testing
+    pub fn from_json(file: &File) -> Result<Expectations> {
+        Ok(Expectations {
+            expectations: serde_json::from_reader(file).context("parsing expectations")?,
+        })
     }
 }
 

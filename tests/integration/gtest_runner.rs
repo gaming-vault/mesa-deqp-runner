@@ -1,5 +1,4 @@
 use super::*;
-use ::deqp_runner::RunnerResults;
 use anyhow::{Context, Result};
 use std::process::{Command, Stdio};
 
@@ -67,27 +66,11 @@ impl GTestMock {
             .wait_with_output()
             .context("waiting for gtest-runner")?;
 
-        let results_path = output_dir.path().to_owned().join("results.csv");
-        let results = std::fs::File::open(&results_path)
-            .with_context(|| format!("opening {:?}", &results_path))
-            .and_then(|mut f| RunnerResults::from_csv(&mut f).context("reading results.csv"));
-
-        let output_dir_contents = dir_contents(output_dir.path());
-
-        // Debug knob, flip it to save the output dirs so you can look into why things failed.
-        if false {
-            let _ = output_dir.into_path();
-        } else {
-            let _ = output_dir.close();
-        }
-
-        Ok(RunnerCommandResult {
-            status: output.status,
-            stdout: String::from_utf8(output.stdout).context("UTF-8 of stdout")?,
-            stderr: String::from_utf8(output.stderr).context("UTF-8 of stderr")?,
-            output_dir_contents,
-            results,
-        })
+        Ok(RunnerCommandResult::from_output(
+            &child,
+            &output,
+            vec![output_dir],
+        )?)
     }
 
     pub fn with_baseline<S: AsRef<str>>(&mut self, data: S) -> &mut GTestMock {
