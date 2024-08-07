@@ -143,4 +143,8 @@ impl TestCommand for PiglitCommand {
     fn config(&self) -> &TestConfiguration {
         &self.config
     }
+
+    fn prefix(&self) -> &str {
+        &self.prefix
+    }
 }
