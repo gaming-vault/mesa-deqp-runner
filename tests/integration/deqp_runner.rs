@@ -498,6 +498,124 @@ fn all_fail_with_max_fails_expect() {
 }
 
 #[test]
+fn expectations_minimal_args() {
+    let mut tests = Vec::new();
+    for i in 0..15 {
+        tests.push(format!("dEQP-GLES2.test.{}", i));
+    }
+
+    let results = DeqpMock::new().with_cases(&tests).with_j(1).run().unwrap();
+
+    let expectations: Expectations = results.expectations.unwrap();
+    // We should have only one expectation, the deqp one
+    assert_eq!(expectations.expectations.len(), 1);
+    let first_expectation = &expectations.expectations[0];
+    assert_eq!(first_expectation.name, "deqp");
+
+    // No expectations arguments were passed, so baseline, flakes and skips should be None
+    assert!(first_expectation.baseline.is_none());
+    assert!(first_expectation.flakes.is_empty());
+    assert!(first_expectation.skips.is_empty());
+}
+
+#[test]
+fn expectations_simple_args() {
+    let mut tests = Vec::new();
+    for i in 0..15 {
+        tests.push(format!("dEQP-GLES2.test.{}", i));
+    }
+
+    let results = DeqpMock::new()
+        .with_cases(&tests)
+        .with_j(1)
+        .with_baseline("dEQP-GLES2.test.0,Fail")
+        .with_skips("dEQP-GLES2.test.1\n")
+        .with_flakes("dEQP-GLES2.test.2\n")
+        .run()
+        .unwrap();
+
+    let expectations: Expectations = results.expectations.unwrap();
+    assert_eq!(expectations.expectations.len(), 1);
+    let first_expectation = &expectations.expectations[0];
+    assert_eq!(first_expectation.name, "deqp");
+
+    assert_eq!(
+        first_expectation
+            .baseline
+            .as_ref()
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        results.args_map.get("baseline").unwrap()[0].as_str()
+    );
+    assert_ne!(first_expectation.skips, first_expectation.flakes);
+
+    // The skips and flakes field should have all the paths that were passed as arguments
+    assert_eq!(
+        first_expectation.skips[0].to_str().unwrap(),
+        results.args_map.get("skips").unwrap()[0].as_str()
+    );
+    assert_eq!(
+        first_expectation.flakes[0].to_str().unwrap(),
+        results.args_map.get("flakes").unwrap()[0].as_str()
+    );
+}
+
+#[test]
+fn expectations_multiple_args() {
+    let mut tests = Vec::new();
+    for i in 0..15 {
+        tests.push(format!("dEQP-GLES2.test.{}", i));
+    }
+
+    let results = DeqpMock::new()
+        .with_cases(&tests)
+        .with_j(1)
+        .with_baseline("dEQP-GLES2.test.0,Fail")
+        .with_skips("dEQP-GLES2.test.1\n")
+        .with_skips("dEQP-GLES2.test.11\n")
+        .with_flakes("dEQP-GLES2.test.2\n")
+        .with_flakes("dEQP-GLES2.test.12\n")
+        .run()
+        .unwrap();
+
+    let expectations: Expectations = results.expectations.unwrap();
+    assert_eq!(expectations.expectations.len(), 1);
+
+    let first_expectation = &expectations.expectations[0];
+    assert_eq!(first_expectation.name, "deqp");
+    // baseline should have the first baseline argument passed
+    assert_eq!(
+        first_expectation
+            .baseline
+            .as_ref()
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        results.args_map.get("baseline").unwrap()[0].as_str()
+    );
+    assert_ne!(first_expectation.skips, first_expectation.flakes);
+
+    // The skips and flakes field should have all the paths that were passed as arguments
+    let skips: Vec<String> = results
+        .args_map
+        .get("skips")
+        .unwrap()
+        .iter()
+        .map(|x| x.to_string())
+        .collect();
+    let flakes: Vec<String> = results
+        .args_map
+        .get("flakes")
+        .unwrap()
+        .iter()
+        .map(|x| x.to_string())
+        .collect();
+    assert_eq!(&skips, results.args_map.get("skips").unwrap());
+    assert_eq!(&flakes, results.args_map.get("flakes").unwrap());
+}
+
+#[test]
 fn crash() {
     let mut tests = Vec::new();
     for i in 0..50 {
