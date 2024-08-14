@@ -47,6 +47,7 @@ struct DeqpMock {
     pub max_fails: Option<usize>,
     pub fraction_start: Option<u32>,
     pub j: u32,
+    pub name: Option<String>,
 }
 
 impl DeqpMock {
@@ -236,6 +237,11 @@ impl DeqpMock {
         self.max_fails = Some(max_fails);
         self
     }
+
+    pub fn with_name(&mut self, name: &str) -> &mut DeqpMock {
+        self.name = Some(name.to_owned());
+        self
+    }
 }
 
 fn mocked_deqp_runner<S: AsRef<str>>(tests: Vec<S>) -> RunnerResults {
@@ -333,6 +339,10 @@ impl DeqpSuite {
 
                 if !deqp.prefix.is_empty() {
                     writeln!(toml, r#"prefix = "{}""#, deqp.prefix)?;
+                }
+
+                if let Some(name) = &deqp.name {
+                    writeln!(toml, r#"name = {:?}"#, name)?;
                 }
 
                 writeln!(toml)?;
@@ -956,14 +966,40 @@ fn suite_pass() {
         .unwrap();
     assert_eq!(Some(0), results.status.code());
     assert_eq!(results.results.unwrap().result_counts.pass, 2);
+    let expectations = results.expectations.unwrap();
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&expectations.expectations).unwrap()
+    );
+    assert_eq!(
+        serde_json::to_string_pretty(&expectations.expectations).unwrap(),
+        r#"[
+  {
+    "name": "dqp0",
+    "baseline": null,
+    "flakes": [],
+    "skips": []
+  },
+  {
+    "name": "dqp1",
+    "baseline": null,
+    "flakes": [],
+    "skips": []
+  }
+]"#
+    );
 }
 
 #[test]
 fn suite_fail() {
     let mut deqp1 = DeqpMock::new();
-    deqp1.with_cases(vec!["dEQP-GLES2.test.p.1"]);
+    deqp1
+        .with_cases(vec!["dEQP-GLES2.test.p.1"])
+        .with_name("deqp_success");
     let mut deqp2 = DeqpMock::new();
-    deqp2.with_cases(vec!["dEQP-GLES2.test.f.2"]);
+    deqp2
+        .with_cases(vec!["dEQP-GLES2.test.f.2"])
+        .with_name("deqp_fail");
     let results = DeqpSuite::new()
         .with_deqp(deqp1)
         .with_deqp(deqp2)
@@ -978,15 +1014,37 @@ fn suite_fail() {
         "stdout missed failure printout:\n{}",
         results.stdout
     );
+    let expectations = results.expectations.unwrap();
+    assert_eq!(
+        serde_json::to_string_pretty(&expectations.expectations).unwrap(),
+        r#"[
+  {
+    "name": "deqp_success",
+    "baseline": null,
+    "flakes": [],
+    "skips": []
+  },
+  {
+    "name": "deqp_fail",
+    "baseline": null,
+    "flakes": [],
+    "skips": []
+  }
+]"#
+    );
 }
 
 // Same-named test between deqps should be a fail since you can't distinguish them.
 #[test]
 fn suite_dupe_test() {
     let mut deqp1 = DeqpMock::new();
-    deqp1.with_cases(vec!["dEQP-GLES2.test.p.1"]);
+    deqp1
+        .with_cases(vec!["dEQP-GLES2.test.p.1"])
+        .with_name("test1");
     let mut deqp2 = DeqpMock::new();
-    deqp2.with_cases(vec!["dEQP-GLES2.test.p.1"]);
+    deqp2
+        .with_cases(vec!["dEQP-GLES2.test.p.1"])
+        .with_name("test1");
     let results = DeqpSuite::new()
         .with_deqp(deqp1)
         .with_deqp(deqp2)
@@ -1000,6 +1058,25 @@ fn suite_dupe_test() {
     assert_eq!(counts.fail, 1);
     // Since our counts come from reloading the csv, we won't see the first pass of the test.
     assert_eq!(counts.pass, 0);
+    // Anyway, it still produces the expectations file.
+    let expectations = results.expectations.unwrap();
+    assert_eq!(
+        serde_json::to_string_pretty(&expectations.expectations).unwrap(),
+        r#"[
+  {
+    "name": "test1",
+    "baseline": null,
+    "flakes": [],
+    "skips": []
+  },
+  {
+    "name": "test1",
+    "baseline": null,
+    "flakes": [],
+    "skips": []
+  }
+]"#
+    );
 }
 
 // Using a prefix to distinguish the same test
@@ -1016,6 +1093,17 @@ fn suite_prefix_test() {
     deqp3.with_prefix("variant2-");
     deqp3.with_baseline("variant2-dEQP-GLES2.test.p.1,Fail");
 
+    let skips: Vec<String> = deqp2
+        .skips
+        .iter()
+        .map(|skip| skip.to_string_lossy().into_owned())
+        .collect();
+    let baselines: Vec<String> = deqp3
+        .baselines
+        .iter()
+        .map(|baseline| baseline.to_string_lossy().into_owned())
+        .collect();
+
     let results = DeqpSuite::new()
         .with_deqp(deqp1)
         .with_deqp(deqp2)
@@ -1029,6 +1117,7 @@ fn suite_prefix_test() {
         .stdout
         .contains("Pass: 2, UnexpectedImprovement: 1, Skip: 1"));
 
+    let expectations = results.expectations.unwrap();
     let results = results.results.unwrap();
     assert_eq!(results.result_counts.pass, 2);
     assert_eq!(results.result_counts.unexpected_improvement, 1);
@@ -1048,6 +1137,34 @@ fn suite_prefix_test() {
     assert_eq!(
         results.get("variant2-dEQP-GLES2.test.p.1").unwrap().status,
         RunnerStatus::UnexpectedImprovement(TestStatus::Pass)
+    );
+    assert_eq!(
+        serde_json::to_string_pretty(&expectations.expectations).unwrap(),
+        format!(
+            r#"[
+  {{
+    "name": "dqp0",
+    "baseline": null,
+    "flakes": [],
+    "skips": []
+  }},
+  {{
+    "name": "dqp1",
+    "baseline": null,
+    "flakes": [],
+    "skips": [
+      {:?}
+    ]
+  }},
+  {{
+    "name": "dqp2",
+    "baseline": {:?},
+    "flakes": [],
+    "skips": []
+  }}
+]"#,
+            skips[0], baselines[0]
+        )
     );
 }
 
