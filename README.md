@@ -116,6 +116,11 @@ bin = "/opt/fluster/fluster.py"
 decoders = ["GStreamer-VP8-VAAPI-Gst1.0", "GStreamer-VP9-VAAPI-Gst1.0"]
 baseline = "/home/anholt/src/mesa/src/amd/ci/radeonsi-raven-vp9-fluster-fails.txt"
 skips = ["/home/anholt/src/mesa/.gitlab-ci/all-skips.txt", "/home/anholt/src/mesa/src/amd/ci/radeonsi-raven-vp8-fluster-skips.txt"]
+
+[[vkd3d]]
+vkd3d_folder = "/vkd3d/"
+baseline = "/install/vkd3d-fails.txt"
+skips = ["/install/vkd3d-skips.txt"]
 ```
 
 The testlog-to-xml is specified on the command line, and fractions can be

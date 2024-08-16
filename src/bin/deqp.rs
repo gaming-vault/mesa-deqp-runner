@@ -9,6 +9,7 @@ use deqp_runner::fluster_command::{FlusterCommand, FlusterTomlConfig};
 use deqp_runner::mock_deqp::{mock_deqp, MockDeqp};
 use deqp_runner::piglit_command::{PiglitCommand, PiglitTomlConfig};
 use deqp_runner::skqp_command::{SkqpCommand, SkqpTomlConfig};
+use deqp_runner::vkd3d_command::{Vkd3dCommand, Vkd3dTomlConfig};
 use deqp_runner::{
     parallel_test, parse_regex_set, process_results, read_lines, CommandLineRunOptions,
     Expectations, RunnerResults, SubRunConfig, TestCase, TestCommand,
@@ -444,6 +445,8 @@ struct SuiteConfig {
     skqp: Vec<SkqpTomlConfig>,
     #[serde(default)]
     fluster: Vec<FlusterTomlConfig>,
+    #[serde(default)]
+    vkd3d: Vec<Vkd3dTomlConfig>,
 }
 
 fn main() -> Result<()> {
@@ -516,6 +519,12 @@ fn main() -> Result<()> {
                 expectations.add_sub_run_config(&config.sub_config, &format!("fluster{idx}"));
             }
 
+            for config in &mut suite_config.vkd3d {
+                config
+                    .sub_config
+                    .apply_suite_top_config(&suite.common.sub_config);
+            }
+
             let mut deqp = Vec::new();
             for config in &suite_config.deqp {
                 deqp.push(config.deqp(&suite.common, &suite.deqp_global)?);
@@ -572,6 +581,18 @@ fn main() -> Result<()> {
                 });
             }
 
+            let mut vkd3d = Vec::new();
+            for config in &suite_config.vkd3d {
+                vkd3d.push(Vkd3dCommand {
+                    vkd3d_folder: config.vkd3d_config.vkd3d_folder.clone(),
+                    config: TestConfiguration::from_suite_config(
+                        &suite.common,
+                        &config.sub_config,
+                        &config.prefix,
+                    )?,
+                });
+            }
+
             let mut test_groups = Vec::new();
             for (config, deqp) in suite_config.deqp.iter().zip(deqp.iter()) {
                 let mut groups = config.test_groups(deqp, &suite.common.sub_config.include)?;
@@ -591,6 +612,10 @@ fn main() -> Result<()> {
             }
             for (config, fluster) in suite_config.fluster.iter().zip(fluster.iter()) {
                 let mut groups = config.test_groups(fluster, &suite.common.sub_config.include)?;
+                test_groups.append(&mut groups);
+            }
+            for (config, vkd3d) in suite_config.vkd3d.iter().zip(vkd3d.iter()) {
+                let mut groups = config.test_groups(vkd3d, &suite.common.sub_config.include)?;
                 test_groups.append(&mut groups);
             }
 

@@ -48,11 +48,13 @@ pub mod parse_fluster;
 pub mod parse_igt;
 pub mod parse_piglit;
 pub mod parse_skqp;
+pub mod parse_vkd3d;
 pub mod piglit_command;
 mod runner_results;
 pub mod skqp_command;
 mod test_status;
 mod timeout;
+pub mod vkd3d_command;
 
 use anyhow::bail;
 pub use runner_results::*;
@@ -569,7 +571,9 @@ pub trait TestCommand: Send + Sync {
                     result.status = TestStatus::Fail;
                 }
             }
-            error!("{} error: {}", self.name(), line);
+            if self.log_stderr() {
+                error!("{} error: {}", self.name(), line);
+            }
         }
 
         let mut runner_results: Vec<RunnerResult> = Vec::new();
@@ -856,6 +860,12 @@ pub trait TestCommand: Send + Sync {
     /// invocation.
     fn prefix(&self) -> &str {
         &self.config().prefix
+    }
+
+    /// For most test suites, we want to log stderr output to the console to
+    /// highlight issues.  Some may want to override that, though.
+    fn log_stderr(&self) -> bool {
+        true
     }
 }
 
