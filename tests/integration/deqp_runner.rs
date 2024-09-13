@@ -455,82 +455,98 @@ fn many_passes_and_a_fail() {
 #[test]
 fn all_fail_with_max_fails() {
     let mut tests = Vec::new();
-    for i in 0..15 {
+
+    for i in 0..1000 {
         tests.push(format!("dEQP-GLES2.test.f.{}", i));
     }
 
-    // Add a timeout test at the end to make sure that the program is still running when max_fail
-    // is reached and mark the last failed test as Crashed.
-    tests.push("dEQP-GLES2.test.timeout.0".to_string());
-
+    let max_fails = 20;
     let results = DeqpMock::new()
         .with_cases(tests)
-        .with_max_fails(3)
+        .with_max_fails(max_fails)
         .with_j(1)
+        .with_tests_per_group(10)
         .run()
         .unwrap()
         .results
         .unwrap();
 
-    // With max_fails set to 3, the execution will stop when a 4th test fails.
-    // Last failing test will be marked as crashed because we killed the runner
-    // Note that they are added together because the Crash state doesn't happen on Windows
-    assert_eq!(results.result_counts.fail + results.result_counts.crash, 4);
+    let crash_fails = results.result_counts.fail + results.result_counts.crash;
+    assert_eq!(max_fails + 1, crash_fails as usize);
 }
 
 #[test]
-fn all_fail_with_max_fails_j3() {
+fn all_fail_with_max_fails_j4() {
     let mut tests = Vec::new();
-    for i in 0..15 {
+
+    for i in 0..1000 {
         tests.push(format!("dEQP-GLES2.test.f.{}", i));
     }
 
+    let max_fails = 20;
+    let parallel_jobs = 4;
     let results = DeqpMock::new()
         .with_cases(tests)
-        .with_max_fails(2)
+        .with_max_fails(max_fails)
+        .with_j(parallel_jobs)
+        .with_tests_per_group(10)
         .run()
         .unwrap()
         .results
         .unwrap();
 
-    // With max_fails set to 2, the execution will stop when a 3rd test fails.
-    // But because there are 3 threads running, when 1 reaches the max_fails value,
-    // the 2 others can still be running a tests that will fail, and add them to the list of failed
-    // tests. So the number of fails will be between 3 and =5.
-    // This takes into account the last test of each runner that can become a Crash if the runner
-    // had to be killed.
     let crash_fails = results.result_counts.fail + results.result_counts.crash;
-    assert!((3..=5).contains(&crash_fails));
+    assert!((max_fails + 1..=max_fails + parallel_jobs as usize).contains(&(crash_fails as usize)));
 }
 
 #[test]
-fn all_fail_with_max_fails_expect() {
+fn all_expected_fail_with_max_fails() {
     let mut tests = Vec::new();
-    for i in 0..15 {
-        tests.push(format!("dEQP-GLES2.test.f.{}", i));
-    }
+    let mut expected_failures = String::new();
 
-    // Add a timeout test at the end to make sure that the program is still running when max_fail
-    // is reached and mark the last failed test as Crashed.
-    tests.push("dEQP-GLES2.test.timeout.0".to_string());
+    let total_tests = 100;
+    for i in 0..total_tests {
+        tests.push(format!("dEQP-GLES2.test.f.{}", i));
+        expected_failures.push_str(&format!("dEQP-GLES2.test.f.{},Fail\n", i));
+    }
 
     let results = DeqpMock::new()
         .with_cases(&tests)
-        .with_max_fails(5)
-        .with_j(1)
-        .with_baseline("dEQP-GLES2.test.f.0,Fail")
+        .with_max_fails(3)
+        .with_tests_per_group(10)
+        .with_baseline(&expected_failures)
         .run()
         .unwrap()
         .results
         .unwrap();
 
-    // With max_fails set to 5, the execution will stop when a 6th test fails.
-    // The last failing test is marked as crashed, because we had to kill the runner.
-    // Note that they are added together because the Crash state doesn't happen on Windows
-    assert_eq!(results.result_counts.fail + results.result_counts.crash, 6);
+    // Expected failures won't stop execution because they aren't included in max_fails
+    assert_eq!(results.result_counts.expected_fail, total_tests);
+}
 
-    // The test expected to fail is not accounted for in the max_fail threshold.
-    assert_eq!(results.result_counts.expected_fail, 1);
+#[test]
+fn unexpected_improvement_with_max_fails() {
+    let mut tests = Vec::new();
+    let mut expected_failures = String::new();
+
+    let total_tests = 100;
+    for i in 0..total_tests {
+        tests.push(format!("dEQP-GLES2.test.p.{}", i));
+        expected_failures.push_str(&format!("dEQP-GLES2.test.p.{},Fail\n", i));
+    }
+
+    let results = DeqpMock::new()
+        .with_cases(&tests)
+        .with_max_fails(3)
+        .with_tests_per_group(10)
+        .with_baseline(&expected_failures)
+        .run()
+        .unwrap()
+        .results
+        .unwrap();
+
+    // Unexpected improvements won't stop execution because they aren't included in max_fails
+    assert_eq!(results.result_counts.unexpected_improvement, total_tests);
 }
 
 #[test]
