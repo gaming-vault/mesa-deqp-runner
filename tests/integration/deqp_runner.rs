@@ -49,6 +49,7 @@ struct DeqpMock {
     pub fraction_start: Option<u32>,
     pub j: u32,
     pub name: Option<String>,
+    pub tests_per_group: Option<usize>,
 }
 
 impl DeqpMock {
@@ -128,6 +129,11 @@ impl DeqpMock {
         if let Some(file) = &self.extensions_check {
             child.arg("--extensions-check");
             child.arg(file.as_ref().as_os_str());
+        }
+
+        if let Some(tests_per_group) = self.tests_per_group {
+            child.arg("--tests-per-group");
+            child.arg(format!("{}", tests_per_group));
         }
 
         child.arg("-j");
@@ -241,6 +247,11 @@ impl DeqpMock {
 
     pub fn with_name(&mut self, name: &str) -> &mut DeqpMock {
         self.name = Some(name.to_owned());
+        self
+    }
+
+    pub fn with_tests_per_group(&mut self, tests_per_group: usize) -> &mut DeqpMock {
+        self.tests_per_group = Some(tests_per_group);
         self
     }
 }
