@@ -80,7 +80,11 @@ pub fn mock_deqp(mock: &MockDeqp) -> Result<()> {
 
     for test_name in tests {
         // Missing tests won't appear in the output at all.
-        if test_name.contains("dEQP-GLES2.test.m.") {
+        if test_name.contains("dEQP-GLES2.test.m.")
+            || test_name.contains("KHR-Single-GLES31.info.renderer")
+            || test_name.contains("KHR-Single-GLES31.info.version")
+            || test_name.contains("KHR-Single-GLES31.info.extensions")
+        {
             continue;
         }
 

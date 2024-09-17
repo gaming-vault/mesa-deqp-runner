@@ -1375,6 +1375,23 @@ fn version_check_fail() {
     assert_eq!(Some(1), results.status.code());
 }
 
+#[test]
+fn renderer_check_wrong_inference() {
+    let mut deqp = DeqpMock::new();
+    deqp.with_cases(vec!["KHR-Single-GLES31.test.p.1"]);
+    let results = deqp.run().unwrap();
+    assert!(results.stdout.contains("Running"));
+}
+
+#[test]
+fn renderer_check_wrong_inference_with_regex() {
+    let mut deqp = DeqpMock::new();
+    deqp.with_cases(vec!["KHR-Single-GLES31.test.p.1"]);
+    deqp.with_renderer_check("Intel.*CFL");
+    let results = deqp.run().unwrap();
+    assert!(results.stderr.contains("Error: Can't check renderer"));
+}
+
 // Make sure that a set of runs with --fraction-start get different tests.
 #[test]
 fn fraction_start() {
