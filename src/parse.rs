@@ -114,14 +114,7 @@ pub trait ResultParser: Sized {
                     }
                     ParserState::SubTest(name, status) => {
                         let time = subtest_start.replace(Instant::now()).unwrap();
-                        push_result(
-                            &mut subtests,
-                            name,
-                            status,
-                            time,
-                            vec![],
-                            fail_counter.clone(),
-                        );
+                        push_result(&mut subtests, name, status, time, vec![], None);
                         if let Some(ref timer) = timer {
                             timer.reset();
                         }
