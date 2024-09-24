@@ -158,7 +158,7 @@ pub trait ResultParser: Sized {
 
             if let Some(counter) = &fail_counter {
                 if counter.max_reached() {
-                    eprintln!("Too many failures: {}", counter.count());
+                    eprintln!("Too many failures");
                     break;
                 }
             }

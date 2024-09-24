@@ -356,12 +356,8 @@ pub struct FailCounter {
 }
 
 impl FailCounter {
-    pub fn add_fail(&self) {
-        self.counter.fetch_add(1, Ordering::Relaxed);
-    }
-
     pub fn max_reached(&self) -> bool {
-        self.count() > self.max_fails
+        self.counter.load(Ordering::Relaxed) > self.max_fails
     }
 
     pub fn add_test_result(&self, status: TestStatus, name: &str) {
@@ -369,12 +365,8 @@ impl FailCounter {
             .with_baseline(self.baseline.get(name).map(|x| x.status))
             .is_success()
         {
-            self.add_fail();
+            self.counter.fetch_add(1, Ordering::Relaxed);
         }
-    }
-
-    pub fn count(&self) -> usize {
-        self.counter.load(Ordering::Relaxed)
     }
 }
 
