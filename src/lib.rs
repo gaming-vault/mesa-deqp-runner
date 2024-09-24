@@ -1053,6 +1053,10 @@ pub fn parallel_test(
     })
     .unwrap();
 
+    if fail_counter.max_reached() {
+        run_results.max_fails_reached = true;
+    }
+
     Ok(run_results)
 }
 

@@ -151,7 +151,7 @@ pub trait ResultParser: Sized {
 
             if let Some(counter) = &fail_counter {
                 if counter.max_reached() {
-                    eprintln!("Too many failures");
+                    eprintln!("deqp-runner max-fails exceeded");
                     break;
                 }
             }

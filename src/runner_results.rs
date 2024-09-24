@@ -359,6 +359,7 @@ pub struct RunnerResults {
     pub tests: HashSet<RunnerResultNameHash>,
     pub result_counts: ResultCounts,
     pub time: Instant,
+    pub max_fails_reached: bool,
 }
 
 impl RunnerResults {
@@ -546,6 +547,9 @@ impl RunnerResults {
         slowest.reverse();
 
         println!();
+        if self.max_fails_reached {
+            println!("Incomplete Results! Exited early due to exceeding the maximum failures.");
+        }
         println!("Slowest tests:");
         for test in slowest.iter().take(5) {
             println!("  {} ({:.02}s)", test.0, test.1);
@@ -594,6 +598,7 @@ impl Default for RunnerResults {
             tests: Default::default(),
             result_counts: Default::default(),
             time: Instant::now(),
+            max_fails_reached: false,
         }
     }
 }
