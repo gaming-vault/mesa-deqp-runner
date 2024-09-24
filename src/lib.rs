@@ -349,15 +349,19 @@ impl TestConfiguration {
 }
 
 #[derive(Clone)]
-pub struct FailCounter {
+pub struct FailCounter<'a> {
     pub counter: Arc<AtomicUsize>,
-    pub max_fails: usize,
-    pub baseline: RunnerResults,
+    pub max_fails: Option<usize>,
+    pub baseline: &'a RunnerResults,
 }
 
-impl FailCounter {
+impl FailCounter<'_> {
     pub fn max_reached(&self) -> bool {
-        self.counter.load(Ordering::Relaxed) > self.max_fails
+        if let Some(max_fails) = self.max_fails {
+            self.counter.load(Ordering::Relaxed) > max_fails
+        } else {
+            false
+        }
     }
 
     pub fn add_test_result(&self, status: TestStatus, name: &str) {
@@ -631,7 +635,7 @@ pub trait TestCommand: Send + Sync {
         &self,
         caselist: &[TestCase],
         caselist_state: &mut CaselistState,
-        fail_counter: Option<FailCounter>,
+        fail_counter: FailCounter,
     ) -> Result<Vec<RunnerResult>> {
         // Sort the caselists within test groups.  dEQP runs tests in sorted order, and when one
         // is debugging a failure in one case in a caselist, it can be nice to be able to easily trim
@@ -640,7 +644,11 @@ pub trait TestCommand: Send + Sync {
         caselist.sort_by(|x, y| x.name().cmp(y.name()));
 
         caselist_state.run_id += 1;
-        let mut results = self.run(caselist_state, caselist.as_slice(), fail_counter.clone())?;
+        let mut results = self.run(
+            caselist_state,
+            caselist.as_slice(),
+            Some(fail_counter.clone()),
+        )?;
         // If we made no more progress on the whole caselist,
         // then dEQP doesn't know about some of our tests and they'll report Missing.
         if results.is_empty() {
@@ -649,11 +657,8 @@ pub trait TestCommand: Send + Sync {
             );
         }
 
-        if let Some(counter) = &fail_counter {
-            // If we have too many unexpected fails, bail out now
-            if counter.max_reached() {
-                return Ok(results);
-            }
+        if fail_counter.max_reached() {
+            return Ok(results);
         }
 
         // If any results came back with an unexpected failure, run the caselist again
@@ -675,7 +680,7 @@ pub trait TestCommand: Send + Sync {
         &self,
         tests: Vec<TestCase>,
         caselist_id: u32,
-        total_failures: Arc<AtomicUsize>,
+        fail_counter: FailCounter,
     ) -> Result<Vec<RunnerResult>> {
         let mut caselist_results: Vec<RunnerResult> = Vec::new();
         let mut remaining_tests = Vec::new();
@@ -703,12 +708,6 @@ pub trait TestCommand: Send + Sync {
             caselist_id,
             run_id: 0,
         };
-
-        let fail_counter = self.config().max_fails.map(|max| FailCounter {
-            counter: Arc::clone(&total_failures),
-            baseline: self.config().baseline.clone(),
-            max_fails: max,
-        });
 
         while !remaining_tests.is_empty() {
             let results = self.run_caselist_and_flake_detect(
@@ -738,12 +737,8 @@ pub trait TestCommand: Send + Sync {
                         caselist_results.push(result);
                     }
 
-                    if let Some(counter) = &fail_counter {
-                        // Do not run the next tests if the maximum of failures has been reached and
-                        // return the caselist_results as is.
-                        if counter.max_reached() {
-                            break;
-                        }
+                    if fail_counter.max_reached() {
+                        break;
                     }
                 }
                 Err(e) => {
@@ -1006,7 +1001,13 @@ pub fn parallel_test(
     test_groups: Vec<(&dyn TestCommand, Vec<TestCase>)>,
 ) -> Result<RunnerResults> {
     let test_count = test_groups.iter().map(|x| x.1.len() as u32).sum();
-    let failures = Arc::new(AtomicUsize::new(0));
+
+    let (test_command, _) = test_groups.get(0).unwrap();
+    let fail_counter = FailCounter {
+        counter: Arc::new(AtomicUsize::new(0)),
+        baseline: &test_command.config().baseline,
+        max_fails: test_command.config().max_fails,
+    };
 
     let mut run_results = RunnerResults::new();
 
@@ -1027,6 +1028,9 @@ pub fn parallel_test(
 
         test_iter
             .try_for_each_with(sender, |sender, item| {
+                if fail_counter.max_reached() {
+                    return Ok(());
+                }
                 let (i, (command, tests)) = item;
                 let ret = command.process_caselist(tests, i as u32, fail_counter.clone());
                 sender.send(ret)
