@@ -1023,12 +1023,13 @@ pub fn parallel_test(
 
         // Rayon parallel iterator takes our vector and runs it on its thread
         // pool.
-        test_groups
-            .into_iter()
-            .enumerate()
-            .par_bridge()
-            .try_for_each_with(sender, |sender, (i, (deqp, tests))| {
-                sender.send(deqp.process_caselist(tests, i as u32, Arc::clone(&failures)))
+        let test_iter = test_groups.into_iter().enumerate().par_bridge();
+
+        test_iter
+            .try_for_each_with(sender, |sender, item| {
+                let (i, (command, tests)) = item;
+                let ret = command.process_caselist(tests, i as u32, fail_counter.clone());
+                sender.send(ret)
             })
             .unwrap();
 
