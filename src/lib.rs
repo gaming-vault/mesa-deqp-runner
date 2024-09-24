@@ -365,10 +365,20 @@ impl FailCounter<'_> {
     }
 
     pub fn add_test_result(&self, status: TestStatus, name: &str) {
-        if !RunnerStatus::from_deqp(status)
-            .with_baseline(self.baseline.get(name).map(|x| x.status))
-            .is_success()
-        {
+        // Simply convert the TestStatus to RunnerStatus
+        let mut zstatus = RunnerStatus::from_deqp(status);
+
+        // If this test is expected to fail, revise its status
+        if let Some(xfail) = self.baseline.get(name) {
+            zstatus = zstatus.with_baseline(Some(xfail.status));
+            debug!(
+                "Found in baseline: {} {} -> {} ",
+                xfail.test, xfail.status, zstatus
+            );
+        }
+
+        if zstatus.include_in_max_fails() {
+            debug!("Adding to max fail count: {} {}", name, zstatus);
             self.counter.fetch_add(1, Ordering::Relaxed);
         }
     }

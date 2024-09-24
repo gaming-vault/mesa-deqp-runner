@@ -95,6 +95,22 @@ impl RunnerStatus {
         }
     }
 
+    pub fn include_in_max_fails(&self) -> bool {
+        match self {
+            RunnerStatus::Pass
+            | RunnerStatus::Skip
+            | RunnerStatus::Warn
+            | RunnerStatus::Flake
+            | RunnerStatus::KnownFlake
+            | RunnerStatus::UnexpectedImprovement(_)
+            | RunnerStatus::ExpectedFail => false,
+            RunnerStatus::Fail
+            | RunnerStatus::Crash
+            | RunnerStatus::Missing
+            | RunnerStatus::Timeout => true,
+        }
+    }
+
     pub fn should_save_logs(&self, save_xfail_logs: bool) -> bool {
         !self.is_success()
             || *self == RunnerStatus::Flake
