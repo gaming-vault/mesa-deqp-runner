@@ -1,6 +1,7 @@
 use super::*;
 use ::deqp_runner::{RunnerStatus, TestStatus};
 use anyhow::{Context, Result};
+use piglit_runner::PiglitMock;
 use std::borrow::Borrow;
 use std::fs::File;
 use std::io::{BufReader, Cursor};
@@ -261,6 +262,7 @@ fn result_status<S: AsRef<str>>(results: &RunnerResults, test: S) -> RunnerStatu
 struct DeqpSuite {
     deqps: Vec<DeqpMock>,
     includes: Vec<String>,
+    piglits: Vec<PiglitMock>,
 }
 
 fn write_file_list_toml<W: Write, P: AsRef<Path>>(
@@ -344,9 +346,17 @@ impl DeqpSuite {
                 if let Some(name) = &deqp.name {
                     writeln!(toml, r#"name = {:?}"#, name)?;
                 }
-
-                writeln!(toml)?;
             }
+
+            for piglit in &self.piglits {
+                writeln!(toml, "[[piglit]]")?;
+                writeln!(toml, r#"piglit_folder = {:?}"#, piglit.piglit_dir)?;
+                writeln!(toml, "profile = \"test_profile\"")?;
+                if !piglit.prefix.is_empty() {
+                    writeln!(toml, r#"prefix = "{}""#, piglit.prefix)?;
+                }
+            }
+            writeln!(toml)?;
             Ok(())
         }()
         .context("writing toml file")?;
@@ -380,6 +390,11 @@ impl DeqpSuite {
 
     pub fn with_deqp(&mut self, deqp: DeqpMock) -> &mut DeqpSuite {
         self.deqps.push(deqp);
+        self
+    }
+
+    pub fn with_piglit(&mut self, piglit: PiglitMock) -> &mut DeqpSuite {
+        self.piglits.push(piglit);
         self
     }
 
@@ -1217,6 +1232,30 @@ fn suite_missing() {
     assert_eq!(
         results.get("variant-dEQP-GLES2.test.m.1").unwrap().status,
         RunnerStatus::Missing
+    );
+}
+
+#[test]
+fn suite_with_deqp_and_piglit_prefix_test() {
+    let mut deqp0 = DeqpMock::new();
+    deqp0.with_cases(vec!["dEQP-GLES2.test.p.1"]);
+    let mut piglit0 = PiglitMock::new();
+    piglit0.with_tests("piglit@pass");
+    piglit0.with_prefix("variant-");
+
+    let results = DeqpSuite::new()
+        .with_deqp(deqp0)
+        .with_piglit(piglit0)
+        .run()
+        .unwrap();
+    assert_eq!(
+        results
+            .results
+            .unwrap()
+            .get("variant-piglit@pass")
+            .unwrap()
+            .status,
+        RunnerStatus::Pass
     );
 }
 

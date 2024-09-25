@@ -4,11 +4,13 @@ use std::process::{Command, Stdio};
 
 /// Builder for a mocked piglit-runner invocation
 #[derive(Default)]
-struct PiglitMock {
-    baselines: Vec<tempfile::TempPath>,
-    skips: Vec<tempfile::TempPath>,
-    flakes: Vec<tempfile::TempPath>,
-    runner_args: Vec<String>,
+pub struct PiglitMock {
+    pub baselines: Vec<tempfile::TempPath>,
+    pub skips: Vec<tempfile::TempPath>,
+    pub flakes: Vec<tempfile::TempPath>,
+    pub runner_args: Vec<String>,
+    pub piglit_dir: PathBuf,
+    pub prefix: String,
 }
 
 pub fn temp_piglit<S: AsRef<str>>(runner: &str, tests: Vec<S>) -> Result<tempfile::TempDir> {
@@ -110,6 +112,20 @@ impl PiglitMock {
 
     pub fn with_runner_arg(&mut self, arg: &str) -> &mut PiglitMock {
         self.runner_args.push(arg.into());
+        self
+    }
+
+    pub fn with_tests<S: AsRef<str>>(&mut self, tests: S) -> &mut PiglitMock {
+        let piglit_runner = env!("CARGO_BIN_EXE_piglit-runner");
+        let piglit_dir = temp_piglit(piglit_runner, vec![tests])
+            .context("creating temporary piglit profile")
+            .unwrap();
+        self.piglit_dir = piglit_dir.into_path();
+        self
+    }
+
+    pub fn with_prefix(&mut self, prefix: &str) -> &mut PiglitMock {
+        self.prefix = prefix.to_owned();
         self
     }
 }
