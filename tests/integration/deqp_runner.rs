@@ -550,6 +550,32 @@ fn unexpected_improvement_with_max_fails() {
 }
 
 #[test]
+fn known_flakes_with_max_fails() {
+    let mut tests = Vec::new();
+
+    let total_tests = 100;
+    for i in 0..total_tests {
+        tests.push(format!("dEQP-GLES2.test.flaky.{}", i));
+    }
+
+    let parallel_jobs = 4;
+    let results = DeqpMock::new()
+        .with_cases(&tests)
+        .with_max_fails(3)
+        .with_j(parallel_jobs)
+        .with_tests_per_group(10)
+        .with_flakes("dEQP-GLES2.test.flaky.*\n")
+        .run()
+        .unwrap()
+        .results
+        .unwrap();
+
+    // Known flakes won't stop execution because they aren't included in max_fails
+    // Some will still pass so just count the total results
+    assert_eq!(results.result_counts.total, total_tests);
+}
+
+#[test]
 fn expectations_minimal_args() {
     let mut tests = Vec::new();
     for i in 0..15 {

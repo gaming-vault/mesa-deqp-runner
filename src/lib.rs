@@ -353,6 +353,7 @@ pub struct FailCounter<'a> {
     pub counter: Arc<AtomicUsize>,
     pub max_fails: Option<usize>,
     pub baseline: &'a RunnerResults,
+    pub flakes: &'a regex::RegexSet,
 }
 
 impl FailCounter<'_> {
@@ -375,6 +376,12 @@ impl FailCounter<'_> {
                 "Found in baseline: {} {} -> {} ",
                 xfail.test, xfail.status, zstatus
             );
+        }
+
+        //If this test is a known flake, revise its status
+        if self.flakes.is_match(name) {
+            zstatus = RunnerStatus::KnownFlake;
+            debug!("Found in known_flakes: {} -> {} ", &name, zstatus);
         }
 
         if zstatus.include_in_max_fails() {
@@ -1016,6 +1023,7 @@ pub fn parallel_test(
     let fail_counter = FailCounter {
         counter: Arc::new(AtomicUsize::new(0)),
         baseline: &test_command.config().baseline,
+        flakes: &test_command.config().flakes,
         max_fails: test_command.config().max_fails,
     };
 
