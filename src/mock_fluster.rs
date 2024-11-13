@@ -80,7 +80,7 @@ CODEC
 }
 
 fn fluster_result(decoder: &str, test: &str, result: FlusterResult) {
-    println!("[Test_Suite] ({decoder}) {test}     ... {result}");
+    println!("[Test_Suite  ] ({decoder}) {test}     ... {result}");
 }
 
 pub fn mock_fluster(mock: &MockFluster) -> Result<()> {
