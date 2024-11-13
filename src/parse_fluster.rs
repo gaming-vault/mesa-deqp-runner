@@ -36,9 +36,8 @@ impl ResultParser for FlusterResultParser {
     }
 
     fn parse_line(&mut self, line: &str) -> Result<Option<ParserState>> {
-        let test_result_re = Regex::new(
-            r"^\[[^ ]*\] \((?P<decoder>[^ ]*)\) (?P<test>[^ ]*) *\.\.\. (?P<result>.*)$",
-        )?;
+        let test_result_re =
+            Regex::new(r"^\[.*\] \((?P<decoder>[^ ]*)\) (?P<test>[^ ]*) *\.\.\. (?P<result>.*)$")?;
 
         if let Some(cap) = test_result_re.captures(line) {
             return Ok(Some(ParserState::FullTest(
