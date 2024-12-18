@@ -434,19 +434,16 @@ impl RunnerResults {
 
         let mut testcases = Vec::new();
         for result in self.sorted_results().iter().take(limit) {
+            let time = Duration::from_std(std::time::Duration::from_secs_f32(result.duration))
+                .unwrap_or(Duration::seconds(0));
             let tc = if !result.status.is_success() {
                 let message = options.template.replace("{{testcase}}", &result.test);
 
                 let type_ = format!("{}", result.status);
 
-                junit_report::TestCase::failure(
-                    &result.test,
-                    Duration::seconds(0),
-                    &type_,
-                    &message,
-                )
+                junit_report::TestCase::failure(&result.test, time, &type_, &message)
             } else {
-                junit_report::TestCase::success(&result.test, Duration::seconds(0))
+                junit_report::TestCase::success(&result.test, time)
             };
             testcases.push(tc);
         }
