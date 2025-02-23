@@ -27,16 +27,27 @@ impl TestStatus {
     }
 }
 
-pub struct DeqpResultParser;
+#[derive(Default)]
+pub struct DeqpResultParser {
+    inside_not_supported_reason: bool,
+}
 
 impl ResultParser for DeqpResultParser {
     fn parse_line(&mut self, line: &str) -> Result<Option<ParserState>> {
         lazy_static! {
             static ref TEST_RE: Regex = Regex::new("Test case '(.*)'..").unwrap();
             static ref STATUS_RE: Regex = Regex::new("^  (\\S*) \\(.*\\)").unwrap();
+            static ref REASON_END_RE: Regex = Regex::new(" at .*:[0-9]+\\)").unwrap();
         }
 
-        if let Some(cap) = TEST_RE.captures(line) {
+        if self.inside_not_supported_reason {
+            if REASON_END_RE.is_match(line) {
+                self.inside_not_supported_reason = false;
+                Ok(Some(ParserState::EndTest(TestStatus::Skip)))
+            } else {
+                Ok(None)
+            }
+        } else if let Some(cap) = TEST_RE.captures(line) {
             let name = cap[1].to_string();
             Ok(Some(ParserState::BeginTest(name)))
         } else if let Some(cap) = STATUS_RE.captures(line) {
@@ -49,6 +60,9 @@ impl ResultParser for DeqpResultParser {
 
             let status = TestStatus::from_deqp_str(&cap[1])?;
             Ok(Some(ParserState::EndTest(status)))
+        } else if line.starts_with("  NotSupported (") {
+            self.inside_not_supported_reason = true;
+            Ok(None)
         } else {
             Ok(None)
         }
@@ -62,7 +76,7 @@ mod tests {
     use std::time::Duration;
 
     fn parse_deqp_results(output: &mut &[u8]) -> Result<CaselistResult> {
-        let parser = DeqpResultParser {};
+        let parser = DeqpResultParser::default();
         parser.parse(output, None)
     }
 
@@ -247,6 +261,23 @@ Test case 'dEQP-VK.api.buffer_memory_requirements.create_sparse_binding_sparse_r
   Info (Create buffer with VK_BUFFER_CREATE_SPARSE_RESIDENCY_BIT not supported by device at vktApiBufferMemoryRequirementsTests.cpp:359)
   Info (Create buffer with VK_BUFFER_CREATE_SPARSE_ALIASED_BIT not supported by device at vktApiBufferMemoryRequirementsTests.cpp:365)
   NotSupported (One or more create buffer flags not supported by device at vktApiBufferMemoryRequirementsTests.cpp:377)"#;
+
+        let caselist_results = parse_deqp_results(&mut output.as_bytes())?;
+        let results = caselist_results.results;
+        assert_eq!(results[0].status, TestStatus::Skip);
+
+        Ok(())
+    }
+
+    #[test]
+    fn parse_vk_multiline_reason_for_not_supported() -> Result<()> {
+        let output = r#"
+Test case 'dEQP-VK.test'..
+  NotSupported (A multiline explanation
+        about why
+        a test is not
+        supported
+ at file.cpp:1234)"#;
 
         let caselist_results = parse_deqp_results(&mut output.as_bytes())?;
         let results = caselist_results.results;

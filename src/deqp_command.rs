@@ -470,7 +470,7 @@ impl TestCommand for DeqpCommand {
         timer: Option<Timer>,
         fail_counter: Option<FailCounter>,
     ) -> Result<CaselistResult> {
-        let parser = DeqpResultParser {};
+        let parser = DeqpResultParser::default();
         parser.parse_with_timer(stdout, timer, fail_counter)
     }
 
