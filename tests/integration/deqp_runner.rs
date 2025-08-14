@@ -1636,3 +1636,75 @@ fn fraction_scales_group_size() {
     assert!(results.stdout.contains("3-test groups")); // 2.5 tests per thread, rounded up
     assert_eq!(Some(0), results.status.code());
 }
+
+#[test]
+fn tests_per_group_vk_fallback() {
+    // Test that VK tests use the VK fallback (5000) when no tests_per_group is specified
+    let mut deqp = DeqpMock::new();
+    let mut tests = Vec::new();
+
+    // Create 10000 VK tests to see the grouping effect
+    for i in 0..10000 {
+        tests.push(format!("dEQP-VK.test.p.{}", i));
+    }
+
+    deqp.with_cases(tests);
+    deqp.with_j(1);
+    // Note: NOT setting tests_per_group, so it should use VK fallback (5000)
+
+    let results = deqp.run().unwrap();
+
+    println!("{}", results.stdout);
+
+    // VK fallback should use 5000-test groups
+    assert!(results.stdout.contains("5000-test groups"));
+    assert_eq!(Some(0), results.status.code());
+}
+
+#[test]
+fn tests_per_group_non_vk_fallback() {
+    // Test that non-VK tests use the non-VK fallback (500) when no tests_per_group is specified
+    let mut deqp = DeqpMock::new();
+    let mut tests = Vec::new();
+
+    // Create 1000 GLES tests to see the grouping effect
+    for i in 0..1000 {
+        tests.push(format!("dEQP-GLES2.test.p.{}", i));
+    }
+
+    deqp.with_cases(tests);
+    deqp.with_j(1);
+    // Note: NOT setting tests_per_group, so it should use non-VK fallback (500)
+
+    let results = deqp.run().unwrap();
+
+    println!("{}", results.stdout);
+
+    // Non-VK fallback should use 500-test groups
+    assert!(results.stdout.contains("500-test groups"));
+    assert_eq!(Some(0), results.status.code());
+}
+
+#[test]
+fn tests_per_group_user_value_overrides_fallback() {
+    // Test that explicitly provided tests_per_group overrides fallback for both VK and non-VK
+    let mut deqp = DeqpMock::new();
+    let mut tests = Vec::new();
+
+    // Create 1000 VK tests
+    for i in 0..1000 {
+        tests.push(format!("dEQP-VK.test.p.{}", i));
+    }
+
+    deqp.with_cases(tests);
+    deqp.with_j(1);
+    deqp.with_tests_per_group(100); // Explicitly set to 100, should override VK fallback
+
+    let results = deqp.run().unwrap();
+
+    println!("{}", results.stdout);
+
+    // User-provided value should override fallback
+    assert!(results.stdout.contains("100-test groups"));
+    assert_eq!(Some(0), results.status.code());
+}

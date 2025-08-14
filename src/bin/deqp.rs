@@ -239,6 +239,20 @@ impl DeqpTomlConfig {
         })
     }
 
+    fn resolve_tests_per_group(user_provided: Option<usize>, deqp_version: &str) -> usize {
+        user_provided.unwrap_or_else(|| {
+            // dEQP-VK's test enumeration is inefficient, which forces us to use larger
+            // test groups to run efficiently. We choose 5000 for dEQP-VK to mitigate
+            // enumeration overhead; otherwise we prefer smaller groups to better balance
+            // cores and give users faster early feedback when a run starts.
+            if deqp_version == "dEQP-VK" {
+                5000
+            } else {
+                500
+            }
+        })
+    }
+
     fn test_groups<'d>(
         &self,
         deqp: &'d DeqpCommand,
@@ -269,20 +283,19 @@ impl DeqpTomlConfig {
             .map(TestCase::Named)
             .collect::<Vec<TestCase>>();
 
-        if !test_names.is_empty() {
-            // Look at the testcases in the caselist to decide how to probe the
-            // renderer.  Note that we do some inference, because the caselist
-            // might not contain dEQP-GLESn.info.renderer or whatever in it.
-            //
-            // The alternative would be to use the testcase binary to infer, but
-            // then we don't know if we should be printing
-            // KHR-GLES32.info.renderer or KHR-GL33.info.renderer or whatever.
-            let deqp_version = test_names[0]
-                .name()
-                .split('.')
-                .next()
-                .context("finding dEQP case prefix")?;
+        // Look at the testcases in the caselist to decide how to probe the
+        // renderer.  Note that we do some inference, because the caselist
+        // might not contain dEQP-GLESn.info.renderer or whatever in it.
+        //
+        // The alternative would be to use the testcase binary to infer, but
+        // then we don't know if we should be printing
+        // KHR-GLES32.info.renderer or KHR-GL33.info.renderer or whatever.
+        let deqp_version = test_names
+            .first()
+            .and_then(|t| t.name().split('.').next())
+            .context("finding dEQP case prefix")?;
 
+        if !test_names.is_empty() {
             match deqp_version {
                 "dEQP-VK" => {
                     if !deqp.qpa_vk_device_name_check(&self.deqp_config.renderer_check)? {
@@ -390,9 +403,13 @@ impl DeqpTomlConfig {
             };
         }
 
+        // Apply fallback for tests_per_group if user didn't provide it
+        let tests_per_group =
+            Self::resolve_tests_per_group(self.deqp_config.tests_per_group, deqp_version);
+
         let groups = deqp.split_tests_to_groups(
             test_names,
-            self.deqp_config.tests_per_group.unwrap_or(500),
+            tests_per_group,
             self.deqp_config.min_tests_per_group,
             &self.sub_config,
             &include_filters,
