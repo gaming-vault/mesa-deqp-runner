@@ -103,20 +103,15 @@ pub struct Suite {
     deqp_global: DeqpRunnerGlobalOptions,
 }
 
-fn default_deqp_tests_per_group() -> usize {
-    500
-}
-
 // CLI/toml options for a dEQP run
 #[derive(Debug, Deserialize, StructOpt)]
 struct DeqpRunConfig {
     #[structopt(
         long,
-        default_value = "500",
         help = "Starting number of tests to include in each deqp invocation (mitigates deqp startup overhead)"
     )]
-    #[serde(default = "default_deqp_tests_per_group")]
-    tests_per_group: usize,
+    #[serde(default)]
+    tests_per_group: Option<usize>,
 
     // The runner  corehas clever code I inherited from the parallel-deqp-runner
     // project to, near the end of the list of test of tests to shard out, make
@@ -249,9 +244,11 @@ impl DeqpTomlConfig {
         deqp: &'d DeqpCommand,
         filters: &[String],
     ) -> Result<Vec<(&'d dyn TestCommand, Vec<TestCase>)>> {
-        if self.deqp_config.tests_per_group < 1 {
-            eprintln!("tests_per_group must be >= 1.");
-            std::process::exit(1);
+        if let Some(tests_per_group) = self.deqp_config.tests_per_group {
+            if tests_per_group < 1 {
+                eprintln!("tests_per_group must be >= 1.");
+                std::process::exit(1);
+            }
         }
 
         let rayon_threads = rayon::current_num_threads();
@@ -395,7 +392,7 @@ impl DeqpTomlConfig {
 
         let groups = deqp.split_tests_to_groups(
             test_names,
-            self.deqp_config.tests_per_group,
+            self.deqp_config.tests_per_group.unwrap_or(500),
             self.deqp_config.min_tests_per_group,
             &self.sub_config,
             &include_filters,
