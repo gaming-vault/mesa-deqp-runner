@@ -1,3 +1,7 @@
+// Don't clippy complain about features that aren't in our MSRV (1.66 in CI testing)
+#![allow(unknown_lints)]
+#![allow(clippy::manual_is_multiple_of)]
+
 use anyhow::{Context, Result};
 use deqp_runner::cl_cts_command::{ClCtsCommand, ClCtsTomlConfig};
 use deqp_runner::deqp_command::DeqpCommand;

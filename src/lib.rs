@@ -24,6 +24,10 @@
 //!     `bin/testsuite.rs` command, passing in testsuite.rs's built binary path
 //!     as the testsuite to call with the Mock subcommand.
 
+// Don't clippy complain about features that aren't in our MSRV (1.66 in CI testing)
+#![allow(unknown_lints)]
+#![allow(clippy::manual_div_ceil)]
+
 #[macro_use]
 extern crate lazy_static;
 pub mod cl_cts_command;

@@ -39,7 +39,7 @@ test:
     - if: *fork
     - if: *merge-request
   stage: build
-  image: "rust:1.72.0-buster"
+  image: "rust:1.90.0-trixie"
   script:
     # Make sure PACKAGE_VERSION gets bumped with Cargo.toml.
     - grep -q "version = .$PACKAGE_VERSION" Cargo.toml
