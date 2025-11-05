@@ -1167,7 +1167,7 @@ pub fn process_results(
     results.write_failures(&mut File::create(output_dir.join("failures.csv"))?)?;
 
     results.print_summary(if summary_limit == 0 {
-        std::usize::MAX
+        usize::MAX
     } else {
         summary_limit
     });

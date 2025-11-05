@@ -427,7 +427,7 @@ impl RunnerResults {
     ) -> Result<()> {
         use junit_report::*;
         let limit = if options.limit == 0 {
-            std::usize::MAX
+            usize::MAX
         } else {
             options.limit
         };
