@@ -13,7 +13,7 @@ use regex::{Regex, RegexSet};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
-use std::io::{BufRead, BufReader};
+use std::io::BufRead;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
@@ -133,25 +133,20 @@ impl FlusterCommand {
         let codec_re = Regex::new(r"^(?P<codec>[^ ]*)$")?;
         let mut decoders = HashMap::new();
         let mut command = Command::new(bin);
-        let child = command
+        let output = command
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .stdin(Stdio::null())
             .args(extra_args)
             .arg("list")
-            .spawn()
+            .output()
             .context("Running fluster.py list")?;
-
-        let result_lines: Vec<String> =
-            BufReader::new(child.stdout.context("Cannot get command stdout")?)
-                .lines()
-                .flatten()
-                .collect();
 
         let mut found = false;
         let mut current_codec = None;
 
-        for line in &result_lines {
+        for line in output.stdout.lines() {
+            let line = line.context("Reading fluster.py list output")?;
             if line == "List of available decoders:" {
                 found = true;
                 continue;
@@ -161,10 +156,10 @@ impl FlusterCommand {
                 continue;
             }
 
-            if let Some(cap) = codec_re.captures(line) {
+            if let Some(cap) = codec_re.captures(&line) {
                 current_codec = Some(cap["codec"].to_string());
             }
-            if let Some(cap) = decoder_re.captures(line) {
+            if let Some(cap) = decoder_re.captures(&line) {
                 decoders
                     .entry(current_codec.as_ref().context("Parsing decoders")?.clone())
                     .or_insert(vec![])
