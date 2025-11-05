@@ -559,7 +559,7 @@ pub trait TestCommand: Send + Sync {
 
         let stderr: Vec<String> = BufReader::new(child.stderr().context("opening stderr")?)
             .lines()
-            .flatten()
+            .map_while(Result::ok)
             .collect();
 
         for line in &stderr {
