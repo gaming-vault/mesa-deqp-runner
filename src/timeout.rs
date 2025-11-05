@@ -50,7 +50,7 @@ impl TimeoutChild {
     const TOKEN_STDOUT: usize = 0;
     const TOKEN_STDERR: usize = 1;
 
-    pub fn stdout(&mut self) -> Option<TimeoutChildStdout> {
+    pub fn stdout(&mut self) -> Option<TimeoutChildStdout<'_>> {
         if self.stdout.is_some() {
             Some(TimeoutChildStdout { child: self })
         } else {
@@ -58,7 +58,7 @@ impl TimeoutChild {
         }
     }
 
-    pub fn stderr(&mut self) -> Option<TimeoutChildStderr> {
+    pub fn stderr(&mut self) -> Option<TimeoutChildStderr<'_>> {
         if self.stderr.is_some() {
             Some(TimeoutChildStderr { child: self })
         } else {
