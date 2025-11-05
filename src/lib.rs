@@ -1019,7 +1019,7 @@ pub fn parallel_test(
 ) -> Result<RunnerResults> {
     let test_count = test_groups.iter().map(|x| x.1.len() as u32).sum();
 
-    let (test_command, _) = test_groups.get(0).unwrap();
+    let (test_command, _) = test_groups.first().unwrap();
     let fail_counter = FailCounter {
         counter: Arc::new(AtomicUsize::new(0)),
         baseline: &test_command.config().baseline,
