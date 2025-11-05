@@ -8,6 +8,7 @@ repository = "https://gitlab.freedesktop.org/mesa/deqp-runner"
 license = "MIT"
 keywords = ["graphics", "deqp"]
 categories = ["command-line-utilities", "concurrency", "development-tools::testing"]
+rust-version = "1.66"
 
 [lib]
 name = "deqp_runner"
