@@ -112,7 +112,7 @@ process_isolation = true
 
 # And even fluster
 [[fluster]]
-fluster = "/opt/fluster/fluster.py"
+bin = "/opt/fluster/fluster.py"
 decoders = ["GStreamer-VP8-VAAPI-Gst1.0", "GStreamer-VP9-VAAPI-Gst1.0"]
 baseline = "/home/anholt/src/mesa/src/amd/ci/radeonsi-raven-vp9-fluster-fails.txt"
 skips = ["/home/anholt/src/mesa/.gitlab-ci/all-skips.txt", "/home/anholt/src/mesa/src/amd/ci/radeonsi-raven-vp8-fluster-skips.txt"]
