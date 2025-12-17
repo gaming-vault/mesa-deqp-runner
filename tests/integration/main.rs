@@ -51,7 +51,7 @@ impl RunnerCommandResult {
         let expectations_json_path = output_dir_path.to_owned().join("expectations.json");
         let expectations = std::fs::File::open(&expectations_json_path)
             .with_context(|| format!("opening {:?}", &expectations_json_path))
-            .and_then(|mut f| Expectations::from_json(&mut f).context("reading expectations.json"));
+            .and_then(|mut f| Expectations::from_json(&f).context("reading expectations.json"));
 
         // Debug knob, flip it to save the output dirs so you can look into why things failed.
         if false {

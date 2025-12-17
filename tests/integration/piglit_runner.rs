@@ -97,11 +97,7 @@ impl PiglitMock {
             .wait_with_output()
             .context("waiting for deqp-runner")?;
 
-        Ok(RunnerCommandResult::from_output(
-            &child,
-            &output,
-            vec![output_dir, piglit_dir],
-        )?)
+        RunnerCommandResult::from_output(child, &output, vec![output_dir, piglit_dir])
     }
 
     pub fn with_baseline<S: AsRef<str>>(&mut self, data: S) -> &mut PiglitMock {

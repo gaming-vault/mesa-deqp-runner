@@ -154,11 +154,7 @@ impl DeqpMock {
             .wait_with_output()
             .context("waiting for deqp-runner")?;
 
-        Ok(RunnerCommandResult::from_output(
-            &child,
-            &output,
-            vec![output_dir],
-        )?)
+        RunnerCommandResult::from_output(child, &output, vec![output_dir])
     }
 
     pub fn with_cases<S, I>(&mut self, lines: I) -> &mut DeqpMock
@@ -392,11 +388,7 @@ impl DeqpSuite {
             .wait_with_output()
             .context("waiting for deqp-runner")?;
 
-        Ok(RunnerCommandResult::from_output(
-            &child,
-            &output,
-            vec![output_dir],
-        )?)
+        RunnerCommandResult::from_output(child, &output, vec![output_dir])
     }
 
     pub fn with_deqp(&mut self, deqp: DeqpMock) -> &mut DeqpSuite {

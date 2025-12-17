@@ -66,11 +66,7 @@ impl GTestMock {
             .wait_with_output()
             .context("waiting for gtest-runner")?;
 
-        Ok(RunnerCommandResult::from_output(
-            &child,
-            &output,
-            vec![output_dir],
-        )?)
+        RunnerCommandResult::from_output(child, &output, vec![output_dir])
     }
 
     pub fn with_baseline<S: AsRef<str>>(&mut self, data: S) -> &mut GTestMock {
