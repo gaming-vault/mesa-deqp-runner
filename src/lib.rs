@@ -517,6 +517,8 @@ pub trait TestCommand: Send + Sync {
         caselist: &Caselist,
         fail_counter: Option<FailCounter>,
     ) -> Result<Vec<RunnerResult>> {
+        debug!("Begin caselist {}", caselist);
+
         let mut command = self.prepare(caselist)?;
         let command_line = format!("{:?}", command);
 
@@ -633,6 +635,8 @@ pub trait TestCommand: Send + Sync {
         }
 
         self.clean(caselist, &runner_results)?;
+
+        debug!("End caselist {}", caselist);
 
         Ok(runner_results)
     }
@@ -903,6 +907,22 @@ impl Caselist {
             format!("{test}.c{}.r{}.{suffix}", self.caselist_id, self.run_id)
         } else {
             format!("c{}.r{}.{}", self.caselist_id, self.run_id, suffix)
+        }
+    }
+}
+
+impl std::fmt::Display for Caselist {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.tests.len() == 1 {
+            write!(
+                f,
+                "{}.c{}.r{}",
+                self.tests[0].name(),
+                self.caselist_id,
+                self.run_id
+            )
+        } else {
+            write!(f, "c{}.r{}", self.caselist_id, self.run_id)
         }
     }
 }

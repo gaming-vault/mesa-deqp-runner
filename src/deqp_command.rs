@@ -404,11 +404,6 @@ impl TestCommand for DeqpCommand {
             args.push(format!("--deqp-vk-device-id={dev_id}"));
         }
 
-        debug!(
-            "Begin caselist c{}.r{}",
-            caselist.caselist_id, caselist.run_id
-        );
-
         let mut command = Command::new(&self.deqp);
         command
             .current_dir(self.deqp.parent().unwrap_or_else(|| Path::new("/")))
@@ -448,11 +443,6 @@ impl TestCommand for DeqpCommand {
         {
             error!("{:?}", e);
         };
-
-        debug!(
-            "End caselist c{}.r{}",
-            caselist.caselist_id, caselist.run_id
-        );
 
         Ok(())
     }

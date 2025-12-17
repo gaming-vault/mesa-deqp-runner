@@ -123,7 +123,6 @@ impl TestCommand for SkqpCommand {
             ])
             .envs(self.config.env.iter());
 
-        debug!("Begin test {}", test);
         Ok(command)
     }
 
@@ -143,7 +142,6 @@ impl TestCommand for SkqpCommand {
             }
         }
 
-        debug!("End test {}", test);
         Ok(())
     }
 

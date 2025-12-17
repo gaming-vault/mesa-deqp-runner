@@ -6,13 +6,12 @@ use crate::parse_igt::{
 };
 use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::{
-    runner_results::*, Caselist, FailCounter, SingleBinaryTestCommand, SingleTestCommand,
-    SubRunConfig, TestConfiguration,
+    Caselist, FailCounter, SingleBinaryTestCommand, SingleTestCommand, SubRunConfig,
+    TestConfiguration,
 };
 use crate::{CaselistResult, TestResult, TestStatus};
 use crate::{TestCase, TestCommand};
 use anyhow::{Context, Result};
-use log::*;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -122,14 +121,7 @@ impl TestCommand for IgtCommand {
             .args(&test.args)
             .envs(self.config.env.iter());
 
-        debug!("Begin test {}", test.name);
         Ok(command)
-    }
-
-    fn clean(&self, caselist: &Caselist, _results: &[RunnerResult]) -> Result<()> {
-        let test = self.current_test(caselist);
-        debug!("End test {}", test.name);
-        Ok(())
     }
 
     fn handle_exit_status(&self, code: Option<i32>, some_result: Option<&mut TestResult>) {

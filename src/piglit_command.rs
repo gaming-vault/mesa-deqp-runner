@@ -3,12 +3,9 @@
 use crate::parse::ResultParser;
 use crate::parse_piglit::{parse_piglit_xml_testlist, read_profile_file, PiglitResultParser};
 use crate::timeout::{TimeoutChildStdout, Timer};
-use crate::{
-    runner_results::*, runner_thread_index, Caselist, FailCounter, SubRunConfig, TestConfiguration,
-};
+use crate::{runner_thread_index, Caselist, FailCounter, SubRunConfig, TestConfiguration};
 use crate::{CaselistResult, SingleBinaryTestCommand, SingleTestCommand, TestCase, TestCommand};
 use anyhow::{Context, Result};
-use log::*;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -93,14 +90,7 @@ impl TestCommand for PiglitCommand {
             .env("PIGLIT_SOURCE_DIR", &self.piglit_folder)
             .envs(self.config.env.iter());
 
-        debug!("Begin test {}", test.name);
         Ok(command)
-    }
-
-    fn clean(&self, caselist: &Caselist, _results: &[RunnerResult]) -> Result<()> {
-        let test = self.current_test(caselist);
-        debug!("End test {}", test.name);
-        Ok(())
     }
 
     fn parse_results(

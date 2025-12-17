@@ -2,12 +2,10 @@ use crate::parse::ResultParser;
 use crate::parse_cl_cts::ClCtsResultParser;
 use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::{
-    runner_results::*, runner_thread_index, BinaryTest, Caselist, FailCounter, SubRunConfig,
-    TestConfiguration,
+    runner_thread_index, BinaryTest, Caselist, FailCounter, SubRunConfig, TestConfiguration,
 };
 use crate::{CaselistResult, SingleBinaryTestCommand, SingleTestCommand, TestCase, TestCommand};
 use anyhow::{Context, Result};
-use log::*;
 use serde::Deserialize;
 use std::io::prelude::*;
 use std::path::{Path, PathBuf};
@@ -135,14 +133,7 @@ impl TestCommand for ClCtsCommand {
             .env("DEQP_RUNNER_THREAD", runner_thread_index()?.to_string())
             .envs(self.config.env.iter());
 
-        debug!("Begin test {}", test.name);
         Ok(command)
-    }
-
-    fn clean(&self, caselist: &Caselist, _results: &[RunnerResult]) -> Result<()> {
-        let test = self.current_test(caselist);
-        debug!("End test {}", test.name);
-        Ok(())
     }
 
     fn parse_results(
