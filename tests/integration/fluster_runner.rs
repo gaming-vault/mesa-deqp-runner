@@ -11,7 +11,7 @@ struct FlusterMock {
     decoders: Vec<String>,
 }
 
-pub fn temp_fluster(tests: &Vec<String>) -> Result<tempfile::TempDir> {
+pub fn temp_fluster(tests: &[String]) -> Result<tempfile::TempDir> {
     let temp_dir = tempfile::tempdir().context("Creating output dir")?;
 
     let codec = "codec";
