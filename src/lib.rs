@@ -456,13 +456,12 @@ pub trait TestCommand: Send + Sync {
         self.skips().is_match(test)
     }
 
-    fn prepare(&self, caselist_state: &CaselistState, tests: &[&TestCase]) -> Result<Command>;
+    fn prepare(&self, caselist_state: &CaselistState) -> Result<Command>;
 
     /// Invokes the test suite's result parser on stdout.
     fn parse_results(
         &self,
         caselist_state: &CaselistState,
-        tests: &[&TestCase],
         stdout: TimeoutChildStdout,
         timer: Option<Timer>,
         fail_counter: Option<FailCounter>,
@@ -478,7 +477,7 @@ pub trait TestCommand: Send + Sync {
         Ok(())
     }
 
-    fn log_path(&self, caselist_state: &CaselistState, _tests: &[&TestCase]) -> Result<PathBuf> {
+    fn log_path(&self, caselist_state: &CaselistState) -> Result<PathBuf> {
         self.caselist_file_path(caselist_state, "log")
             .context("log path")
     }
@@ -487,7 +486,7 @@ pub trait TestCommand: Send + Sync {
     /// there's a test that collects general implementation details (API
     /// version, extensions) that might be useful for the user to always have,
     /// for sanity-checking that the run tested what they intended.
-    fn should_save_log(&self, _caselist_state: &CaselistState, _tests: &[&TestCase]) -> bool {
+    fn should_save_log(&self, _caselist_state: &CaselistState) -> bool {
         false
     }
 
@@ -496,7 +495,6 @@ pub trait TestCommand: Send + Sync {
     fn clean(
         &self,
         _caselist_state: &CaselistState,
-        _tests: &[&TestCase],
         _results: &[RunnerResult],
     ) -> Result<()> {
         Ok(())
@@ -526,10 +524,9 @@ pub trait TestCommand: Send + Sync {
     fn run(
         &self,
         caselist_state: &CaselistState,
-        tests: &[&TestCase],
         fail_counter: Option<FailCounter>,
     ) -> Result<Vec<RunnerResult>> {
-        let mut command = self.prepare(caselist_state, tests)?;
+        let mut command = self.prepare(caselist_state)?;
         let command_line = format!("{:?}", command);
 
         let timer = Timer::new(self.config().timeout);
@@ -540,7 +537,7 @@ pub trait TestCommand: Send + Sync {
         let stdout = child.stdout().context("opening stdout")?;
 
         let results = self
-            .parse_results(caselist_state, tests, stdout, Some(timer), fail_counter)
+            .parse_results(caselist_state, stdout, Some(timer), fail_counter)
             .context("parsing results");
 
         // The child should have run to completion based on the parser consuming its output,
@@ -580,7 +577,7 @@ pub trait TestCommand: Send + Sync {
         }
 
         let mut runner_results: Vec<RunnerResult> = Vec::new();
-        let mut save_log = self.should_save_log(caselist_state, tests) || results.is_empty();
+        let mut save_log = self.should_save_log(caselist_state) || results.is_empty();
         for result in &mut results {
             result.name = format!("{}{}", self.prefix(), &result.name);
             for subtest in &mut result.subtests {
@@ -617,7 +614,7 @@ pub trait TestCommand: Send + Sync {
         }
 
         if save_log {
-            let log_path = self.log_path(caselist_state, tests)?;
+            let log_path = self.log_path(caselist_state)?;
             let mut file = File::create(log_path).context("opening log file")?;
 
             fn write_output(file: &mut File, name: &str, out: &[String]) -> Result<()> {
@@ -645,7 +642,7 @@ pub trait TestCommand: Send + Sync {
             .context("writing log file")?;
         }
 
-        self.clean(caselist_state, tests, &runner_results)?;
+        self.clean(caselist_state, &runner_results)?;
 
         Ok(runner_results)
     }
@@ -654,20 +651,17 @@ pub trait TestCommand: Send + Sync {
     /// just a flake if an unexpected result occurs.
     fn run_caselist_and_flake_detect(
         &self,
-        caselist: &[TestCase],
         caselist_state: &mut CaselistState,
         fail_counter: FailCounter,
     ) -> Result<Vec<RunnerResult>> {
         // Sort the caselists within test groups.  dEQP runs tests in sorted order, and when one
         // is debugging a failure in one case in a caselist, it can be nice to be able to easily trim
         // all of the caselist appearing after the failure, to reduce runtime.
-        let mut caselist: Vec<_> = caselist.iter().collect();
-        caselist.sort_by(|x, y| x.name().cmp(y.name()));
+        caselist_state.tests.sort_by(|x, y| x.name().cmp(y.name()));
 
         caselist_state.run_id += 1;
         let mut results = self.run(
             caselist_state,
-            caselist.as_slice(),
             Some(fail_counter.clone()),
         )?;
         // If we made no more progress on the whole caselist,
@@ -686,7 +680,7 @@ pub trait TestCommand: Send + Sync {
         // to see if we get the same results, and mark any changing results as flaky tests.
         if results.iter().any(|x| !x.status.is_success()) {
             caselist_state.run_id += 1;
-            let retest_results = self.run(caselist_state, caselist.as_slice(), None)?;
+            let retest_results = self.run(caselist_state, None)?;
             for pair in results.iter_mut().zip(retest_results.iter()) {
                 if pair.0.status != pair.1.status {
                     pair.0.status = RunnerStatus::Flake;
@@ -728,11 +722,12 @@ pub trait TestCommand: Send + Sync {
         let mut caselist_state = CaselistState {
             caselist_id,
             run_id: 0,
+            tests: remaining_tests,
         };
 
-        while !remaining_tests.is_empty() {
+        while !caselist_state.tests.is_empty() {
+
             let results = self.run_caselist_and_flake_detect(
-                &remaining_tests,
                 &mut caselist_state,
                 fail_counter.clone(),
             );
@@ -743,11 +738,11 @@ pub trait TestCommand: Send + Sync {
                         /* Remove the reported test from our list of tests to run.  If it's not in our list, then it's
                          * a subtest.
                          */
-                        if let Some(position) = remaining_tests
+                        if let Some(position) = caselist_state.tests
                             .iter()
                             .position(|x| x.name() == result.test.trim_start_matches(self.prefix()))
                         {
-                            remaining_tests.swap_remove(position);
+                            caselist_state.tests.swap_remove(position);
                         } else if !result.subtest {
                             error!(
                                 "Top-level test result for {} not found in list of tests to run.",
@@ -769,7 +764,7 @@ pub trait TestCommand: Send + Sync {
                         self.see_more("", &caselist_state)
                     );
 
-                    for test in remaining_tests {
+                    for test in caselist_state.tests {
                         caselist_results.push(RunnerResult {
                             test: self.prefix().to_owned() + test.name(),
                             status: RunnerStatus::Missing,
@@ -876,14 +871,14 @@ pub trait TestCommand: Send + Sync {
 /// the core [parallel_test] can talk about lists of TestCases, while the
 /// specific [TestCommand] implementation can match the subtype out to get at
 /// the test's details.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum TestCase {
     Named(String),
     Binary(Box<BinaryTest>),
 }
 
 /// TestCase struct for test commands where each test is a separate binary and set of args.
-#[derive(Debug, Eq, PartialEq, Clone)]
+#[derive(Debug, Eq, PartialEq, Clone, Hash)]
 pub struct BinaryTest {
     pub name: String,
     pub binary: String,
@@ -943,9 +938,9 @@ pub trait SingleTestCommand: TestCommand {
 /// trait for TestCommands that run a single BinaryTest per test group.
 pub trait SingleBinaryTestCommand: SingleTestCommand {
     /// Sanity-checks and returns the BinaryTest that the test list contains.
-    fn current_test<'a>(&self, tests: &'a [&TestCase]) -> &'a BinaryTest {
-        assert_eq!(tests.len(), 1);
-        let test = &tests[0];
+    fn current_test<'a>(&self, caselist: &'a CaselistState) -> &'a BinaryTest {
+        assert_eq!(caselist.tests.len(), 1);
+        let test = &caselist.tests[0];
 
         match test {
             TestCase::Binary(t) => t,
@@ -957,9 +952,9 @@ pub trait SingleBinaryTestCommand: SingleTestCommand {
 /// trait for TestCommands that run a single TestCase::Named() per test group.
 pub trait SingleNamedTestCommand: SingleTestCommand {
     /// Sanity-checks and returns the test name in the test list.
-    fn current_test<'a>(&self, tests: &'a [&TestCase]) -> &'a String {
-        assert_eq!(tests.len(), 1);
-        let test = &tests[0];
+    fn current_test<'a>(&self, caselist_state: &'a CaselistState) -> &'a String {
+        assert_eq!(caselist_state.tests.len(), 1);
+        let test = &caselist_state.tests[0];
 
         match test {
             TestCase::Named(t) => t,

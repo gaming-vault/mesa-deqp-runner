@@ -122,8 +122,8 @@ impl TestCommand for ClCtsCommand {
         "CL CTS"
     }
 
-    fn prepare(&self, _caselist_state: &CaselistState, tests: &[&TestCase]) -> Result<Command> {
-        let test = self.current_test(tests);
+    fn prepare(&self, caselist_state: &CaselistState) -> Result<Command> {
+        let test = self.current_test(caselist_state);
 
         let mut command = Command::new(self.conformance_dir.join(Path::new(&test.binary)));
         command
@@ -141,35 +141,33 @@ impl TestCommand for ClCtsCommand {
 
     fn clean(
         &self,
-        _caselist_state: &CaselistState,
-        tests: &[&TestCase],
+        caselist_state: &CaselistState,
         _results: &[RunnerResult],
     ) -> Result<()> {
-        let test = self.current_test(tests);
+        let test = self.current_test(caselist_state);
         debug!("End test {}", test.name);
         Ok(())
     }
 
     fn parse_results(
         &self,
-        _caselist_state: &CaselistState,
-        tests: &[&TestCase],
+        caselist_state: &CaselistState,
         stdout: TimeoutChildStdout,
         timer: Option<Timer>,
         fail_counter: Option<FailCounter>,
     ) -> Result<CaselistResult> {
-        let test = self.current_test(tests);
+        let test = self.current_test(caselist_state);
         let parser = ClCtsResultParser::new(&test.name);
         parser.parse_with_timer(stdout, timer, fail_counter)
     }
 
-    fn should_save_log(&self, _caselist_state: &CaselistState, tests: &[&TestCase]) -> bool {
-        let test = self.current_test(tests);
+    fn should_save_log(&self, caselist_state: &CaselistState) -> bool {
+        let test = self.current_test(caselist_state);
         test.name.contains("glinfo")
     }
 
-    fn log_path(&self, _caselist_state: &CaselistState, tests: &[&TestCase]) -> Result<PathBuf> {
-        let test = self.current_test(tests);
+    fn log_path(&self, caselist_state: &CaselistState) -> Result<PathBuf> {
+        let test = self.current_test(caselist_state);
         Ok(self
             .config
             .output_dir

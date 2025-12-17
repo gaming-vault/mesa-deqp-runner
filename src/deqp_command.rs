@@ -36,7 +36,7 @@ pub struct DeqpCommand {
     pub prefix: String,
 }
 
-fn write_caselist_file(filename: &Path, tests: &[&TestCase]) -> Result<()> {
+fn write_caselist_file(filename: &Path, tests: &[TestCase]) -> Result<()> {
     let file = File::create(filename)
         .with_context(|| format!("creating temp caselist file {}", filename.display()))?;
     let mut file = BufWriter::new(file);
@@ -370,12 +370,12 @@ impl TestCommand for DeqpCommand {
         "dEQP"
     }
 
-    fn prepare(&self, caselist_state: &CaselistState, tests: &[&TestCase]) -> Result<Command> {
+    fn prepare(&self, caselist_state: &CaselistState) -> Result<Command> {
         let caselist_path = self.caselist_path(caselist_state)?;
         let qpa_path = self.qpa_path(caselist_state)?;
         let cache_path = self.cache_path()?;
 
-        write_caselist_file(&caselist_path, tests).context("writing caselist file")?;
+        write_caselist_file(&caselist_path, &caselist_state.tests).context("writing caselist file")?;
 
         let mut args: Vec<String> = Vec::new();
 
@@ -428,7 +428,6 @@ impl TestCommand for DeqpCommand {
     fn clean(
         &self,
         caselist_state: &CaselistState,
-        _tests: &[&TestCase],
         results: &[RunnerResult],
     ) -> Result<()> {
         let caselist_path = self.caselist_path(caselist_state)?;
@@ -465,7 +464,6 @@ impl TestCommand for DeqpCommand {
     fn parse_results(
         &self,
         _caselist_state: &CaselistState,
-        _tests: &[&TestCase],
         stdout: TimeoutChildStdout,
         timer: Option<Timer>,
         fail_counter: Option<FailCounter>,

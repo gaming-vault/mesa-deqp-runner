@@ -231,7 +231,7 @@ impl TestCommand for FlusterCommand {
         format!("See {:?}", log_path)
     }
 
-    fn prepare(&self, caselist_state: &CaselistState, tests: &[&TestCase]) -> Result<Command> {
+    fn prepare(&self, caselist_state: &CaselistState) -> Result<Command> {
         let mut command = Command::new(&self.run_config.bin);
         command
             .stdout(Stdio::piped())
@@ -243,7 +243,7 @@ impl TestCommand for FlusterCommand {
             command.arg("--test-suites-dir").arg(path);
         }
 
-        let (decoder, _) = Self::split_test_name(tests[0].name())?;
+        let (decoder, _) = Self::split_test_name(caselist_state.tests[0].name())?;
 
         command
             .arg("--output")
@@ -255,7 +255,7 @@ impl TestCommand for FlusterCommand {
             .arg(decoder);
 
         command.arg("--testvectors").args(
-            tests
+            caselist_state.tests
                 .iter()
                 .map(|t| Self::split_test_name(t.name()).unwrap_or(("", "")).1),
         );
@@ -266,7 +266,6 @@ impl TestCommand for FlusterCommand {
     fn parse_results(
         &self,
         _caselist_state: &CaselistState,
-        _tests: &[&TestCase],
         stdout: TimeoutChildStdout,
         timer: Option<Timer>,
         fail_counter: Option<FailCounter>,
@@ -278,7 +277,6 @@ impl TestCommand for FlusterCommand {
     fn clean(
         &self,
         caselist_state: &CaselistState,
-        _tests: &[&TestCase],
         results: &[RunnerResult],
     ) -> Result<()> {
         if !results.is_empty()

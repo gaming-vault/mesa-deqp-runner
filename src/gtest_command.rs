@@ -120,8 +120,8 @@ impl TestCommand for GTestCommand {
         "gtest"
     }
 
-    fn prepare(&self, _caselist_state: &CaselistState, tests: &[&TestCase]) -> Result<Command> {
-        let mut tests_iter = tests.iter();
+    fn prepare(&self, caselist_state: &CaselistState) -> Result<Command> {
+        let mut tests_iter = caselist_state.tests.iter();
 
         let mut tests_arg = format!(
             "--gtest_filter={}",
@@ -147,7 +147,6 @@ impl TestCommand for GTestCommand {
     fn parse_results(
         &self,
         _caselist_state: &CaselistState,
-        _tests: &[&TestCase],
         stdout: TimeoutChildStdout,
         timer: Option<Timer>,
         fail_counter: Option<FailCounter>,
