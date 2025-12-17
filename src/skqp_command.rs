@@ -1,7 +1,7 @@
 use crate::parse::ResultParser;
 use crate::parse_skqp::{skqp_parse_testlist_file, SkqpResultParser, SkqpTestFile};
 use crate::timeout::{TimeoutChildStdout, Timer};
-use crate::{runner_results::*, FailCounter, SubRunConfig, TestConfiguration};
+use crate::{runner_results::*, Caselist, FailCounter, SubRunConfig, TestConfiguration};
 use crate::{CaselistResult, SingleNamedTestCommand, SingleTestCommand, TestCase, TestCommand};
 use anyhow::{Context, Result};
 use log::*;

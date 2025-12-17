@@ -1,4 +1,4 @@
-use crate::{TestCase, TestStatus};
+use crate::TestStatus;
 use anyhow::{Context, Result};
 use log::*;
 use regex::Regex;
@@ -232,13 +232,6 @@ impl Borrow<str> for RunnerResultNameHash {
     fn borrow(&self) -> &str {
         &self.0.test
     }
-}
-
-#[derive(Eq, Clone, Hash, PartialEq)]
-pub struct Caselist {
-    pub caselist_id: u32,
-    pub run_id: u32,
-    pub tests: Vec<TestCase>,
 }
 
 #[derive(Default, PartialEq, Eq, Debug, Clone)]

@@ -2,7 +2,7 @@ use crate::parse::ResultParser;
 use crate::parse_cl_cts::ClCtsResultParser;
 use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::{
-    runner_results::*, runner_thread_index, BinaryTest, FailCounter, SubRunConfig,
+    runner_results::*, runner_thread_index, BinaryTest, Caselist, FailCounter, SubRunConfig,
     TestConfiguration,
 };
 use crate::{CaselistResult, SingleBinaryTestCommand, SingleTestCommand, TestCase, TestCommand};

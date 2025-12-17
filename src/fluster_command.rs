@@ -2,12 +2,12 @@
 
 use crate::parse::ResultParser;
 use crate::parse_fluster::FlusterResultParser;
-use crate::runner_results::*;
 use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::{
     parse_regex_set, CaselistResult, FailCounter, SubRunConfig, TestCase, TestCommand,
     TestConfiguration, TestStatus,
 };
+use crate::{runner_results::*, Caselist};
 use anyhow::{Context, Result};
 use regex::{Regex, RegexSet};
 use serde::{Deserialize, Serialize};

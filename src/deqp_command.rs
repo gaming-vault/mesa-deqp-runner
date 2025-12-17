@@ -3,9 +3,9 @@
 
 use crate::parse::ResultParser;
 use crate::parse_deqp::DeqpResultParser;
-use crate::runner_results::*;
 pub use crate::test_status::{CaselistResult, TestResult, TestStatus};
 use crate::timeout::{TimeoutChildStdout, Timer};
+use crate::{runner_results::*, Caselist};
 use crate::{runner_thread_index, FailCounter, TestCase, TestCommand, TestConfiguration};
 use anyhow::{Context, Result};
 use log::*;

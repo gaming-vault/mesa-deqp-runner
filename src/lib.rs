@@ -885,6 +885,13 @@ impl From<BinaryTest> for TestCase {
     }
 }
 
+#[derive(Eq, Clone, Hash, PartialEq)]
+pub struct Caselist {
+    pub caselist_id: u32,
+    pub run_id: u32,
+    pub tests: Vec<TestCase>,
+}
+
 /// trait for TestCommands that run a single test per test group.
 pub trait SingleTestCommand: TestCommand {
     fn test_groups<'d>(

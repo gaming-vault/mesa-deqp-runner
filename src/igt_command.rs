@@ -6,8 +6,8 @@ use crate::parse_igt::{
 };
 use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::{
-    runner_results::*, FailCounter, SingleBinaryTestCommand, SingleTestCommand, SubRunConfig,
-    TestConfiguration,
+    runner_results::*, Caselist, FailCounter, SingleBinaryTestCommand, SingleTestCommand,
+    SubRunConfig, TestConfiguration,
 };
 use crate::{CaselistResult, TestResult, TestStatus};
 use crate::{TestCase, TestCommand};

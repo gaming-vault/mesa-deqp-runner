@@ -3,7 +3,9 @@
 use crate::parse::ResultParser;
 use crate::parse_piglit::{parse_piglit_xml_testlist, read_profile_file, PiglitResultParser};
 use crate::timeout::{TimeoutChildStdout, Timer};
-use crate::{runner_results::*, runner_thread_index, FailCounter, SubRunConfig, TestConfiguration};
+use crate::{
+    runner_results::*, runner_thread_index, Caselist, FailCounter, SubRunConfig, TestConfiguration,
+};
 use crate::{CaselistResult, SingleBinaryTestCommand, SingleTestCommand, TestCase, TestCommand};
 use anyhow::{Context, Result};
 use log::*;
