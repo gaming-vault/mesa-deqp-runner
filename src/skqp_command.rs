@@ -159,13 +159,6 @@ impl TestCommand for SkqpCommand {
         parser.parse_with_timer(stdout, timer, fail_counter)
     }
 
-    fn log_path(&self, caselist: &Caselist) -> PathBuf {
-        let test = self.current_test(caselist);
-        self.config
-            .output_dir
-            .join(format!("skqp.{}.log", str::replace(test, "/", "_")).as_str())
-    }
-
     fn see_more(&self, caselist: &Caselist) -> String {
         let test_name = self.current_test(caselist);
         let test_output_dir = self.skqp_output_dir_path(test_name, caselist).unwrap();

@@ -895,7 +895,15 @@ pub struct Caselist {
 
 impl Caselist {
     pub fn file_name(&self, suffix: &str) -> String {
-        format!("c{}.r{}.{suffix}", self.caselist_id, self.run_id)
+        // Name the caselist (and run log) according to the test name if it's a
+        // single test, but limit it to prevent path length errors on dEQP test
+        // names.
+        if self.tests.len() == 1 && self.tests[0].name().len() < 100 {
+            let test = self.tests[0].name().replace("/", "_");
+            format!("{test}.c{}.r{}.{suffix}", self.caselist_id, self.run_id)
+        } else {
+            format!("c{}.r{}.{}", self.caselist_id, self.run_id, suffix)
+        }
     }
 }
 

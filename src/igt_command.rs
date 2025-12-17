@@ -171,13 +171,6 @@ impl TestCommand for IgtCommand {
         true
     }
 
-    fn log_path(&self, caselist: &Caselist) -> PathBuf {
-        let test = self.current_test(caselist);
-        self.config
-            .output_dir
-            .join(format!("igt.{}.log", str::replace(&test.name, "/", "_")).as_str())
-    }
-
     fn config(&self) -> &TestConfiguration {
         &self.config
     }

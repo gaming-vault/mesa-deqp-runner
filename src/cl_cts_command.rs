@@ -162,13 +162,6 @@ impl TestCommand for ClCtsCommand {
         test.name.contains("glinfo")
     }
 
-    fn log_path(&self, caselist: &Caselist) -> PathBuf {
-        let test = self.current_test(caselist);
-        self.config
-            .output_dir
-            .join(format!("cl_cts.{}.log", test.name).as_str())
-    }
-
     fn config(&self) -> &TestConfiguration {
         &self.config
     }
