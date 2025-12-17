@@ -46,7 +46,7 @@ test:
     - rustup component add rustfmt clippy
     - cargo test -j ${FDO_CI_CONCURRENT:-4}
     - cargo fmt -- --check
-    - cargo clippy -- --deny warnings
+    - cargo clippy --all-targets -- --deny warnings
   needs: []
 
 deb:
