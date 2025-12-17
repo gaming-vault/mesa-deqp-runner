@@ -120,12 +120,11 @@ impl TestCommand for PiglitCommand {
         test.name.contains("glinfo")
     }
 
-    fn log_path(&self, caselist: &Caselist) -> Result<PathBuf> {
+    fn log_path(&self, caselist: &Caselist) -> PathBuf {
         let test = self.current_test(caselist);
-        Ok(self
-            .config
+        self.config
             .output_dir
-            .join(format!("piglit.{}.log", test.name).as_str()))
+            .join(format!("piglit.{}.log", test.name).as_str())
     }
 
     fn config(&self) -> &TestConfiguration {

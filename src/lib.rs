@@ -406,11 +406,7 @@ pub trait TestCommand: Send + Sync {
     /// Optionally overridable method for logging on failure to point the user to
     /// more information about a specific failure (caselist, log file, etc).
     fn see_more(&self, caselist: &Caselist) -> String {
-        let log_path = match self.log_path(caselist) {
-            Ok(path) => path,
-            Err(e) => return format!("log path unavailable: {}", e),
-        };
-        format!("See {:?}", log_path.display())
+        format!("See {:?}", self.log_path(caselist).display())
     }
 
     fn skips(&self) -> &RegexSet {
@@ -477,8 +473,8 @@ pub trait TestCommand: Send + Sync {
         Ok(())
     }
 
-    fn log_path(&self, caselist: &Caselist) -> Result<PathBuf> {
-        Ok(self.caselist_file_path(caselist, "log"))
+    fn log_path(&self, caselist: &Caselist) -> PathBuf {
+        self.caselist_file_path(caselist, "log")
     }
 
     /// Overrideable hook for whether a log should be always be saved. Sometimes
@@ -609,8 +605,7 @@ pub trait TestCommand: Send + Sync {
         }
 
         if save_log {
-            let log_path = self.log_path(caselist)?;
-            let mut file = File::create(log_path).context("opening log file")?;
+            let mut file = File::create(self.log_path(caselist)).context("opening log file")?;
 
             fn write_output(file: &mut File, name: &str, out: &[String]) -> Result<()> {
                 if out.is_empty() {

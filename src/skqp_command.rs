@@ -159,26 +159,20 @@ impl TestCommand for SkqpCommand {
         parser.parse_with_timer(stdout, timer, fail_counter)
     }
 
-    fn log_path(&self, caselist: &Caselist) -> Result<PathBuf> {
+    fn log_path(&self, caselist: &Caselist) -> PathBuf {
         let test = self.current_test(caselist);
-        Ok(self
-            .config
+        self.config
             .output_dir
-            .join(format!("skqp.{}.log", str::replace(test, "/", "_")).as_str()))
+            .join(format!("skqp.{}.log", str::replace(test, "/", "_")).as_str())
     }
 
     fn see_more(&self, caselist: &Caselist) -> String {
         let test_name = self.current_test(caselist);
-        let log_path = self
-            .config
-            .output_dir
-            .join(format!("skqp.{}.log", str::replace(test_name, "/", "_")).as_str());
-
         let test_output_dir = self.skqp_output_dir_path(test_name, caselist).unwrap();
 
         format!(
             "See {:?} and {:?}",
-            log_path,
+            self.log_path(caselist),
             test_output_dir.to_str().unwrap()
         )
     }
