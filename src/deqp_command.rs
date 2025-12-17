@@ -121,13 +121,13 @@ pub fn log_deqp_version(output: &str) -> Option<String> {
 
 impl DeqpCommand {
     fn caselist_path(&self, caselist: &Caselist) -> Result<PathBuf> {
-        self.caselist_file_path(caselist, "caselist.txt")
+        self.absolute_caselist_file_path(caselist, "caselist.txt")
             .context("caselist path")
     }
 
     fn qpa_path(&self, caselist: &Caselist) -> Result<PathBuf> {
-        self.caselist_file_path(caselist, "qpa")
-            .context("caselist path")
+        self.absolute_caselist_file_path(caselist, "qpa")
+            .context("qpa path")
     }
 
     fn cache_path(&self) -> Result<PathBuf> {
@@ -475,12 +475,10 @@ impl TestCommand for DeqpCommand {
         status: &RunnerStatus,
     ) -> Result<()> {
         if !status.is_success() {
-            let qpa_path = self
-                .caselist_file_path(caselist, "qpa")
-                .context("qpa path")?;
-            if let Err(e) =
-                self.try_extract_qpa(result.name.trim_start_matches(&self.prefix), qpa_path)
-            {
+            if let Err(e) = self.try_extract_qpa(
+                result.name.trim_start_matches(&self.prefix),
+                self.qpa_path(caselist).context("qpa path")?,
+            ) {
                 warn!("Failed to extract QPA resuls: {}", e)
             }
         }

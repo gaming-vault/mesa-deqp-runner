@@ -478,7 +478,7 @@ pub trait TestCommand: Send + Sync {
     }
 
     fn log_path(&self, caselist: &Caselist) -> Result<PathBuf> {
-        self.caselist_file_path(caselist, "log").context("log path")
+        Ok(self.caselist_file_path(caselist, "log"))
     }
 
     /// Overrideable hook for whether a log should be always be saved. Sometimes
@@ -837,14 +837,16 @@ pub trait TestCommand: Send + Sync {
         Ok(test_groups)
     }
 
-    fn caselist_file_path(&self, caselist: &Caselist, suffix: &str) -> Result<PathBuf> {
-        // deqp must be run from its directory, so make sure all the filenames we pass in are absolute.
-        let output_dir = self.config().output_dir.canonicalize()?;
+    fn caselist_file_path(&self, caselist: &Caselist, suffix: &str) -> PathBuf {
+        self.config().output_dir.join(caselist.file_name(suffix))
+    }
 
-        Ok(output_dir.join(format!(
-            "c{}.r{}.{}",
-            caselist.caselist_id, caselist.run_id, suffix
-        )))
+    fn absolute_caselist_file_path(&self, caselist: &Caselist, suffix: &str) -> Result<PathBuf> {
+        Ok(self
+            .config()
+            .output_dir
+            .canonicalize()?
+            .join(caselist.file_name(suffix)))
     }
 
     /// Optional prefix to add to the test names, to distinguish between
@@ -894,6 +896,12 @@ pub struct Caselist {
     pub caselist_id: u32,
     pub run_id: u32,
     pub tests: Vec<TestCase>,
+}
+
+impl Caselist {
+    pub fn file_name(&self, suffix: &str) -> String {
+        format!("c{}.r{}.{suffix}", self.caselist_id, self.run_id)
+    }
 }
 
 /// trait for TestCommands that run a single test per test group.
