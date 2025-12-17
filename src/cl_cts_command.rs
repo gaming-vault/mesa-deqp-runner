@@ -157,11 +157,6 @@ impl TestCommand for ClCtsCommand {
         parser.parse_with_timer(stdout, timer, fail_counter)
     }
 
-    fn should_save_log(&self, caselist: &Caselist) -> bool {
-        let test = self.current_test(caselist);
-        test.name.contains("glinfo")
-    }
-
     fn config(&self) -> &TestConfiguration {
         &self.config
     }
