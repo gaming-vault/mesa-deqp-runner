@@ -50,21 +50,7 @@ fn parse_caselist<R: Read>(caselist: R) -> Result<Vec<crate::TestCase>> {
             continue;
         }
 
-        fn compat_rsplit_once(s: &str, pat: char) -> Option<(&str, &str)> {
-            let mut splitter = s.rsplitn(2, pat);
-
-            let right = splitter.next();
-            let left = splitter.next();
-            if let (Some(left), Some(right)) = (left, right) {
-                Some((left, right))
-            } else {
-                None
-            }
-        }
-
-        // rsplit because the csv is badly formatted and there are ','s in
-        // test names.  Use rsplit_once when we upgrade to rustc 1.52.
-        if let Some((name, command)) = compat_rsplit_once(&line, ',') {
+        if let Some((name, command)) = line.rsplit_once(',') {
             let mut command = command.split(' ');
 
             tests.push(
