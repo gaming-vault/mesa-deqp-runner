@@ -179,14 +179,6 @@ impl TestCommand for IgtCommand {
             .join(format!("igt.{}.log", str::replace(&test.name, "/", "_")).as_str()))
     }
 
-    fn see_more(&self, test_name: &str, _caselist: &Caselist) -> String {
-        let log_path = self
-            .config
-            .output_dir
-            .join(format!("igt.{}.log", str::replace(test_name, "/", "_")).as_str());
-        format!("See {:?}", log_path)
-    }
-
     fn config(&self) -> &TestConfiguration {
         &self.config
     }

@@ -128,14 +128,6 @@ impl TestCommand for PiglitCommand {
             .join(format!("piglit.{}.log", test.name).as_str()))
     }
 
-    fn see_more(&self, test_name: &str, _caselist: &Caselist) -> String {
-        let log_path = self
-            .config
-            .output_dir
-            .join(format!("piglit.{}.log", test_name).as_str());
-        format!("See {:?}", log_path)
-    }
-
     fn config(&self) -> &TestConfiguration {
         &self.config
     }

@@ -220,14 +220,6 @@ impl TestCommand for FlusterCommand {
         &self.config
     }
 
-    fn see_more(&self, _test_name: &str, caselist: &Caselist) -> String {
-        let log_path = self
-            .config
-            .output_dir
-            .join(format!("c{}.r{}.log", caselist.caselist_id, caselist.run_id).as_str());
-        format!("See {:?}", log_path)
-    }
-
     fn prepare(&self, caselist: &Caselist) -> Result<Command> {
         let mut command = Command::new(&self.run_config.bin);
         command

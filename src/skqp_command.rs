@@ -167,7 +167,8 @@ impl TestCommand for SkqpCommand {
             .join(format!("skqp.{}.log", str::replace(test, "/", "_")).as_str()))
     }
 
-    fn see_more(&self, test_name: &str, caselist: &Caselist) -> String {
+    fn see_more(&self, caselist: &Caselist) -> String {
+        let test_name = self.current_test(caselist);
         let log_path = self
             .config
             .output_dir

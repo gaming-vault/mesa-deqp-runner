@@ -403,10 +403,14 @@ pub trait TestCommand: Send + Sync {
     /// Must be implemented, returns the shared test configuration for this TestCommand.
     fn config(&self) -> &TestConfiguration;
 
-    /// Optional (recommended) hook for logging on failure to point the user to
+    /// Optionally overridable method for logging on failure to point the user to
     /// more information about a specific failure (caselist, log file, etc).
-    fn see_more(&self, _name: &str, _caselist: &Caselist) -> String {
-        "".to_string()
+    fn see_more(&self, caselist: &Caselist) -> String {
+        let log_path = match self.log_path(caselist) {
+            Ok(path) => path,
+            Err(e) => return format!("log path unavailable: {}", e),
+        };
+        format!("See {:?}", log_path.display())
     }
 
     fn skips(&self) -> &RegexSet {
@@ -441,7 +445,7 @@ pub trait TestCommand: Send + Sync {
                 "Test {}: {}: {}",
                 &result.name,
                 status,
-                self.see_more(&result.name, caselist)
+                self.see_more(caselist)
             );
         }
 
@@ -558,7 +562,7 @@ pub trait TestCommand: Send + Sync {
                 error!(
                     "{}: Leak detected, marking caselist as failed ({})",
                     self.name(),
-                    self.see_more("", caselist)
+                    self.see_more(caselist)
                 );
                 for result in results.iter_mut() {
                     result.status = TestStatus::Fail;
@@ -746,7 +750,7 @@ pub trait TestCommand: Send + Sync {
                     error!(
                         "Failure getting run results: {:#} ({})",
                         e,
-                        self.see_more("", &caselist)
+                        self.see_more(&caselist)
                     );
 
                     for test in caselist.tests {

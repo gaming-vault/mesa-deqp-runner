@@ -488,15 +488,6 @@ impl TestCommand for DeqpCommand {
         Ok(())
     }
 
-    fn see_more(&self, _name: &str, caselist: &Caselist) -> String {
-        // This is the same as run() did, so we should be safe to unwrap.
-        let qpa_path = self
-            .config
-            .output_dir
-            .join(format!("c{}.r{}.log", caselist.caselist_id, caselist.run_id).as_str());
-        format!("See {:?}", qpa_path)
-    }
-
     fn config(&self) -> &TestConfiguration {
         &self.config
     }
