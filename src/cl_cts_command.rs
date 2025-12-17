@@ -95,7 +95,6 @@ impl ClCtsTomlConfig {
 pub struct ClCtsCommand {
     pub config: TestConfiguration,
     pub conformance_dir: PathBuf,
-    pub prefix: String,
 }
 
 impl SingleTestCommand for ClCtsCommand {}

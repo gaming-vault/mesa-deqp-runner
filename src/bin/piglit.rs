@@ -70,7 +70,6 @@ fn main() -> Result<()> {
             let piglit = PiglitCommand {
                 piglit_folder: config.piglit_config.piglit_folder.clone(),
                 config: TestConfiguration::from_cli(&run.common)?,
-                prefix: "".to_owned(),
             };
             let results = parallel_test(std::io::stdout(), config.test_groups(&piglit, &[])?)?;
             process_results(

@@ -232,14 +232,13 @@ impl DeqpTomlConfig {
             deqp: self.deqp.clone(),
             args: self.deqp_config.deqp_args.clone(),
             vk_device_ids,
-            config: TestConfiguration::from_suite_config(run, &self.sub_config)?,
+            config: TestConfiguration::from_suite_config(run, &self.sub_config, &self.prefix)?,
             shader_cache_dir: deqp_global
                 .shader_cache_dir
                 .as_ref()
                 .unwrap_or(&run.output_dir)
                 .clone(),
             qpa_to_xml: deqp_global.testlog_to_xml.clone(),
-            prefix: self.prefix.to_owned(),
         })
     }
 
@@ -529,8 +528,8 @@ fn main() -> Result<()> {
                     config: TestConfiguration::from_suite_config(
                         &suite.common,
                         &config.sub_config,
+                        &config.prefix,
                     )?,
-                    prefix: config.prefix.clone(),
                 });
             }
 
@@ -541,8 +540,8 @@ fn main() -> Result<()> {
                     config: TestConfiguration::from_suite_config(
                         &suite.common,
                         &config.sub_config,
+                        &config.prefix,
                     )?,
-                    prefix: config.prefix.clone(),
                 });
             }
 
@@ -553,6 +552,7 @@ fn main() -> Result<()> {
                     config: TestConfiguration::from_suite_config(
                         &suite.common,
                         &config.sub_config,
+                        &config.prefix,
                     )?,
                     skqp_assets: config.skqp_config.skqp_assets.to_owned(),
                 });
@@ -565,6 +565,7 @@ fn main() -> Result<()> {
                     config: TestConfiguration::from_suite_config(
                         &suite.common,
                         &config.sub_config,
+                        &config.prefix,
                     )?,
                     args: vec![],
                     results_dir: tempdir().context("Creating tempdir")?.into_path(),

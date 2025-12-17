@@ -48,6 +48,7 @@ fn main() -> Result<()> {
             let config = SkqpTomlConfig {
                 sub_config: run.common.sub_config.clone(),
                 skqp_config: run.skqp_config,
+                prefix: String::new(),
             };
 
             let skqp = SkqpCommand {

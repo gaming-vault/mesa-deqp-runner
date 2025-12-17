@@ -14,7 +14,6 @@ use structopt::StructOpt;
 pub struct PiglitCommand {
     pub config: TestConfiguration,
     pub piglit_folder: PathBuf,
-    pub prefix: String,
 }
 
 // Common structure for configuring a piglit run between Run (single run) and deqp-runner Suite (muliple Runs)
@@ -112,9 +111,5 @@ impl TestCommand for PiglitCommand {
 
     fn config(&self) -> &TestConfiguration {
         &self.config
-    }
-
-    fn prefix(&self) -> &str {
-        &self.prefix
     }
 }

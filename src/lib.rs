@@ -326,16 +326,18 @@ pub struct TestConfiguration {
     pub env: HashMap<String, String>,
     pub save_xfail_logs: bool,
     pub max_fails: Option<usize>,
+    pub prefix: String,
 }
 
 impl TestConfiguration {
     pub fn from_cli(run: &CommandLineRunOptions) -> Result<TestConfiguration> {
-        TestConfiguration::from_suite_config(run, &run.sub_config)
+        TestConfiguration::from_suite_config(run, &run.sub_config, "")
     }
 
     pub fn from_suite_config(
         run: &CommandLineRunOptions,
         sub_config: &SubRunConfig,
+        prefix: &str,
     ) -> Result<TestConfiguration> {
         Ok(TestConfiguration {
             output_dir: run.output_dir.to_path_buf(),
@@ -348,6 +350,7 @@ impl TestConfiguration {
             env: sub_config.env.iter().cloned().collect(),
             save_xfail_logs: run.save_xfail_logs,
             max_fails: run.max_fails,
+            prefix: prefix.to_string(),
         })
     }
 }
@@ -852,7 +855,7 @@ pub trait TestCommand: Send + Sync {
     /// testsuite variations (like enabled debug knobs) in a `deqp-runner suite`
     /// invocation.
     fn prefix(&self) -> &str {
-        ""
+        &self.config().prefix
     }
 }
 

@@ -37,6 +37,9 @@ pub struct SkqpTomlConfig {
 
     #[serde(flatten)]
     pub skqp_config: SkqpRunConfig,
+
+    #[serde(default)]
+    pub prefix: String,
 }
 
 fn skqp_get_test_list(skqp_assets: &Path) -> Result<Vec<TestCase>> {

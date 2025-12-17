@@ -30,10 +30,6 @@ pub struct DeqpCommand {
     /// Path to the built dEQP `executor/testlog-to-xml` binary, for turning the
     /// produced .qpa files into something you can point a web browser at.
     pub qpa_to_xml: Option<PathBuf>,
-    /// Optional prefix to add to the test names, to distinguish between
-    /// testsuite variations (like enabled debug knobs) in a `deqp-runner suite`
-    /// invocation.
-    pub prefix: String,
 }
 
 fn write_caselist_file(filename: &Path, tests: &[TestCase]) -> Result<()> {
@@ -466,7 +462,7 @@ impl TestCommand for DeqpCommand {
     ) -> Result<()> {
         if !status.is_success() {
             if let Err(e) = self.try_extract_qpa(
-                result.name.trim_start_matches(&self.prefix),
+                result.name.trim_start_matches(self.prefix()),
                 self.qpa_path(caselist).context("qpa path")?,
             ) {
                 warn!("Failed to extract QPA resuls: {}", e)
@@ -478,10 +474,6 @@ impl TestCommand for DeqpCommand {
 
     fn config(&self) -> &TestConfiguration {
         &self.config
-    }
-
-    fn prefix(&self) -> &str {
-        &self.prefix
     }
 }
 
