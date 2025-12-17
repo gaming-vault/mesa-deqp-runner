@@ -80,10 +80,10 @@ pub struct FlusterVector {
 impl TestStatus {}
 
 impl FlusterCommand {
-    fn results_dir(&self, caselist_state: &CaselistState) -> PathBuf {
+    fn results_dir(&self, caselist: &Caselist) -> PathBuf {
         self.results_dir.join(format!(
             "fluster-results-{}-{}",
-            caselist_state.run_id, caselist_state.caselist_id
+            caselist.run_id, caselist.caselist_id
         ))
     }
 
@@ -220,18 +220,15 @@ impl TestCommand for FlusterCommand {
         &self.config
     }
 
-    fn see_more(&self, _test_name: &str, caselist_state: &CaselistState) -> String {
-        let log_path = self.config.output_dir.join(
-            format!(
-                "c{}.r{}.log",
-                caselist_state.caselist_id, caselist_state.run_id
-            )
-            .as_str(),
-        );
+    fn see_more(&self, _test_name: &str, caselist: &Caselist) -> String {
+        let log_path = self
+            .config
+            .output_dir
+            .join(format!("c{}.r{}.log", caselist.caselist_id, caselist.run_id).as_str());
         format!("See {:?}", log_path)
     }
 
-    fn prepare(&self, caselist_state: &CaselistState) -> Result<Command> {
+    fn prepare(&self, caselist: &Caselist) -> Result<Command> {
         let mut command = Command::new(&self.run_config.bin);
         command
             .stdout(Stdio::piped())
@@ -243,11 +240,11 @@ impl TestCommand for FlusterCommand {
             command.arg("--test-suites-dir").arg(path);
         }
 
-        let (decoder, _) = Self::split_test_name(caselist_state.tests[0].name())?;
+        let (decoder, _) = Self::split_test_name(caselist.tests[0].name())?;
 
         command
             .arg("--output")
-            .arg(self.results_dir(caselist_state))
+            .arg(self.results_dir(caselist))
             .arg("run")
             .arg("-j")
             .arg("1")
@@ -255,7 +252,8 @@ impl TestCommand for FlusterCommand {
             .arg(decoder);
 
         command.arg("--testvectors").args(
-            caselist_state.tests
+            caselist
+                .tests
                 .iter()
                 .map(|t| Self::split_test_name(t.name()).unwrap_or(("", "")).1),
         );
@@ -265,7 +263,7 @@ impl TestCommand for FlusterCommand {
 
     fn parse_results(
         &self,
-        _caselist_state: &CaselistState,
+        _caselist: &Caselist,
         stdout: TimeoutChildStdout,
         timer: Option<Timer>,
         fail_counter: Option<FailCounter>,
@@ -274,17 +272,13 @@ impl TestCommand for FlusterCommand {
         parser.parse_with_timer(stdout, timer, fail_counter)
     }
 
-    fn clean(
-        &self,
-        caselist_state: &CaselistState,
-        results: &[RunnerResult],
-    ) -> Result<()> {
+    fn clean(&self, caselist: &Caselist, results: &[RunnerResult]) -> Result<()> {
         if !results.is_empty()
             && results
                 .iter()
                 .all(|x| !x.status.should_save_logs(self.config.save_xfail_logs))
         {
-            let log_path = self.results_dir(caselist_state);
+            let log_path = self.results_dir(caselist);
             if log_path.exists() {
                 return fs::remove_dir_all(&log_path)
                     .context(format!("Removing logs in {}", log_path.to_string_lossy()));

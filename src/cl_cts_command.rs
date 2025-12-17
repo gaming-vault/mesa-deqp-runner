@@ -122,8 +122,8 @@ impl TestCommand for ClCtsCommand {
         "CL CTS"
     }
 
-    fn prepare(&self, caselist_state: &CaselistState) -> Result<Command> {
-        let test = self.current_test(caselist_state);
+    fn prepare(&self, caselist: &Caselist) -> Result<Command> {
+        let test = self.current_test(caselist);
 
         let mut command = Command::new(self.conformance_dir.join(Path::new(&test.binary)));
         command
@@ -139,42 +139,38 @@ impl TestCommand for ClCtsCommand {
         Ok(command)
     }
 
-    fn clean(
-        &self,
-        caselist_state: &CaselistState,
-        _results: &[RunnerResult],
-    ) -> Result<()> {
-        let test = self.current_test(caselist_state);
+    fn clean(&self, caselist: &Caselist, _results: &[RunnerResult]) -> Result<()> {
+        let test = self.current_test(caselist);
         debug!("End test {}", test.name);
         Ok(())
     }
 
     fn parse_results(
         &self,
-        caselist_state: &CaselistState,
+        caselist: &Caselist,
         stdout: TimeoutChildStdout,
         timer: Option<Timer>,
         fail_counter: Option<FailCounter>,
     ) -> Result<CaselistResult> {
-        let test = self.current_test(caselist_state);
+        let test = self.current_test(caselist);
         let parser = ClCtsResultParser::new(&test.name);
         parser.parse_with_timer(stdout, timer, fail_counter)
     }
 
-    fn should_save_log(&self, caselist_state: &CaselistState) -> bool {
-        let test = self.current_test(caselist_state);
+    fn should_save_log(&self, caselist: &Caselist) -> bool {
+        let test = self.current_test(caselist);
         test.name.contains("glinfo")
     }
 
-    fn log_path(&self, caselist_state: &CaselistState) -> Result<PathBuf> {
-        let test = self.current_test(caselist_state);
+    fn log_path(&self, caselist: &Caselist) -> Result<PathBuf> {
+        let test = self.current_test(caselist);
         Ok(self
             .config
             .output_dir
             .join(format!("cl_cts.{}.log", test.name).as_str()))
     }
 
-    fn see_more(&self, test_name: &str, _caselist_state: &CaselistState) -> String {
+    fn see_more(&self, test_name: &str, _caselist: &Caselist) -> String {
         let log_path = self
             .config
             .output_dir

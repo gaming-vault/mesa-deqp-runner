@@ -88,15 +88,11 @@ pub struct SkqpTest {
 }
 
 impl SkqpCommand {
-    fn skqp_output_dir_path(
-        &self,
-        test_name: &str,
-        caselist_state: &CaselistState,
-    ) -> Result<PathBuf> {
+    fn skqp_output_dir_path(&self, test_name: &str, caselist: &Caselist) -> Result<PathBuf> {
         Ok(self
             .config
             .output_dir
-            .join(format!("{}.r{}", test_name, caselist_state.caselist_id)))
+            .join(format!("{}.r{}", test_name, caselist.caselist_id)))
     }
 }
 
@@ -108,10 +104,10 @@ impl TestCommand for SkqpCommand {
         "Skqp"
     }
 
-    fn prepare(&self, caselist_state: &CaselistState) -> Result<Command> {
-        let test = self.current_test(caselist_state);
+    fn prepare(&self, caselist: &Caselist) -> Result<Command> {
+        let test = self.current_test(caselist);
 
-        let test_output_dir = self.skqp_output_dir_path(test, caselist_state)?;
+        let test_output_dir = self.skqp_output_dir_path(test, caselist)?;
         fs::create_dir_all(test_output_dir.to_str().unwrap())?;
 
         let mut command = Command::new(&self.skqp);
@@ -131,13 +127,9 @@ impl TestCommand for SkqpCommand {
         Ok(command)
     }
 
-    fn clean(
-        &self,
-        caselist_state: &CaselistState,
-        results: &[RunnerResult],
-    ) -> Result<()> {
-        let test = self.current_test(caselist_state);
-        let test_output_dir = self.skqp_output_dir_path(test, caselist_state)?;
+    fn clean(&self, caselist: &Caselist, results: &[RunnerResult]) -> Result<()> {
+        let test = self.current_test(caselist);
+        let test_output_dir = self.skqp_output_dir_path(test, caselist)?;
 
         if !results.is_empty()
             && results
@@ -157,33 +149,31 @@ impl TestCommand for SkqpCommand {
 
     fn parse_results(
         &self,
-        caselist_state: &CaselistState,
+        caselist: &Caselist,
         stdout: TimeoutChildStdout,
         timer: Option<Timer>,
         fail_counter: Option<FailCounter>,
     ) -> Result<CaselistResult> {
-        let test = self.current_test(caselist_state);
+        let test = self.current_test(caselist);
         let parser = SkqpResultParser::new(test);
         parser.parse_with_timer(stdout, timer, fail_counter)
     }
 
-    fn log_path(&self, caselist_state: &CaselistState) -> Result<PathBuf> {
-        let test = self.current_test(caselist_state);
+    fn log_path(&self, caselist: &Caselist) -> Result<PathBuf> {
+        let test = self.current_test(caselist);
         Ok(self
             .config
             .output_dir
             .join(format!("skqp.{}.log", str::replace(test, "/", "_")).as_str()))
     }
 
-    fn see_more(&self, test_name: &str, caselist_state: &CaselistState) -> String {
+    fn see_more(&self, test_name: &str, caselist: &Caselist) -> String {
         let log_path = self
             .config
             .output_dir
             .join(format!("skqp.{}.log", str::replace(test_name, "/", "_")).as_str());
 
-        let test_output_dir = self
-            .skqp_output_dir_path(test_name, caselist_state)
-            .unwrap();
+        let test_output_dir = self.skqp_output_dir_path(test_name, caselist).unwrap();
 
         format!(
             "See {:?} and {:?}",

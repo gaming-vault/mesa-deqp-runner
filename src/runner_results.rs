@@ -235,7 +235,7 @@ impl Borrow<str> for RunnerResultNameHash {
 }
 
 #[derive(Eq, Clone, Hash, PartialEq)]
-pub struct CaselistState {
+pub struct Caselist {
     pub caselist_id: u32,
     pub run_id: u32,
     pub tests: Vec<TestCase>,

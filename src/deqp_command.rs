@@ -120,13 +120,13 @@ pub fn log_deqp_version(output: &str) -> Option<String> {
 }
 
 impl DeqpCommand {
-    fn caselist_path(&self, caselist_state: &CaselistState) -> Result<PathBuf> {
-        self.caselist_file_path(caselist_state, "caselist.txt")
+    fn caselist_path(&self, caselist: &Caselist) -> Result<PathBuf> {
+        self.caselist_file_path(caselist, "caselist.txt")
             .context("caselist path")
     }
 
-    fn qpa_path(&self, caselist_state: &CaselistState) -> Result<PathBuf> {
-        self.caselist_file_path(caselist_state, "qpa")
+    fn qpa_path(&self, caselist: &Caselist) -> Result<PathBuf> {
+        self.caselist_file_path(caselist, "qpa")
             .context("caselist path")
     }
 
@@ -370,12 +370,12 @@ impl TestCommand for DeqpCommand {
         "dEQP"
     }
 
-    fn prepare(&self, caselist_state: &CaselistState) -> Result<Command> {
-        let caselist_path = self.caselist_path(caselist_state)?;
-        let qpa_path = self.qpa_path(caselist_state)?;
+    fn prepare(&self, caselist: &Caselist) -> Result<Command> {
+        let caselist_path = self.caselist_path(caselist)?;
+        let qpa_path = self.qpa_path(caselist)?;
         let cache_path = self.cache_path()?;
 
-        write_caselist_file(&caselist_path, &caselist_state.tests).context("writing caselist file")?;
+        write_caselist_file(&caselist_path, &caselist.tests).context("writing caselist file")?;
 
         let mut args: Vec<String> = Vec::new();
 
@@ -391,7 +391,7 @@ impl TestCommand for DeqpCommand {
         args.push("--deqp-log-flush=disable".to_string());
 
         // The shader cache is not multiprocess safe, use one per
-        // caselist_state.  However, since we're spawning lots of separate dEQP
+        // caselist.  However, since we're spawning lots of separate dEQP
         // runs, disable truncation (which would otherwise mean we only
         // get caching within a single run_block(), which is pretty
         // small).
@@ -406,7 +406,7 @@ impl TestCommand for DeqpCommand {
 
         debug!(
             "Begin caselist c{}.r{}",
-            caselist_state.caselist_id, caselist_state.run_id
+            caselist.caselist_id, caselist.run_id
         );
 
         let mut command = Command::new(&self.deqp);
@@ -425,13 +425,9 @@ impl TestCommand for DeqpCommand {
         Ok(command)
     }
 
-    fn clean(
-        &self,
-        caselist_state: &CaselistState,
-        results: &[RunnerResult],
-    ) -> Result<()> {
-        let caselist_path = self.caselist_path(caselist_state)?;
-        let qpa_path = self.qpa_path(caselist_state)?;
+    fn clean(&self, caselist: &Caselist, results: &[RunnerResult]) -> Result<()> {
+        let caselist_path = self.caselist_path(caselist)?;
+        let qpa_path = self.qpa_path(caselist)?;
 
         // Something happens occasionally in runs (particularly with ASan) where
         // we get an -ENOENT from removing these files. We don't want to fail
@@ -455,7 +451,7 @@ impl TestCommand for DeqpCommand {
 
         debug!(
             "End caselist c{}.r{}",
-            caselist_state.caselist_id, caselist_state.run_id
+            caselist.caselist_id, caselist.run_id
         );
 
         Ok(())
@@ -463,7 +459,7 @@ impl TestCommand for DeqpCommand {
 
     fn parse_results(
         &self,
-        _caselist_state: &CaselistState,
+        _caselist: &Caselist,
         stdout: TimeoutChildStdout,
         timer: Option<Timer>,
         fail_counter: Option<FailCounter>,
@@ -474,13 +470,13 @@ impl TestCommand for DeqpCommand {
 
     fn handle_result(
         &self,
-        caselist_state: &CaselistState,
+        caselist: &Caselist,
         result: &TestResult,
         status: &RunnerStatus,
     ) -> Result<()> {
         if !status.is_success() {
             let qpa_path = self
-                .caselist_file_path(caselist_state, "qpa")
+                .caselist_file_path(caselist, "qpa")
                 .context("qpa path")?;
             if let Err(e) =
                 self.try_extract_qpa(result.name.trim_start_matches(&self.prefix), qpa_path)
@@ -492,15 +488,12 @@ impl TestCommand for DeqpCommand {
         Ok(())
     }
 
-    fn see_more(&self, _name: &str, caselist_state: &CaselistState) -> String {
+    fn see_more(&self, _name: &str, caselist: &Caselist) -> String {
         // This is the same as run() did, so we should be safe to unwrap.
-        let qpa_path = self.config.output_dir.join(
-            format!(
-                "c{}.r{}.log",
-                caselist_state.caselist_id, caselist_state.run_id
-            )
-            .as_str(),
-        );
+        let qpa_path = self
+            .config
+            .output_dir
+            .join(format!("c{}.r{}.log", caselist.caselist_id, caselist.run_id).as_str());
         format!("See {:?}", qpa_path)
     }
 

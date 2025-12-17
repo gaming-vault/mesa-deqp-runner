@@ -109,8 +109,8 @@ impl TestCommand for IgtCommand {
         "Igt"
     }
 
-    fn prepare(&self, caselist_state: &CaselistState) -> Result<Command> {
-        let test = self.current_test(caselist_state);
+    fn prepare(&self, caselist: &Caselist) -> Result<Command> {
+        let test = self.current_test(caselist);
         let bin_path = self.igt_folder.clone();
 
         let mut command = Command::new(bin_path.join(Path::new(&test.binary)));
@@ -126,12 +126,8 @@ impl TestCommand for IgtCommand {
         Ok(command)
     }
 
-    fn clean(
-        &self,
-        caselist_state: &CaselistState,
-        _results: &[RunnerResult],
-    ) -> Result<()> {
-        let test = self.current_test(caselist_state);
+    fn clean(&self, caselist: &Caselist, _results: &[RunnerResult]) -> Result<()> {
+        let test = self.current_test(caselist);
         debug!("End test {}", test.name);
         Ok(())
     }
@@ -161,29 +157,29 @@ impl TestCommand for IgtCommand {
 
     fn parse_results(
         &self,
-        caselist_state: &CaselistState,
+        caselist: &Caselist,
         stdout: TimeoutChildStdout,
         timer: Option<Timer>,
         fail_counter: Option<FailCounter>,
     ) -> Result<CaselistResult> {
-        let test = self.current_test(caselist_state);
+        let test = self.current_test(caselist);
         let parser = IgtResultParser::new(&test.name);
         parser.parse_with_timer(stdout, timer, fail_counter)
     }
 
-    fn should_save_log(&self, _caselist_state: &CaselistState) -> bool {
+    fn should_save_log(&self, _caselist: &Caselist) -> bool {
         true
     }
 
-    fn log_path(&self, caselist_state: &CaselistState) -> Result<PathBuf> {
-        let test = self.current_test(caselist_state);
+    fn log_path(&self, caselist: &Caselist) -> Result<PathBuf> {
+        let test = self.current_test(caselist);
         Ok(self
             .config
             .output_dir
             .join(format!("igt.{}.log", str::replace(&test.name, "/", "_")).as_str()))
     }
 
-    fn see_more(&self, test_name: &str, _caselist_state: &CaselistState) -> String {
+    fn see_more(&self, test_name: &str, _caselist: &Caselist) -> String {
         let log_path = self
             .config
             .output_dir

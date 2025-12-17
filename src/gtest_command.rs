@@ -120,8 +120,8 @@ impl TestCommand for GTestCommand {
         "gtest"
     }
 
-    fn prepare(&self, caselist_state: &CaselistState) -> Result<Command> {
-        let mut tests_iter = caselist_state.tests.iter();
+    fn prepare(&self, caselist: &Caselist) -> Result<Command> {
+        let mut tests_iter = caselist.tests.iter();
 
         let mut tests_arg = format!(
             "--gtest_filter={}",
@@ -146,7 +146,7 @@ impl TestCommand for GTestCommand {
 
     fn parse_results(
         &self,
-        _caselist_state: &CaselistState,
+        _caselist: &Caselist,
         stdout: TimeoutChildStdout,
         timer: Option<Timer>,
         fail_counter: Option<FailCounter>,
@@ -155,15 +155,12 @@ impl TestCommand for GTestCommand {
         parser.parse_with_timer(stdout, timer, fail_counter)
     }
 
-    fn see_more(&self, _name: &str, caselist_state: &CaselistState) -> String {
+    fn see_more(&self, _name: &str, caselist: &Caselist) -> String {
         // This is the same as run() did, so we should be safe to unwrap.
-        let qpa_path = self.config.output_dir.join(
-            format!(
-                "c{}.r{}.log",
-                caselist_state.caselist_id, caselist_state.run_id
-            )
-            .as_str(),
-        );
+        let qpa_path = self
+            .config
+            .output_dir
+            .join(format!("c{}.r{}.log", caselist.caselist_id, caselist.run_id).as_str());
         format!("See {:?}", qpa_path)
     }
 
