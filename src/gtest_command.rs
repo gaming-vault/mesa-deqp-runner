@@ -4,18 +4,63 @@ use crate::parse::{ParserState, ResultParser};
 use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::Caselist;
 use crate::{
-    runner_thread_index, CaselistResult, FailCounter, TestCase, TestCommand, TestConfiguration,
-    TestStatus,
+    parse_regex_set, runner_thread_index, CaselistResult, FailCounter, SubRunConfig, TestCase,
+    TestCommand, TestConfiguration, TestStatus,
 };
 use anyhow::{Context, Result};
 use regex::Regex;
+use serde::Deserialize;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 pub struct GTestCommand {
-    pub bin: PathBuf,
+    pub run_config: GTestRunConfig,
     pub config: TestConfiguration,
     pub args: Vec<String>,
+}
+
+#[derive(Deserialize, Clone)]
+pub struct GTestRunConfig {
+    pub bin: PathBuf,
+}
+
+#[derive(Deserialize)]
+pub struct GTestTomlConfig {
+    #[serde(flatten)]
+    pub sub_config: SubRunConfig,
+
+    #[serde(flatten)]
+    pub gtest_config: GTestRunConfig,
+
+    #[serde(default)]
+    pub prefix: String,
+}
+
+impl GTestTomlConfig {
+    pub fn test_groups<'d>(
+        &self,
+        gtest: &'d GTestCommand,
+        filters: &[String],
+    ) -> Result<Vec<(&'d dyn TestCommand, Vec<TestCase>)>> {
+        let tests = gtest.list_tests().context("Listing gtest tests")?;
+        let mut include_filters = vec![];
+
+        if !filters.is_empty() {
+            include_filters.push(parse_regex_set(filters).context("compiling include filters")?);
+        }
+
+        // Use default tests_per_group similar to gtest.rs rather than tests.len()
+        let tests_per_group = 500;
+        let min_tests_per_group = 0;
+
+        gtest.split_tests_to_groups(
+            tests,
+            tests_per_group,
+            min_tests_per_group,
+            &self.sub_config,
+            &include_filters,
+        )
+    }
 }
 
 impl TestStatus {
@@ -91,19 +136,19 @@ impl ResultParser for GTestResultParser {
 
 impl GTestCommand {
     pub fn list_tests(&self) -> Result<Vec<TestCase>> {
-        let output = Command::new(&self.bin)
+        let output = Command::new(&self.run_config.bin)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .stdin(Stdio::null())
             .args(&self.args)
             .arg("--gtest_list_tests")
             .output()
-            .with_context(|| format!("Failed to spawn {}", &self.bin.display()))?;
+            .with_context(|| format!("Failed to spawn {}", &self.run_config.bin.display()))?;
 
         if !output.status.success() {
             anyhow::bail!(
                 "Failed to invoke gtest command {} for test listing:\nstdout:\n{}\nstderr:\n{}",
-                self.bin.display(),
+                self.run_config.bin.display(),
                 String::from_utf8_lossy(&output.stdout),
                 String::from_utf8_lossy(&output.stderr)
             );
@@ -133,7 +178,7 @@ impl TestCommand for GTestCommand {
             tests_arg.push_str(test.name());
         }
 
-        let mut command = Command::new(&self.bin);
+        let mut command = Command::new(&self.run_config.bin);
         command
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

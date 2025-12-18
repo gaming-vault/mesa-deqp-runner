@@ -6,6 +6,7 @@ use anyhow::{Context, Result};
 use deqp_runner::cl_cts_command::{ClCtsCommand, ClCtsTomlConfig};
 use deqp_runner::deqp_command::DeqpCommand;
 use deqp_runner::fluster_command::{FlusterCommand, FlusterTomlConfig};
+use deqp_runner::gtest_command::{GTestCommand, GTestTomlConfig};
 use deqp_runner::mock_deqp::{mock_deqp, MockDeqp};
 use deqp_runner::piglit_command::{PiglitCommand, PiglitTomlConfig};
 use deqp_runner::skqp_command::{SkqpCommand, SkqpTomlConfig};
@@ -447,6 +448,8 @@ struct SuiteConfig {
     fluster: Vec<FlusterTomlConfig>,
     #[serde(default)]
     vkd3d: Vec<Vkd3dTomlConfig>,
+    #[serde(default)]
+    gtest: Vec<GTestTomlConfig>,
 }
 
 fn main() -> Result<()> {
@@ -525,6 +528,13 @@ fn main() -> Result<()> {
                     .apply_suite_top_config(&suite.common.sub_config);
             }
 
+            for (idx, config) in &mut suite_config.gtest.iter_mut().enumerate() {
+                config
+                    .sub_config
+                    .apply_suite_top_config(&suite.common.sub_config);
+                expectations.add_sub_run_config(&config.sub_config, &format!("gtest{idx}"));
+            }
+
             let mut deqp = Vec::new();
             for config in &suite_config.deqp {
                 deqp.push(config.deqp(&suite.common, &suite.deqp_global)?);
@@ -593,6 +603,19 @@ fn main() -> Result<()> {
                 });
             }
 
+            let mut gtest = Vec::new();
+            for config in &suite_config.gtest {
+                gtest.push(GTestCommand {
+                    run_config: config.gtest_config.clone(),
+                    config: TestConfiguration::from_suite_config(
+                        &suite.common,
+                        &config.sub_config,
+                        &config.prefix,
+                    )?,
+                    args: vec![],
+                });
+            }
+
             let mut test_groups = Vec::new();
             for (config, deqp) in suite_config.deqp.iter().zip(deqp.iter()) {
                 let mut groups = config.test_groups(deqp, &suite.common.sub_config.include)?;
@@ -616,6 +639,10 @@ fn main() -> Result<()> {
             }
             for (config, vkd3d) in suite_config.vkd3d.iter().zip(vkd3d.iter()) {
                 let mut groups = config.test_groups(vkd3d, &suite.common.sub_config.include)?;
+                test_groups.append(&mut groups);
+            }
+            for (config, gtest) in suite_config.gtest.iter().zip(gtest.iter()) {
+                let mut groups = config.test_groups(gtest, &suite.common.sub_config.include)?;
                 test_groups.append(&mut groups);
             }
 

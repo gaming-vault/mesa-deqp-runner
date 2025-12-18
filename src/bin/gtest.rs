@@ -1,5 +1,5 @@
 use anyhow::Result;
-use deqp_runner::gtest_command::GTestCommand;
+use deqp_runner::gtest_command::{GTestCommand, GTestRunConfig};
 use deqp_runner::mock_gtest::MockGTest;
 use deqp_runner::{
     parallel_test, process_results, CommandLineRunOptions, Expectations, TestCommand,
@@ -67,7 +67,7 @@ fn main() -> Result<()> {
             let include_filter = run.common.includes_regex()?;
 
             let gtest = GTestCommand {
-                bin: run.gtest,
+                run_config: GTestRunConfig { bin: run.gtest },
                 config: TestConfiguration::from_cli(&run.common)?,
                 args: run.gtest_args,
             };

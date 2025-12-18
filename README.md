@@ -121,6 +121,12 @@ skips = ["/home/anholt/src/mesa/.gitlab-ci/all-skips.txt", "/home/anholt/src/mes
 vkd3d_folder = "/vkd3d/"
 baseline = "/install/vkd3d-fails.txt"
 skips = ["/install/vkd3d-skips.txt"]
+
+# As well as gtest
+[[gtest]]
+bin = "test-binary"
+baseline = "/home/anholt/src/mesa/src/amd/ci/radeonsi-raven-gtest-fails.txt"
+skips = ["/home/anholt/src/mesa/.gitlab-ci/all-skips.txt", "/home/anholt/src/mesa/src/amd/ci/radeonsi-raven-gtest-skips.txt"]
 ```
 
 The testlog-to-xml is specified on the command line, and fractions can be
