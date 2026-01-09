@@ -527,6 +527,8 @@ pub trait TestCommand: Send + Sync {
         let mut command = self.prepare(caselist)?;
         let command_line = format!("{:?}", command);
 
+        let start = Instant::now();
+
         let timer = Timer::new(self.config().timeout);
         let mut child = command
             .spawn()
@@ -634,6 +636,7 @@ pub trait TestCommand: Send + Sync {
                 writeln!(file, "command: {}", command_line)?;
                 writeln!(file, "pid: {}", child.id())?;
                 writeln!(file, "exit status: {}", status)?;
+                writeln!(file, "runtime: {:.1}s", start.elapsed().as_secs_f32())?;
                 write_output(&mut file, "stdout", &stdout)?;
                 write_output(&mut file, "stderr", &stderr)?;
                 Ok(())
