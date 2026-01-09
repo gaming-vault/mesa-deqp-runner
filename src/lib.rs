@@ -209,7 +209,7 @@ impl SubRunConfig {
         self.fraction_start += top.fraction_start - 1;
 
         if self.timeout == 0.0 {
-            self.timeout = 60.0;
+            self.timeout = top.timeout;
         }
 
         for (var, data) in &top.env {
