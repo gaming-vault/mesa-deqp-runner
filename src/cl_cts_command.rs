@@ -59,6 +59,7 @@ fn parse_caselist<R: Read>(caselist: R) -> Result<Vec<crate::TestCase>> {
                         .with_context(|| format!("extracting binary from {}", &line))?
                         .to_string(),
                     args: command.map(|x| (*x).to_string()).collect(),
+                    single_threaded: false,
                 }
                 .into(),
             );
@@ -141,6 +142,7 @@ mod tests {
             name: name.to_string(),
             binary: binary.to_string(),
             args: args.iter().map(|x| (*x).to_string()).collect(),
+            single_threaded: false,
         }
         .into()
     }

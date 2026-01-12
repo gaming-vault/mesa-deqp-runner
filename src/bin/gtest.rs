@@ -66,16 +66,6 @@ fn main() -> Result<()> {
 
             let groups = gtest.split_tests_to_groups(tests, run.tests_per_group)?;
 
-            println!(
-                "Running gtest on {} threads in {}-test groups",
-                rayon::current_num_threads(),
-                if let Some((_, tests)) = groups.tests.first() {
-                    tests.len()
-                } else {
-                    0
-                }
-            );
-
             let results = parallel_test(std::io::stdout(), groups)?;
             process_results(
                 &results,

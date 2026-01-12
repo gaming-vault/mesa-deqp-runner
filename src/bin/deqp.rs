@@ -238,8 +238,6 @@ impl DeqpTomlConfig {
             }
         }
 
-        let rayon_threads = rayon::current_num_threads();
-
         let test_names: Vec<TestCase> = read_lines(&self.caselists)?
             .into_iter()
             .map(TestCase::Named)
@@ -370,16 +368,6 @@ impl DeqpTomlConfig {
             Self::resolve_tests_per_group(self.deqp_config.tests_per_group, deqp_version);
 
         let groups = deqp.split_tests_to_groups(test_names, tests_per_group)?;
-
-        println!(
-            "Running dEQP on {} threads in {}-test groups",
-            rayon_threads,
-            if let Some((_, tests)) = groups.tests.first() {
-                tests.len()
-            } else {
-                0
-            }
-        );
 
         Ok(groups)
     }

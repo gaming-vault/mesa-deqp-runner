@@ -83,16 +83,11 @@ fn igt_get_test_list(caselists: &[PathBuf], test_folder: &Path) -> Result<Vec<Te
 
 impl IgtTomlConfig {
     pub fn test_groups<'d>(&self, igt: &'d IgtCommand) -> Result<TestGroups<'d>> {
-        assert!(
-            rayon::current_num_threads() == 1,
-            "igt tests can't be run on more than one thread, use --jobs 1"
-        );
-
         let test_folder = &self.igt_config.igt_folder;
         let tests: Vec<TestCase> = igt_get_test_list(&self.caselists, test_folder)
             .with_context(|| "Collecting IGT tests")?;
 
-        igt.test_groups(tests)
+        igt.split_tests_to_groups(tests, 1)
     }
 }
 

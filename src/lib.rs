@@ -399,7 +399,11 @@ impl TestConfiguration {
 
 #[derive(Default)]
 pub struct TestGroups<'a> {
-    pub tests: Vec<(&'a dyn TestCommand, Vec<TestCase>)>,
+    // Tests to run multithreaded
+    pub multi: Vec<(&'a dyn TestCommand, Vec<TestCase>)>,
+
+    /// Tests to run single-threaded, after all the multithreaded tests run.
+    pub single: Vec<(&'a dyn TestCommand, Vec<TestCase>)>,
 }
 
 impl<'a> TestGroups<'a> {
@@ -409,7 +413,8 @@ impl<'a> TestGroups<'a> {
 
     pub fn append(&mut self, other: TestGroups<'a>) {
         let mut other = other;
-        self.tests.append(&mut other.tests);
+        self.multi.append(&mut other.multi);
+        self.single.append(&mut other.single);
     }
 }
 
@@ -851,7 +856,7 @@ pub trait TestCommand: Send + Sync {
 
         // Apply fraction after shuffling so the fraction is more uniform across
         // test namespace (and hopefully test space as well).
-        let mut tests = tests
+        let tests = tests
             .into_iter()
             .skip(self.config().fraction_start - 1)
             .step_by(self.config().fraction)
@@ -871,19 +876,51 @@ pub trait TestCommand: Send + Sync {
         );
 
         let mut test_groups = TestGroups::new();
-
-        // Make test groups of tests_per_group (generally 500 or 5000) tests.
-        let mut remaining = tests.len();
-        while remaining != 0 {
-            let group_len = usize::min(tests_per_group, remaining);
-            remaining -= group_len;
-
-            if remaining == 0 {
-                // Free the memory remaining in the original test vector, because split_off(0) won't.
-                tests.shrink_to_fit();
+        let mut next_multi = Vec::new();
+        let mut next_single = Vec::new();
+        for test in tests.into_iter() {
+            if test.single_threaded() {
+                next_single.push(test);
+                if next_single.len() == tests_per_group {
+                    test_groups
+                        .single
+                        .push((self, core::mem::take(&mut next_single)))
+                }
+            } else {
+                next_multi.push(test);
+                if next_multi.len() == tests_per_group {
+                    test_groups
+                        .multi
+                        .push((self, core::mem::take(&mut next_multi)))
+                }
             }
+        }
+        if !next_multi.is_empty() {
+            test_groups.multi.push((self, next_multi));
+        }
+        if !next_single.is_empty() {
+            test_groups.single.push((self, next_single));
+        }
 
-            test_groups.tests.push((self, tests.split_off(remaining)));
+        if !test_groups.multi.is_empty() {
+            println!(
+                "Running {} on {} threads in {}-test groups",
+                self.name(),
+                rayon_threads,
+                test_groups
+                    .multi
+                    .first()
+                    .map(|(_, tests)| tests.len())
+                    .unwrap_or(0),
+            );
+        }
+
+        if !test_groups.single.is_empty() {
+            println!(
+                "Running {} single-threaded {} tests",
+                test_groups.single.iter().map(|x| x.1.len()).sum::<usize>(),
+                self.name(),
+            );
         }
 
         Ok(test_groups)
@@ -932,6 +969,7 @@ pub struct BinaryTest {
     pub name: String,
     pub binary: String,
     pub args: Vec<String>,
+    pub single_threaded: bool,
 }
 
 impl TestCase {
@@ -939,6 +977,13 @@ impl TestCase {
         match self {
             TestCase::Named(name) => name,
             TestCase::Binary(test) => &test.name,
+        }
+    }
+
+    pub fn single_threaded(&self) -> bool {
+        match self {
+            TestCase::Named(_) => false,
+            TestCase::Binary(test) => test.single_threaded,
         }
     }
 }
@@ -993,13 +1038,6 @@ pub trait SingleTestCommand: TestCommand {
         Self: Sized,
     {
         let groups = self.split_tests_to_groups(tests, 1)?;
-
-        println!(
-            "Running {} {} tests on {} threads",
-            groups.tests.iter().map(|x| x.1.len()).sum::<usize>(),
-            self.name(),
-            rayon::current_num_threads()
-        );
 
         Ok(groups)
     }
@@ -1086,9 +1124,14 @@ pub fn parallel_test(
     status_output: impl Write + Sync + Send,
     test_groups: TestGroups,
 ) -> Result<RunnerResults> {
-    let test_count = test_groups.tests.iter().map(|x| x.1.len() as u32).sum();
+    let test_count = test_groups
+        .multi
+        .iter()
+        .chain(&test_groups.single)
+        .map(|x| x.1.len() as u32)
+        .sum();
 
-    let (test_command, _) = test_groups.tests.first().unwrap();
+    let (test_command, _) = test_groups.multi.first().unwrap();
     let fail_counter = FailCounter {
         counter: Arc::new(AtomicUsize::new(0)),
         baseline: &test_command.config().baseline,
@@ -1111,10 +1154,11 @@ pub fn parallel_test(
 
         // Rayon parallel iterator takes our vector and runs it on its thread
         // pool.
-        let test_iter = test_groups.tests.into_iter().enumerate().par_bridge();
+        let multi_groups = test_groups.multi.len();
+        let test_iter = test_groups.multi.into_iter().enumerate().par_bridge();
 
         test_iter
-            .try_for_each_with(sender, |sender, item| {
+            .try_for_each_with(sender.clone(), |sender, item| {
                 if fail_counter.max_reached() {
                     return Ok(());
                 }
@@ -1123,6 +1167,18 @@ pub fn parallel_test(
                 sender.send(ret)
             })
             .unwrap();
+
+        if !test_groups.single.is_empty() {
+            info!("Starting single-threaded testing.")
+        }
+        for (idx, (command, tests)) in test_groups.single.into_iter().enumerate() {
+            let caselist = multi_groups + idx;
+            let ret = command.process_caselist(tests, caselist as u32, fail_counter.clone());
+            sender.send(ret).unwrap();
+        }
+
+        // Hang up the sender so that results collection can terminate.
+        drop(sender);
 
         // As we leave this scope, crossbeam will join the results collection
         // thread.  Note that it terminates cleanly because we moved the sender
@@ -1304,5 +1360,153 @@ impl Expectations {
 impl Default for Expectations {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+    use std::io::BufRead;
+    use std::process::{Command, Stdio};
+
+    struct MockParallelSingleTestCommand {
+        config: TestConfiguration,
+        multi_running: AtomicUsize,
+        single_running: AtomicUsize,
+    }
+    impl TestCommand for MockParallelSingleTestCommand {
+        fn name(&self) -> &str {
+            "mock_parallel_single"
+        }
+
+        fn config(&self) -> &TestConfiguration {
+            &self.config
+        }
+
+        fn prepare(&self, caselist: &Caselist) -> Result<Command> {
+            let test = self.current_test(caselist);
+            println!("starting {}", test.name);
+
+            if test.single_threaded {
+                let single_running = self.single_running.fetch_add(1, Ordering::SeqCst);
+                assert_eq!(single_running, 0);
+            } else {
+                self.multi_running.fetch_add(1, Ordering::SeqCst);
+                assert_eq!(self.single_running.load(Ordering::SeqCst), 0)
+            }
+
+            let mut command = Command::new(&test.binary);
+            command.stdout(Stdio::piped());
+            command.stderr(Stdio::piped());
+            command.args(&test.args);
+            Ok(command)
+        }
+
+        fn clean(&self, caselist: &Caselist, _results: &[RunnerResult]) -> Result<()> {
+            let test = self.current_test(caselist);
+            println!("cleaning {}", test.name);
+
+            if test.single_threaded {
+                let single_running = self.single_running.fetch_sub(1, Ordering::SeqCst);
+                assert_eq!(single_running, 1);
+                assert_eq!(self.multi_running.load(Ordering::SeqCst), 0)
+            } else {
+                self.multi_running.fetch_sub(1, Ordering::SeqCst);
+                assert_eq!(self.single_running.load(Ordering::SeqCst), 0)
+            }
+
+            Ok(())
+        }
+
+        fn parse_results(
+            &self,
+            caselist: &Caselist,
+            stdout: TimeoutChildStdout,
+            _timer: Option<Timer>,
+            _fail_counter: Option<FailCounter>,
+        ) -> Result<CaselistResult> {
+            let test = self.current_test(caselist);
+
+            let stdout = BufReader::new(stdout);
+            for _ in stdout.lines() {}
+
+            Ok(CaselistResult {
+                results: vec![TestResult {
+                    name: test.name.clone(),
+                    status: TestStatus::Pass,
+                    duration: Duration::from_secs_f32(0.0),
+                    subtests: vec![],
+                }],
+
+                stdout: vec![],
+            })
+        }
+    }
+
+    impl SingleTestCommand for MockParallelSingleTestCommand {}
+    impl SingleBinaryTestCommand for MockParallelSingleTestCommand {}
+
+    #[cfg(unix)]
+    #[test]
+    fn parallel_single_test() {
+        // Uncomment for useful logging (we don't do it normally to avoid
+        // let _ = stderrlog::new().init();
+
+        let output_dir = tempfile::tempdir().context("Creating tempdir").unwrap();
+
+        // Uncomment to go digging in the output.
+        // let output_dir = output_dir.into_path();
+
+        let run = CommandLineRunOptions {
+            output_dir: PathBuf::from(output_dir.as_ref()),
+            sub_config: SubRunConfig {
+                timeout: 2.0,
+                ..Default::default()
+            },
+            jobs: 0,
+            summary_limit: 0,
+            verbose: 2,
+            timestamp: None,
+            save_xfail_logs: true,
+            max_fails: None,
+        };
+
+        let config = TestConfiguration::from_cli(&run, "parsingle").unwrap();
+        let cmd = MockParallelSingleTestCommand {
+            config,
+            multi_running: AtomicUsize::new(0),
+            single_running: AtomicUsize::new(0),
+        };
+
+        let mut tests = Vec::new();
+        for i in 0..20 {
+            tests.push(
+                BinaryTest {
+                    name: format!("multi{i}"),
+                    binary: "sleep".to_string(),
+                    args: vec![".1".to_string()],
+                    single_threaded: false,
+                }
+                .into(),
+            );
+        }
+        for i in 0..5 {
+            tests.push(
+                BinaryTest {
+                    name: format!("single{i}"),
+                    binary: "sleep".to_string(),
+                    args: vec![".1".to_string()],
+                    single_threaded: true,
+                }
+                .into(),
+            );
+        }
+        let test_groups = cmd.split_tests_to_groups(tests, 1).unwrap();
+
+        let results = parallel_test(std::io::stdout(), test_groups);
+        let results = results.unwrap();
+
+        // No asserting on the result pass counts, since we may have timeouts.
+        assert_eq!(results.result_counts.total, 25);
     }
 }

@@ -69,6 +69,7 @@ fn vkd3d_get_testcase_list(test_folder: &Path) -> Result<Vec<TestCase>> {
                 name: test_name.clone(),
                 binary: binary.to_owned(),
                 args: vec![],
+                single_threaded: false,
             }
             .into(),
         );

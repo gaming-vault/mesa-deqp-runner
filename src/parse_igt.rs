@@ -78,6 +78,7 @@ pub fn igt_parse_testcases_from_subtests(
             name: test.to_string(),
             binary: test.to_string(),
             args: vec![],
+            single_threaded: true,
         }
         .into()]);
     }
@@ -89,6 +90,7 @@ pub fn igt_parse_testcases_from_subtests(
                 name: format!("{}@{}", test, subtest),
                 binary: test.to_string(),
                 args: vec!["--run-subtest".to_string(), subtest],
+                single_threaded: true,
             }
             .into(),
         );
@@ -106,6 +108,7 @@ pub fn igt_parse_testcases_from_caselist(caselists: &[PathBuf]) -> Result<Vec<cr
                     name: test.to_string(),
                     binary: test.to_string(),
                     args: vec![],
+                    single_threaded: true,
                 }
                 .into(),
             );
@@ -120,6 +123,7 @@ pub fn igt_parse_testcases_from_caselist(caselists: &[PathBuf]) -> Result<Vec<cr
                 name: test.to_string(),
                 binary: binary.to_string(),
                 args: vec!["--run-subtest".to_string(), subtest.to_string()],
+                single_threaded: true,
             }
             .into(),
         );
@@ -443,6 +447,7 @@ END TESTLIST";
                 name: "code_getclient".to_string(),
                 binary: "code_getclient".to_string(),
                 args: vec![],
+                single_threaded: true,
             }
             .into()]
         );
@@ -465,6 +470,7 @@ END TESTLIST";
                     name: "code_auth@getclient-simple".to_string(),
                     binary: "code_auth".to_string(),
                     args: vec!["--run-subtest".to_string(), "getclient-simple".to_string()],
+                    single_threaded: true,
                 }
                 .into(),
                 BinaryTest {
@@ -474,18 +480,21 @@ END TESTLIST";
                         "--run-subtest".to_string(),
                         "getclient-master-drop".to_string()
                     ],
+                    single_threaded: true,
                 }
                 .into(),
                 BinaryTest {
                     name: "code_auth@basic-auth".to_string(),
                     binary: "code_auth".to_string(),
                     args: vec!["--run-subtest".to_string(), "basic-auth".to_string()],
+                    single_threaded: true,
                 }
                 .into(),
                 BinaryTest {
                     name: "code_auth@many-magics".to_string(),
                     binary: "code_auth".to_string(),
                     args: vec!["--run-subtest".to_string(), "many-magics".to_string()],
+                    single_threaded: true,
                 }
                 .into(),
             ]

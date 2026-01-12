@@ -212,6 +212,7 @@ fn parse_piglit_command(
         name: test_name.to_string(),
         binary,
         args,
+        single_threaded: !run_concurrent,
     }
     .into())
 }
@@ -265,6 +266,7 @@ pub fn parse_piglit_test(tests: &mut Vec<TestCase>, test: &roxmltree::Node) -> R
                             name: format!("{}|{}", test_name, i),
                             binary: "shader_runner".to_string(),
                             args: a,
+                            single_threaded: false,
                         }
                         .into(),
                     );
@@ -283,6 +285,7 @@ pub fn parse_piglit_test(tests: &mut Vec<TestCase>, test: &roxmltree::Node) -> R
                         get_option_value(test, "type_")?.replace('\'', ""),
                         get_option_value(test, "filename")?.replace('\'', ""),
                     ],
+                    single_threaded: false,
                 }
                 .into(),
             );
@@ -290,7 +293,7 @@ pub fn parse_piglit_test(tests: &mut Vec<TestCase>, test: &roxmltree::Node) -> R
 
         Some("cl") => {
             let command = get_option_value(test, "command").context("parsing command")?;
-            tests.push(parse_piglit_command(&test_name, "cl", false, &command)?);
+            tests.push(parse_piglit_command(&test_name, "cl", true, &command)?);
         }
 
         Some("cl_prog") => {
@@ -299,6 +302,7 @@ pub fn parse_piglit_test(tests: &mut Vec<TestCase>, test: &roxmltree::Node) -> R
                     name: test_name,
                     binary: "cl-program-tester".to_string(),
                     args: vec![get_option_value(test, "filename")?.replace('\'', "")],
+                    single_threaded: false,
                 }
                 .into(),
             );
@@ -387,6 +391,7 @@ mod tests {
                     "-auto".to_string(),
                     "-fbo".to_string(),
                 ],
+                single_threaded: false,
             }
             .into()
         );
@@ -409,6 +414,7 @@ mod tests {
                     "ARBfp1.0".to_string(),
                     "tests/asmparsertest/shaders/ARBfp1.0/cos-03.txt".to_string()
                 ],
+                single_threaded: false,
             }
             .into()
         );
@@ -434,6 +440,7 @@ mod tests {
                     "generated_tests/spec/ext_clip_cull_distance/preprocessor/disabled-defined-es.comp".to_string(),
                     "pass".to_string(), "3.10 es".to_string(), "!GL_EXT_clip_cull_distance".to_string()
                 ],
+                single_threaded: false,
             }.into()
         );
     }
@@ -454,6 +461,7 @@ mod tests {
                 name: "glx@glx-query-drawable-glxbaddrawable".to_string(),
                 binary: "glx-query-drawable".to_string(),
                 args: vec!["--bad-drawable".to_string(), "-auto".to_string()],
+                single_threaded: true,
             }
             .into()
         );
@@ -478,7 +486,8 @@ mod tests {
                     "[2]".to_string(),
                     "-auto".to_string(),
                     "-fbo".to_string(),
-                )
+                ),
+                single_threaded: false,
             }
             .into()
         );
@@ -650,6 +659,7 @@ PIGLIT: {"subtest": {"vs-sign-neg" : "pass"}}
                 name: "api@clgeteventinfo".to_string(),
                 binary: "cl-api-get-event-info".to_string(),
                 args: vec![],
+                single_threaded: false,
             }
             .into()
         );
@@ -668,6 +678,7 @@ PIGLIT: {"subtest": {"vs-sign-neg" : "pass"}}
                 name: "program@build@define-gentype".to_string(),
                 binary: "cl-program-tester".to_string(),
                 args: vec!["tests/cl/program/build/define-GENTYPE.cl".to_string()],
+                single_threaded: false,
             }
             .into()
         );
