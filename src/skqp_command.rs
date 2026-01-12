@@ -1,7 +1,9 @@
 use crate::parse::ResultParser;
 use crate::parse_skqp::{skqp_parse_testlist_file, SkqpResultParser, SkqpTestFile};
 use crate::timeout::{TimeoutChildStdout, Timer};
-use crate::{runner_results::*, Caselist, FailCounter, SubRunConfig, TestConfiguration};
+use crate::{
+    runner_results::*, Caselist, FailCounter, SubRunConfig, TestConfiguration, TestGroups,
+};
 use crate::{CaselistResult, SingleNamedTestCommand, SingleTestCommand, TestCase, TestCommand};
 use anyhow::{Context, Result};
 use log::*;
@@ -70,10 +72,7 @@ fn skqp_get_test_list(skqp_assets: &Path) -> Result<Vec<TestCase>> {
 }
 
 impl SkqpTomlConfig {
-    pub fn test_groups<'d>(
-        &self,
-        skqp: &'d SkqpCommand,
-    ) -> Result<Vec<(&'d dyn TestCommand, Vec<TestCase>)>> {
+    pub fn test_groups<'d>(&self, skqp: &'d SkqpCommand) -> Result<TestGroups<'d>> {
         let tests: Vec<TestCase> = skqp_get_test_list(&self.skqp_config.skqp_assets)
             .with_context(|| "Collecting skqp tests")?;
 

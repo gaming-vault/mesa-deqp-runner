@@ -2,11 +2,11 @@
 
 use crate::parse::{ParserState, ResultParser};
 use crate::timeout::{TimeoutChildStdout, Timer};
-use crate::Caselist;
 use crate::{
     runner_thread_index, CaselistResult, FailCounter, SubRunConfig, TestCase, TestCommand,
     TestConfiguration, TestStatus,
 };
+use crate::{Caselist, TestGroups};
 use anyhow::{Context, Result};
 use regex::Regex;
 use serde::Deserialize;
@@ -34,10 +34,7 @@ pub struct GTestTomlConfig {
 }
 
 impl GTestTomlConfig {
-    pub fn test_groups<'d>(
-        &self,
-        gtest: &'d GTestCommand,
-    ) -> Result<Vec<(&'d dyn TestCommand, Vec<TestCase>)>> {
+    pub fn test_groups<'d>(&self, gtest: &'d GTestCommand) -> Result<TestGroups<'d>> {
         let tests = gtest.list_tests().context("Listing gtest tests")?;
 
         // Use default tests_per_group similar to gtest.rs rather than tests.len()

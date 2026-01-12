@@ -3,7 +3,7 @@
 use crate::parse::ResultParser;
 use crate::parse_fluster::FlusterResultParser;
 use crate::timeout::{TimeoutChildStdout, Timer};
-use crate::{runner_results::*, Caselist};
+use crate::{runner_results::*, Caselist, TestGroups};
 use crate::{
     CaselistResult, FailCounter, SubRunConfig, TestCase, TestCommand, TestConfiguration, TestStatus,
 };
@@ -40,10 +40,7 @@ pub struct FlusterTomlConfig {
 }
 
 impl FlusterTomlConfig {
-    pub fn test_groups<'d>(
-        &self,
-        fluster: &'d FlusterCommand,
-    ) -> Result<Vec<(&'d dyn TestCommand, Vec<TestCase>)>> {
+    pub fn test_groups<'d>(&self, fluster: &'d FlusterCommand) -> Result<TestGroups<'d>> {
         let mut tests = fluster.list_tests().context("Listing fluster tests")?;
         let tests_per_group = tests.len();
 
@@ -71,12 +68,12 @@ impl FlusterCommand {
         ))
     }
 
-    pub fn group_tests_per_decoder(
-        &self,
+    pub fn group_tests_per_decoder<'d>(
+        &'d self,
         test_cases: &mut [TestCase],
         tests_per_group: usize,
-    ) -> Result<Vec<(&dyn TestCommand, Vec<TestCase>)>> {
-        let mut test_groups: Vec<(&dyn TestCommand, Vec<TestCase>)> = Vec::new();
+    ) -> Result<TestGroups<'d>> {
+        let mut test_groups = TestGroups::new();
 
         for decoder in &self.run_config.decoders {
             let decoder_filter = format!("{decoder}@");
@@ -86,7 +83,7 @@ impl FlusterCommand {
                 .cloned()
                 .collect();
 
-            test_groups.append(&mut self.split_tests_to_groups(tests, tests_per_group)?);
+            test_groups.append(self.split_tests_to_groups(tests, tests_per_group)?);
         }
 
         Ok(test_groups)

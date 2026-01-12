@@ -13,7 +13,7 @@ use deqp_runner::skqp_command::{SkqpCommand, SkqpTomlConfig};
 use deqp_runner::vkd3d_command::{Vkd3dCommand, Vkd3dTomlConfig};
 use deqp_runner::{
     parallel_test, process_results, read_lines, CommandLineRunOptions, RunnerResults, SubRunConfig,
-    TestCase, TestCommand,
+    TestCase, TestCommand, TestGroups,
 };
 use deqp_runner::{JunitGeneratorOptions, TestConfiguration};
 use log::*;
@@ -230,10 +230,7 @@ impl DeqpTomlConfig {
         })
     }
 
-    fn test_groups<'d>(
-        &self,
-        deqp: &'d DeqpCommand,
-    ) -> Result<Vec<(&'d dyn TestCommand, Vec<TestCase>)>> {
+    fn test_groups<'d>(&self, deqp: &'d DeqpCommand) -> Result<TestGroups<'d>> {
         if let Some(tests_per_group) = self.deqp_config.tests_per_group {
             if tests_per_group < 1 {
                 eprintln!("tests_per_group must be >= 1.");
@@ -377,7 +374,7 @@ impl DeqpTomlConfig {
         println!(
             "Running dEQP on {} threads in {}-test groups",
             rayon_threads,
-            if let Some((_, tests)) = groups.first() {
+            if let Some((_, tests)) = groups.tests.first() {
                 tests.len()
             } else {
                 0
@@ -519,40 +516,33 @@ fn main() -> Result<()> {
             }
 
             let mut expectations = Vec::new();
-            let mut test_groups = Vec::new();
+            let mut test_groups = TestGroups::new();
             for (config, deqp) in suite_config.deqp.iter().zip(deqp.iter()) {
-                let mut groups = config.test_groups(deqp)?;
-                test_groups.append(&mut groups);
+                test_groups.append(config.test_groups(deqp)?);
                 expectations.push(deqp.config.expectation());
             }
             for (config, piglit) in suite_config.piglit.iter().zip(piglit.iter()) {
-                let mut groups = config.test_groups(piglit)?;
-                test_groups.append(&mut groups);
+                test_groups.append(config.test_groups(piglit)?);
                 expectations.push(piglit.config.expectation());
             }
             for (config, cl_cts) in suite_config.cl_cts.iter().zip(cl_cts.iter()) {
-                let mut groups = config.test_groups(cl_cts)?;
-                test_groups.append(&mut groups);
+                test_groups.append(config.test_groups(cl_cts)?);
                 expectations.push(cl_cts.config.expectation());
             }
             for (config, skqp) in suite_config.skqp.iter().zip(skqp.iter()) {
-                let mut groups = config.test_groups(skqp)?;
-                test_groups.append(&mut groups);
+                test_groups.append(config.test_groups(skqp)?);
                 expectations.push(skqp.config.expectation());
             }
             for (config, fluster) in suite_config.fluster.iter().zip(fluster.iter()) {
-                let mut groups = config.test_groups(fluster)?;
-                test_groups.append(&mut groups);
+                test_groups.append(config.test_groups(fluster)?);
                 expectations.push(fluster.config.expectation());
             }
             for (config, vkd3d) in suite_config.vkd3d.iter().zip(vkd3d.iter()) {
-                let mut groups = config.test_groups(vkd3d)?;
-                test_groups.append(&mut groups);
+                test_groups.append(config.test_groups(vkd3d)?);
                 expectations.push(vkd3d.config.expectation());
             }
             for (config, gtest) in suite_config.gtest.iter().zip(gtest.iter()) {
-                let mut groups = config.test_groups(gtest)?;
-                test_groups.append(&mut groups);
+                test_groups.append(config.test_groups(gtest)?);
                 expectations.push(gtest.config.expectation());
             }
 

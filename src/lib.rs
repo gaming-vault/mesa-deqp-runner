@@ -397,6 +397,22 @@ impl TestConfiguration {
     }
 }
 
+#[derive(Default)]
+pub struct TestGroups<'a> {
+    pub tests: Vec<(&'a dyn TestCommand, Vec<TestCase>)>,
+}
+
+impl<'a> TestGroups<'a> {
+    pub fn new() -> Self {
+        Default::default()
+    }
+
+    pub fn append(&mut self, other: TestGroups<'a>) {
+        let mut other = other;
+        self.tests.append(&mut other.tests);
+    }
+}
+
 #[derive(Clone)]
 pub struct FailCounter<'a> {
     pub counter: Arc<AtomicUsize>,
@@ -818,11 +834,11 @@ pub trait TestCommand: Send + Sync {
         Ok(caselist_results)
     }
 
-    fn split_tests_to_groups(
-        &self,
+    fn split_tests_to_groups<'d>(
+        &'d self,
         mut tests: Vec<TestCase>,
         tests_per_group: usize,
-    ) -> Result<Vec<(&dyn TestCommand, Vec<TestCase>)>>
+    ) -> Result<TestGroups<'d>>
     where
         Self: Sized,
     {
@@ -854,8 +870,9 @@ pub trait TestCommand: Send + Sync {
             ),
         );
 
+        let mut test_groups = TestGroups::new();
+
         // Make test groups of tests_per_group (generally 500 or 5000) tests.
-        let mut test_groups: Vec<(&dyn TestCommand, Vec<TestCase>)> = Vec::new();
         let mut remaining = tests.len();
         while remaining != 0 {
             let group_len = usize::min(tests_per_group, remaining);
@@ -866,7 +883,7 @@ pub trait TestCommand: Send + Sync {
                 tests.shrink_to_fit();
             }
 
-            test_groups.push((self, tests.split_off(remaining)));
+            test_groups.tests.push((self, tests.split_off(remaining)));
         }
 
         Ok(test_groups)
@@ -971,7 +988,7 @@ impl std::fmt::Display for Caselist {
 
 /// trait for TestCommands that run a single test per test group.
 pub trait SingleTestCommand: TestCommand {
-    fn test_groups(&self, tests: Vec<TestCase>) -> Result<Vec<(&dyn TestCommand, Vec<TestCase>)>>
+    fn test_groups<'d>(&'d self, tests: Vec<TestCase>) -> Result<TestGroups<'d>>
     where
         Self: Sized,
     {
@@ -979,7 +996,7 @@ pub trait SingleTestCommand: TestCommand {
 
         println!(
             "Running {} {} tests on {} threads",
-            groups.iter().map(|x| x.1.len()).sum::<usize>(),
+            groups.tests.iter().map(|x| x.1.len()).sum::<usize>(),
             self.name(),
             rayon::current_num_threads()
         );
@@ -1067,11 +1084,11 @@ fn results_collection<W: Write>(
 /// the way.
 pub fn parallel_test(
     status_output: impl Write + Sync + Send,
-    test_groups: Vec<(&dyn TestCommand, Vec<TestCase>)>,
+    test_groups: TestGroups,
 ) -> Result<RunnerResults> {
-    let test_count = test_groups.iter().map(|x| x.1.len() as u32).sum();
+    let test_count = test_groups.tests.iter().map(|x| x.1.len() as u32).sum();
 
-    let (test_command, _) = test_groups.first().unwrap();
+    let (test_command, _) = test_groups.tests.first().unwrap();
     let fail_counter = FailCounter {
         counter: Arc::new(AtomicUsize::new(0)),
         baseline: &test_command.config().baseline,
@@ -1094,7 +1111,7 @@ pub fn parallel_test(
 
         // Rayon parallel iterator takes our vector and runs it on its thread
         // pool.
-        let test_iter = test_groups.into_iter().enumerate().par_bridge();
+        let test_iter = test_groups.tests.into_iter().enumerate().par_bridge();
 
         test_iter
             .try_for_each_with(sender, |sender, item| {

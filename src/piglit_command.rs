@@ -3,7 +3,9 @@
 use crate::parse::ResultParser;
 use crate::parse_piglit::{parse_piglit_xml_testlist, read_profile_file, PiglitResultParser};
 use crate::timeout::{TimeoutChildStdout, Timer};
-use crate::{runner_thread_index, Caselist, FailCounter, SubRunConfig, TestConfiguration};
+use crate::{
+    runner_thread_index, Caselist, FailCounter, SubRunConfig, TestConfiguration, TestGroups,
+};
 use crate::{CaselistResult, SingleBinaryTestCommand, SingleTestCommand, TestCase, TestCommand};
 use anyhow::{Context, Result};
 use serde::Deserialize;
@@ -40,10 +42,7 @@ pub struct PiglitTomlConfig {
 }
 
 impl PiglitTomlConfig {
-    pub fn test_groups<'d>(
-        &self,
-        piglit: &'d PiglitCommand,
-    ) -> Result<Vec<(&'d dyn TestCommand, Vec<TestCase>)>> {
+    pub fn test_groups<'d>(&self, piglit: &'d PiglitCommand) -> Result<TestGroups<'d>> {
         let test_folder = self.piglit_config.piglit_folder.join("tests");
         let text = read_profile_file(
             &test_folder,

@@ -7,7 +7,7 @@ use crate::parse_igt::{
 use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::{
     Caselist, FailCounter, SingleBinaryTestCommand, SingleTestCommand, SubRunConfig,
-    TestConfiguration,
+    TestConfiguration, TestGroups,
 };
 use crate::{CaselistResult, TestResult, TestStatus};
 use crate::{TestCase, TestCommand};
@@ -82,10 +82,7 @@ fn igt_get_test_list(caselists: &[PathBuf], test_folder: &Path) -> Result<Vec<Te
 }
 
 impl IgtTomlConfig {
-    pub fn test_groups<'d>(
-        &self,
-        igt: &'d IgtCommand,
-    ) -> Result<Vec<(&'d dyn TestCommand, Vec<TestCase>)>> {
+    pub fn test_groups<'d>(&self, igt: &'d IgtCommand) -> Result<TestGroups<'d>> {
         assert!(
             rayon::current_num_threads() == 1,
             "igt tests can't be run on more than one thread, use --jobs 1"

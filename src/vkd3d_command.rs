@@ -1,9 +1,9 @@
 //! Module for invoking [vkd3d-proton](https://github.com/HansKristian-Work/vkd3d-proton) tests.
 use crate::parse::ResultParser;
 use crate::parse_vkd3d::Vkd3dResultParser;
-use crate::runner_thread_index;
 use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::Caselist;
+use crate::{runner_thread_index, TestGroups};
 use crate::{
     BinaryTest, CaselistResult, FailCounter, SingleBinaryTestCommand, SingleTestCommand,
     SubRunConfig, TestCase, TestCommand, TestConfiguration, TestResult, TestStatus,
@@ -77,10 +77,7 @@ fn vkd3d_get_testcase_list(test_folder: &Path) -> Result<Vec<TestCase>> {
 }
 
 impl Vkd3dTomlConfig {
-    pub fn test_groups<'d>(
-        &self,
-        vkd3d: &'d Vkd3dCommand,
-    ) -> Result<Vec<(&'d dyn TestCommand, Vec<TestCase>)>> {
+    pub fn test_groups<'d>(&self, vkd3d: &'d Vkd3dCommand) -> Result<TestGroups<'d>> {
         let test_folder = &self.vkd3d_config.vkd3d_folder;
         let tests: Vec<TestCase> =
             vkd3d_get_testcase_list(test_folder).with_context(|| "Collecting VKD3D tests")?;

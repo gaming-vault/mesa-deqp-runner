@@ -3,6 +3,7 @@ use crate::parse_cl_cts::ClCtsResultParser;
 use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::{
     runner_thread_index, BinaryTest, Caselist, FailCounter, SubRunConfig, TestConfiguration,
+    TestGroups,
 };
 use crate::{CaselistResult, SingleBinaryTestCommand, SingleTestCommand, TestCase, TestCommand};
 use anyhow::{Context, Result};
@@ -74,10 +75,7 @@ impl ClCtsTomlConfig {
         self.cl_cts_config.cl_folder.join("test_conformance")
     }
 
-    pub fn test_groups<'d>(
-        &self,
-        cl_cts: &'d ClCtsCommand,
-    ) -> Result<Vec<(&'d dyn TestCommand, Vec<TestCase>)>> {
+    pub fn test_groups<'d>(&self, cl_cts: &'d ClCtsCommand) -> Result<TestGroups<'d>> {
         let caselist_path = self.conformance_dir().join(&self.cl_cts_config.profile);
         let caselist = std::fs::File::open(&caselist_path)
             .with_context(|| format!("Opening caselist at {}", caselist_path.display()))?;

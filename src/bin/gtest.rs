@@ -69,7 +69,7 @@ fn main() -> Result<()> {
             println!(
                 "Running gtest on {} threads in {}-test groups",
                 rayon::current_num_threads(),
-                if let Some((_, tests)) = groups.first() {
+                if let Some((_, tests)) = groups.tests.first() {
                     tests.len()
                 } else {
                     0
