@@ -89,10 +89,6 @@ fn main() -> Result<()> {
                 run.tests_per_group,
                 run.min_tests_per_group,
                 &run.common.sub_config,
-                &[run
-                    .common
-                    .includes_regex()
-                    .context("Parsing include regex")?],
             )?;
 
             let results = parallel_test(std::io::stdout(), groups)?;

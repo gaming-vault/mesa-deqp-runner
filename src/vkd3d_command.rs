@@ -83,13 +83,12 @@ impl Vkd3dTomlConfig {
     pub fn test_groups<'d>(
         &self,
         vkd3d: &'d Vkd3dCommand,
-        filters: &[String],
     ) -> Result<Vec<(&'d dyn TestCommand, Vec<TestCase>)>> {
         let test_folder = &self.vkd3d_config.vkd3d_folder;
         let tests: Vec<TestCase> =
             vkd3d_get_testcase_list(test_folder).with_context(|| "Collecting VKD3D tests")?;
 
-        vkd3d.test_groups(&self.sub_config, filters, tests)
+        vkd3d.test_groups(&self.sub_config, tests)
     }
 }
 

@@ -4,8 +4,8 @@ use crate::parse::{ParserState, ResultParser};
 use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::Caselist;
 use crate::{
-    parse_regex_set, runner_thread_index, CaselistResult, FailCounter, SubRunConfig, TestCase,
-    TestCommand, TestConfiguration, TestStatus,
+    runner_thread_index, CaselistResult, FailCounter, SubRunConfig, TestCase, TestCommand,
+    TestConfiguration, TestStatus,
 };
 use anyhow::{Context, Result};
 use regex::Regex;
@@ -40,14 +40,8 @@ impl GTestTomlConfig {
     pub fn test_groups<'d>(
         &self,
         gtest: &'d GTestCommand,
-        filters: &[String],
     ) -> Result<Vec<(&'d dyn TestCommand, Vec<TestCase>)>> {
         let tests = gtest.list_tests().context("Listing gtest tests")?;
-        let mut include_filters = vec![];
-
-        if !filters.is_empty() {
-            include_filters.push(parse_regex_set(filters).context("compiling include filters")?);
-        }
 
         // Use default tests_per_group similar to gtest.rs rather than tests.len()
         let tests_per_group = 500;
@@ -58,7 +52,6 @@ impl GTestTomlConfig {
             tests_per_group,
             min_tests_per_group,
             &self.sub_config,
-            &include_filters,
         )
     }
 }

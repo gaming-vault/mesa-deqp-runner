@@ -85,7 +85,6 @@ impl IgtTomlConfig {
     pub fn test_groups<'d>(
         &self,
         igt: &'d IgtCommand,
-        filters: &[String],
     ) -> Result<Vec<(&'d dyn TestCommand, Vec<TestCase>)>> {
         assert!(
             rayon::current_num_threads() == 1,
@@ -96,7 +95,7 @@ impl IgtTomlConfig {
         let tests: Vec<TestCase> = igt_get_test_list(&self.caselists, test_folder)
             .with_context(|| "Collecting IGT tests")?;
 
-        igt.test_groups(&self.sub_config, filters, tests)
+        igt.test_groups(&self.sub_config, tests)
     }
 }
 

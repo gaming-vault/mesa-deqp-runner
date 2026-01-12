@@ -3,13 +3,12 @@
 use crate::parse::ResultParser;
 use crate::parse_fluster::FlusterResultParser;
 use crate::timeout::{TimeoutChildStdout, Timer};
-use crate::{
-    parse_regex_set, CaselistResult, FailCounter, SubRunConfig, TestCase, TestCommand,
-    TestConfiguration, TestStatus,
-};
 use crate::{runner_results::*, Caselist};
+use crate::{
+    CaselistResult, FailCounter, SubRunConfig, TestCase, TestCommand, TestConfiguration, TestStatus,
+};
 use anyhow::{Context, Result};
-use regex::{Regex, RegexSet};
+use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -47,23 +46,11 @@ impl FlusterTomlConfig {
     pub fn test_groups<'d>(
         &self,
         fluster: &'d FlusterCommand,
-        filters: &[String],
     ) -> Result<Vec<(&'d dyn TestCommand, Vec<TestCase>)>> {
         let mut tests = fluster.list_tests().context("Listing fluster tests")?;
         let tests_per_group = tests.len();
-        let mut include_filters = vec![];
 
-        if !filters.is_empty() {
-            include_filters.push(parse_regex_set(filters).context("compiling include filters")?);
-        }
-
-        fluster.group_tests_per_decoder(
-            &mut tests,
-            tests_per_group,
-            0,
-            &self.sub_config,
-            &include_filters,
-        )
+        fluster.group_tests_per_decoder(&mut tests, tests_per_group, 0, &self.sub_config)
     }
 }
 
@@ -93,19 +80,22 @@ impl FlusterCommand {
         tests_per_group: usize,
         min_tests_per_group: usize,
         sub_config: &SubRunConfig,
-        include_filters: &[RegexSet],
     ) -> Result<Vec<(&dyn TestCommand, Vec<TestCase>)>> {
         let mut test_groups: Vec<(&dyn TestCommand, Vec<TestCase>)> = Vec::new();
 
         for decoder in &self.run_config.decoders {
-            let mut filters = include_filters.to_vec();
-            filters.push(RegexSet::new([format!(r"^{decoder}@")])?);
+            let decoder_filter = format!("{decoder}@");
+            let tests: Vec<TestCase> = test_cases
+                .iter()
+                .filter(|x| x.name().starts_with(&decoder_filter))
+                .cloned()
+                .collect();
+
             test_groups.append(&mut self.split_tests_to_groups(
-                test_cases.to_vec(),
+                tests,
                 tests_per_group,
                 min_tests_per_group,
                 sub_config,
-                &filters,
             )?);
         }
 

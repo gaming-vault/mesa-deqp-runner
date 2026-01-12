@@ -46,7 +46,6 @@ impl PiglitTomlConfig {
     pub fn test_groups<'d>(
         &self,
         piglit: &'d PiglitCommand,
-        filters: &[String],
     ) -> Result<Vec<(&'d dyn TestCommand, Vec<TestCase>)>> {
         let test_folder = self.piglit_config.piglit_folder.join("tests");
         let text = read_profile_file(
@@ -60,7 +59,7 @@ impl PiglitTomlConfig {
                     format!("reading piglit profile '{}'", &self.piglit_config.profile)
                 })?;
 
-        piglit.test_groups(&self.sub_config, filters, tests)
+        piglit.test_groups(&self.sub_config, tests)
     }
 }
 

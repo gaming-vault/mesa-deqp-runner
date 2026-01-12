@@ -80,7 +80,6 @@ impl ClCtsTomlConfig {
     pub fn test_groups<'d>(
         &self,
         cl_cts: &'d ClCtsCommand,
-        filters: &[String],
     ) -> Result<Vec<(&'d dyn TestCommand, Vec<TestCase>)>> {
         let caselist_path = self.conformance_dir().join(&self.cl_cts_config.profile);
         let caselist = std::fs::File::open(&caselist_path)
@@ -88,7 +87,7 @@ impl ClCtsTomlConfig {
         let tests: Vec<TestCase> = parse_caselist(caselist)
             .with_context(|| format!("Reading caselist at {}", caselist_path.display()))?;
 
-        cl_cts.test_groups(&self.sub_config, filters, tests)
+        cl_cts.test_groups(&self.sub_config, tests)
     }
 }
 

@@ -56,7 +56,7 @@ fn main() -> Result<()> {
                 config: TestConfiguration::from_cli(&run.common)?,
                 skqp_assets: config.skqp_config.skqp_assets.clone(),
             };
-            let results = parallel_test(std::io::stdout(), config.test_groups(&skqp, &[])?)?;
+            let results = parallel_test(std::io::stdout(), config.test_groups(&skqp)?)?;
             process_results(
                 &results,
                 &run.common.output_dir,

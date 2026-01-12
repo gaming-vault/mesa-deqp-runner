@@ -76,12 +76,11 @@ impl SkqpTomlConfig {
     pub fn test_groups<'d>(
         &self,
         skqp: &'d SkqpCommand,
-        filters: &[String],
     ) -> Result<Vec<(&'d dyn TestCommand, Vec<TestCase>)>> {
         let tests: Vec<TestCase> = skqp_get_test_list(&self.skqp_config.skqp_assets)
             .with_context(|| "Collecting skqp tests")?;
 
-        skqp.test_groups(&self.sub_config, filters, tests)
+        skqp.test_groups(&self.sub_config, tests)
     }
 }
 

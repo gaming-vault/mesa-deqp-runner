@@ -64,8 +64,6 @@ fn main() -> Result<()> {
         SubCommand::Run(run) => {
             run.common.setup()?;
 
-            let include_filter = run.common.includes_regex()?;
-
             let gtest = GTestCommand {
                 run_config: GTestRunConfig { bin: run.gtest },
                 config: TestConfiguration::from_cli(&run.common)?,
@@ -77,7 +75,6 @@ fn main() -> Result<()> {
                 .into_iter()
                 .skip(run.common.sub_config.fraction_start - 1)
                 .step_by(run.common.sub_config.fraction)
-                .filter(|x| include_filter.is_match(x.name()))
                 .collect();
 
             let groups = gtest.split_tests_to_groups(
@@ -85,7 +82,6 @@ fn main() -> Result<()> {
                 run.tests_per_group,
                 run.min_tests_per_group,
                 &run.common.sub_config,
-                &[include_filter],
             )?;
 
             println!(

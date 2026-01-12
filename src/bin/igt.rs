@@ -62,7 +62,7 @@ fn main() -> Result<()> {
                 config: TestConfiguration::from_cli(&run.common)?,
                 igt_folder: config.igt_config.igt_folder.clone(),
             };
-            let results = parallel_test(std::io::stdout(), config.test_groups(&igt, &[])?)?;
+            let results = parallel_test(std::io::stdout(), config.test_groups(&igt)?)?;
             process_results(
                 &results,
                 &run.common.output_dir,

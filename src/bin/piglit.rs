@@ -71,7 +71,7 @@ fn main() -> Result<()> {
                 piglit_folder: config.piglit_config.piglit_folder.clone(),
                 config: TestConfiguration::from_cli(&run.common)?,
             };
-            let results = parallel_test(std::io::stdout(), config.test_groups(&piglit, &[])?)?;
+            let results = parallel_test(std::io::stdout(), config.test_groups(&piglit)?)?;
             process_results(
                 &results,
                 &run.common.output_dir,

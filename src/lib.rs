@@ -329,6 +329,7 @@ pub struct TestConfiguration {
     pub save_xfail_logs: bool,
     pub max_fails: Option<usize>,
     pub prefix: String,
+    pub includes: Vec<RegexSet>,
 }
 
 impl TestConfiguration {
@@ -341,6 +342,18 @@ impl TestConfiguration {
         sub_config: &SubRunConfig,
         prefix: &str,
     ) -> Result<TestConfiguration> {
+        let mut includes = Vec::new();
+        if !sub_config.include.is_empty() {
+            includes
+                .push(parse_regex_set(&sub_config.include).context("compiling include filters")?);
+        }
+        if !run.sub_config.include.is_empty() {
+            includes.push(
+                parse_regex_set(&run.sub_config.include)
+                    .context("compiling top include filters")?,
+            );
+        }
+
         Ok(TestConfiguration {
             output_dir: run.output_dir.to_path_buf(),
             skips: parse_regex_set(read_lines(&sub_config.skips)?)
@@ -353,6 +366,7 @@ impl TestConfiguration {
             save_xfail_logs: run.save_xfail_logs,
             max_fails: run.max_fails,
             prefix: prefix.to_string(),
+            includes,
         })
     }
 }
@@ -784,7 +798,6 @@ pub trait TestCommand: Send + Sync {
         tests_per_group: usize,
         min_tests_per_group: usize,
         sub_config: &SubRunConfig,
-        include_filters: &[RegexSet],
     ) -> Result<Vec<(&dyn TestCommand, Vec<TestCase>)>>
     where
         Self: Sized,
@@ -812,7 +825,7 @@ pub trait TestCommand: Send + Sync {
             .step_by(sub_config.fraction)
             .filter(|test| {
                 let name = self.prefix().to_owned() + test.name();
-                include_filters.iter().all(|x| x.is_match(&name))
+                self.config().includes.iter().all(|x| x.is_match(&name))
             })
             .collect::<Vec<TestCase>>();
 
@@ -948,24 +961,12 @@ pub trait SingleTestCommand: TestCommand {
     fn test_groups<'d>(
         &'d self,
         sub_config: &SubRunConfig,
-        filters: &[String],
         tests: Vec<TestCase>,
     ) -> Result<Vec<(&'d dyn TestCommand, Vec<TestCase>)>>
     where
         Self: Sized,
     {
-        let mut include_filters = Vec::new();
-        if !sub_config.include.is_empty() {
-            include_filters.push(
-                parse_regex_set(&sub_config.include)
-                    .context("compiling sub_config include filters")?,
-            );
-        }
-        if !filters.is_empty() {
-            include_filters.push(parse_regex_set(filters).context("compiling include filters")?);
-        }
-
-        let groups = self.split_tests_to_groups(tests, 1, 1, sub_config, &include_filters)?;
+        let groups = self.split_tests_to_groups(tests, 1, 1, sub_config)?;
 
         println!(
             "Running {} {} tests on {} threads",
