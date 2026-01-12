@@ -1,6 +1,6 @@
 [package]
 name = "deqp-runner"
-version = "0.20.3"
+version = "0.21.0"
 authors = ["Emma Anholt <emma@anholt.net>"]
 edition = "2018"
 description = "A VK-GL-CTS/dEQP wrapper program to parallelize it across CPUs and report results against a baseline."
