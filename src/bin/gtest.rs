@@ -2,8 +2,7 @@ use anyhow::Result;
 use deqp_runner::gtest_command::{GTestCommand, GTestRunConfig};
 use deqp_runner::mock_gtest::MockGTest;
 use deqp_runner::{
-    parallel_test, process_results, CommandLineRunOptions, Expectations, TestCommand,
-    TestConfiguration,
+    parallel_test, process_results, CommandLineRunOptions, TestCommand, TestConfiguration,
 };
 use std::path::PathBuf;
 use structopt::StructOpt;
@@ -66,7 +65,7 @@ fn main() -> Result<()> {
 
             let gtest = GTestCommand {
                 run_config: GTestRunConfig { bin: run.gtest },
-                config: TestConfiguration::from_cli(&run.common)?,
+                config: TestConfiguration::from_cli(&run.common, "gtest")?,
                 args: run.gtest_args,
             };
 
@@ -94,7 +93,7 @@ fn main() -> Result<()> {
                 &results,
                 &run.common.output_dir,
                 run.common.summary_limit,
-                Expectations::from_sub_run_config(&run.common.sub_config, "gtest"),
+                &[gtest.config.expectation()],
             )?;
         }
 

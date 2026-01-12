@@ -1,8 +1,6 @@
 use anyhow::{Context, Result};
 use deqp_runner::fluster_command::{FlusterCommand, FlusterRunConfig};
-use deqp_runner::{
-    parallel_test, process_results, CommandLineRunOptions, Expectations, TestConfiguration,
-};
+use deqp_runner::{parallel_test, process_results, CommandLineRunOptions, TestConfiguration};
 use std::path::PathBuf;
 use structopt::StructOpt;
 use tempfile::tempdir;
@@ -77,7 +75,7 @@ fn main() -> Result<()> {
                     decoders: run.decoders,
                     test_suites_dir: run.test_suites_dir,
                 },
-                config: TestConfiguration::from_cli(&run.common)?,
+                config: TestConfiguration::from_cli(&run.common, "fluster")?,
                 args: run.fluster_args,
                 results_dir: tempdir().context("Creating tempdir")?.into_path(),
             };
@@ -96,7 +94,7 @@ fn main() -> Result<()> {
                 &results,
                 &run.common.output_dir,
                 run.common.summary_limit,
-                Expectations::from_sub_run_config(&run.common.sub_config, "fluster"),
+                &[fluster.config.expectation],
             )?;
         }
 

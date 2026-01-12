@@ -334,16 +334,21 @@ pub struct TestConfiguration {
     pub max_fails: Option<usize>,
     pub prefix: String,
     pub includes: Vec<RegexSet>,
+    pub expectation: Expectation,
 }
 
 impl TestConfiguration {
-    pub fn from_cli(run: &CommandLineRunOptions) -> Result<TestConfiguration> {
-        TestConfiguration::from_suite_config(run, &run.sub_config)
+    pub fn from_cli<S: AsRef<str>>(
+        run: &CommandLineRunOptions,
+        expectations_name: S,
+    ) -> Result<TestConfiguration> {
+        TestConfiguration::from_suite_config(run, &run.sub_config, expectations_name)
     }
 
-    pub fn from_suite_config(
+    pub fn from_suite_config<S: AsRef<str>>(
         run: &CommandLineRunOptions,
         sub_config: &SubRunConfig,
+        expectations_name: S,
     ) -> Result<TestConfiguration> {
         let mut includes = Vec::new();
         if !sub_config.include.is_empty() {
@@ -356,6 +361,18 @@ impl TestConfiguration {
                     .context("compiling top include filters")?,
             );
         }
+
+        let expectations_name = sub_config
+            .name
+            .clone()
+            .unwrap_or(expectations_name.as_ref().to_string());
+
+        let expectation = Expectation {
+            name: expectations_name,
+            baseline: sub_config.baseline.clone(),
+            skips: sub_config.skips.clone(),
+            flakes: sub_config.flakes.clone(),
+        };
 
         Ok(TestConfiguration {
             output_dir: run.output_dir.to_path_buf(),
@@ -370,7 +387,15 @@ impl TestConfiguration {
             max_fails: run.max_fails,
             prefix: sub_config.prefix.clone().unwrap_or("".to_string()),
             includes,
+            expectation,
         })
+    }
+
+    /// Returns an expectation (configuration output for Mesa CI auto-update
+    /// systems) for just this one test configuration -- used for the non-suite
+    /// command line runners.
+    pub fn expectation(&self) -> Expectation {
+        self.expectation.clone()
     }
 }
 
@@ -1203,7 +1228,7 @@ pub fn process_results(
     results: &RunnerResults,
     output_dir: &Path,
     summary_limit: usize,
-    expectations: Expectations,
+    expectations: &[Expectation],
 ) -> Result<()> {
     results.write_results(&mut File::create(output_dir.join("results.csv"))?)?;
     results.write_failures(&mut File::create(output_dir.join("failures.csv"))?)?;
@@ -1216,7 +1241,7 @@ pub fn process_results(
 
     serde_json::to_writer_pretty(
         &mut File::create(output_dir.join("expectations.json"))?,
-        &expectations.expectations,
+        expectations,
     )?;
 
     if !results.is_success() {
@@ -1239,7 +1264,7 @@ pub fn read_baseline(path: Option<&PathBuf>) -> Result<RunnerResults> {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct Expectation {
     pub name: String,
     pub baseline: Option<PathBuf>,
@@ -1268,19 +1293,6 @@ impl Expectations {
         Expectations {
             expectations: Vec::new(),
         }
-    }
-
-    pub fn from_sub_run_config(config: &SubRunConfig, default_name: &str) -> Expectations {
-        let name = config.name.as_deref().unwrap_or(default_name);
-        Expectations {
-            expectations: vec![Expectation::from_sub_run_config(config, name)],
-        }
-    }
-
-    pub fn add_sub_run_config(&mut self, config: &SubRunConfig, default_name: &str) {
-        let name = config.name.as_deref().unwrap_or(default_name);
-        self.expectations
-            .push(Expectation::from_sub_run_config(config, name));
     }
 
     // Mainly used for unit/integration testing

@@ -12,8 +12,8 @@ use deqp_runner::piglit_command::{PiglitCommand, PiglitTomlConfig};
 use deqp_runner::skqp_command::{SkqpCommand, SkqpTomlConfig};
 use deqp_runner::vkd3d_command::{Vkd3dCommand, Vkd3dTomlConfig};
 use deqp_runner::{
-    parallel_test, process_results, read_lines, CommandLineRunOptions, Expectations, RunnerResults,
-    SubRunConfig, TestCase, TestCommand,
+    parallel_test, process_results, read_lines, CommandLineRunOptions, RunnerResults, SubRunConfig,
+    TestCase, TestCommand,
 };
 use deqp_runner::{JunitGeneratorOptions, TestConfiguration};
 use log::*;
@@ -196,10 +196,11 @@ struct DeqpTomlConfig {
 }
 
 impl DeqpTomlConfig {
-    fn deqp(
+    fn deqp<S: AsRef<str>>(
         &self,
         run: &CommandLineRunOptions,
         deqp_global: &DeqpRunnerGlobalOptions,
+        expectations_name: S,
     ) -> Result<DeqpCommand> {
         let mut unique_devs = HashSet::new();
         let mut vk_device_ids = self.deqp_config.vk_device_id.clone();
@@ -231,7 +232,7 @@ impl DeqpTomlConfig {
             deqp: self.deqp.clone(),
             args: self.deqp_config.deqp_args.clone(),
             vk_device_ids,
-            config: TestConfiguration::from_suite_config(run, &self.sub_config)?,
+            config: TestConfiguration::from_suite_config(run, &self.sub_config, expectations_name)?,
             shader_cache_dir: deqp_global
                 .shader_cache_dir
                 .as_ref()
@@ -449,14 +450,14 @@ fn main() -> Result<()> {
                 sub_config: run.common.sub_config.clone(),
                 deqp_config: run.deqp_config,
             };
-            let deqp = config.deqp(&run.common, &run.deqp_global)?;
+            let deqp = config.deqp(&run.common, &run.deqp_global, "deqp")?;
 
             let results = parallel_test(std::io::stdout(), config.test_groups(&deqp)?)?;
             process_results(
                 &results,
                 &run.common.output_dir,
                 run.common.summary_limit,
-                Expectations::from_sub_run_config(&run.common.sub_config, "deqp"),
+                &[deqp.config.expectation()],
             )?;
         }
 
@@ -467,104 +468,99 @@ fn main() -> Result<()> {
             let mut suite_config =
                 toml::from_str::<SuiteConfig>(toml_str.as_str()).context("Parsing config TOML")?;
 
-            let mut expectations = Expectations::new();
-
             // Apply defaults to the configs.
-            for (idx, config) in suite_config.deqp.iter_mut().enumerate() {
+            for config in &mut suite_config.deqp {
                 config
                     .sub_config
                     .apply_suite_top_config(&suite.common.sub_config);
-                expectations.add_sub_run_config(&config.sub_config, &format!("dqp{idx}"));
             }
 
-            for (idx, config) in &mut suite_config.piglit.iter_mut().enumerate() {
+            for config in &mut suite_config.piglit {
                 config
                     .sub_config
                     .apply_suite_top_config(&suite.common.sub_config);
-                expectations.add_sub_run_config(&config.sub_config, &format!("piglit{idx}"));
             }
 
-            for (idx, config) in &mut suite_config.cl_cts.iter_mut().enumerate() {
+            for config in &mut suite_config.cl_cts {
                 config
                     .sub_config
                     .apply_suite_top_config(&suite.common.sub_config);
-                expectations.add_sub_run_config(&config.sub_config, &format!("clcts{idx}"));
             }
 
-            for (idx, config) in &mut suite_config.skqp.iter_mut().enumerate() {
+            for config in &mut suite_config.skqp {
                 config
                     .sub_config
                     .apply_suite_top_config(&suite.common.sub_config);
-                expectations.add_sub_run_config(&config.sub_config, &format!("skqp{idx}"));
             }
 
-            for (idx, config) in &mut suite_config.fluster.iter_mut().enumerate() {
+            for config in &mut suite_config.fluster {
                 config
                     .sub_config
                     .apply_suite_top_config(&suite.common.sub_config);
-                expectations.add_sub_run_config(&config.sub_config, &format!("fluster{idx}"));
             }
 
-            for (idx, config) in &mut suite_config.vkd3d.iter_mut().enumerate() {
+            for config in &mut suite_config.vkd3d {
                 config
                     .sub_config
                     .apply_suite_top_config(&suite.common.sub_config);
-                expectations.add_sub_run_config(&config.sub_config, &format!("vkd3d{idx}"));
             }
 
-            for (idx, config) in &mut suite_config.gtest.iter_mut().enumerate() {
+            for config in &mut suite_config.gtest {
                 config
                     .sub_config
                     .apply_suite_top_config(&suite.common.sub_config);
-                expectations.add_sub_run_config(&config.sub_config, &format!("gtest{idx}"));
             }
 
             let mut deqp = Vec::new();
-            for config in &suite_config.deqp {
-                deqp.push(config.deqp(&suite.common, &suite.deqp_global)?);
+            for (idx, config) in suite_config.deqp.iter().enumerate() {
+                deqp.push(config.deqp(&suite.common, &suite.deqp_global, format!("dqp{idx}"))?);
             }
 
             let mut piglit = Vec::new();
-            for config in &suite_config.piglit {
+            for (idx, config) in suite_config.piglit.iter().enumerate() {
                 piglit.push(PiglitCommand {
                     piglit_folder: config.piglit_config.piglit_folder.clone(),
                     config: TestConfiguration::from_suite_config(
                         &suite.common,
                         &config.sub_config,
+                        format!("piglit{idx}"),
                     )?,
                 });
             }
 
             let mut cl_cts = Vec::new();
-            for config in &suite_config.cl_cts {
+            for (idx, config) in suite_config.cl_cts.iter().enumerate() {
                 cl_cts.push(ClCtsCommand {
                     conformance_dir: config.conformance_dir(),
                     config: TestConfiguration::from_suite_config(
                         &suite.common,
                         &config.sub_config,
+                        format!("clcts{idx}"),
                     )?,
                 });
             }
 
             let mut skqp = Vec::new();
-            for config in &suite_config.skqp {
+            for (idx, config) in suite_config.skqp.iter().enumerate() {
                 skqp.push(SkqpCommand {
                     skqp: config.skqp_config.skqp.to_owned(),
                     config: TestConfiguration::from_suite_config(
                         &suite.common,
                         &config.sub_config,
+                        format!("skqp{idx}"),
                     )?,
                     skqp_assets: config.skqp_config.skqp_assets.to_owned(),
                 });
             }
 
             let mut fluster = Vec::new();
-            for config in &suite_config.fluster {
+            for (idx, config) in suite_config.fluster.iter().enumerate() {
                 fluster.push(FlusterCommand {
                     run_config: config.fluster_config.clone(),
                     config: TestConfiguration::from_suite_config(
                         &suite.common,
                         &config.sub_config,
+                        format!("fluster{idx}"),
                     )?,
                     args: vec![],
                     results_dir: tempdir().context("Creating tempdir")?.into_path(),
@@ -572,56 +568,66 @@ fn main() -> Result<()> {
             }
 
             let mut vkd3d = Vec::new();
-            for config in &suite_config.vkd3d {
+            for (idx, config) in suite_config.vkd3d.iter().enumerate() {
                 vkd3d.push(Vkd3dCommand {
                     vkd3d_folder: config.vkd3d_config.vkd3d_folder.clone(),
                     config: TestConfiguration::from_suite_config(
                         &suite.common,
                         &config.sub_config,
+                        format!("vkd3d{idx}"),
                     )?,
                 });
             }
 
             let mut gtest = Vec::new();
-            for config in &suite_config.gtest {
+            for (idx, config) in suite_config.gtest.iter().enumerate() {
                 gtest.push(GTestCommand {
                     run_config: config.gtest_config.clone(),
                     config: TestConfiguration::from_suite_config(
                         &suite.common,
                         &config.sub_config,
+                        format!("gtest{idx}"),
                     )?,
                     args: vec![],
                 });
             }
 
+            let mut expectations = Vec::new();
             let mut test_groups = Vec::new();
             for (config, deqp) in suite_config.deqp.iter().zip(deqp.iter()) {
                 let mut groups = config.test_groups(deqp)?;
                 test_groups.append(&mut groups);
+                expectations.push(deqp.config.expectation());
             }
             for (config, piglit) in suite_config.piglit.iter().zip(piglit.iter()) {
                 let mut groups = config.test_groups(piglit)?;
                 test_groups.append(&mut groups);
+                expectations.push(piglit.config.expectation());
             }
             for (config, cl_cts) in suite_config.cl_cts.iter().zip(cl_cts.iter()) {
                 let mut groups = config.test_groups(cl_cts)?;
                 test_groups.append(&mut groups);
+                expectations.push(cl_cts.config.expectation());
             }
             for (config, skqp) in suite_config.skqp.iter().zip(skqp.iter()) {
                 let mut groups = config.test_groups(skqp)?;
                 test_groups.append(&mut groups);
+                expectations.push(skqp.config.expectation());
             }
             for (config, fluster) in suite_config.fluster.iter().zip(fluster.iter()) {
                 let mut groups = config.test_groups(fluster)?;
                 test_groups.append(&mut groups);
+                expectations.push(fluster.config.expectation());
             }
             for (config, vkd3d) in suite_config.vkd3d.iter().zip(vkd3d.iter()) {
                 let mut groups = config.test_groups(vkd3d)?;
                 test_groups.append(&mut groups);
+                expectations.push(vkd3d.config.expectation());
             }
             for (config, gtest) in suite_config.gtest.iter().zip(gtest.iter()) {
                 let mut groups = config.test_groups(gtest)?;
                 test_groups.append(&mut groups);
+                expectations.push(gtest.config.expectation());
             }
 
             let results = parallel_test(std::io::stdout(), test_groups)?;
@@ -629,7 +635,7 @@ fn main() -> Result<()> {
                 &results,
                 &suite.common.output_dir,
                 suite.common.summary_limit,
-                expectations,
+                &expectations,
             )?;
         }
 
