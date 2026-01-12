@@ -183,41 +183,19 @@ pub struct SubRunConfig {
     pub prefix: Option<String>,
 }
 
-impl SubRunConfig {
-    pub fn apply_suite_top_config(&mut self, top: &SubRunConfig) {
-        if self.fraction == 0 {
-            self.fraction = 1;
-        }
-        if self.fraction_start == 0 {
-            self.fraction_start = 1;
-        }
-
-        for f in &top.skips {
-            self.skips.push(f.clone());
-        }
-
-        for f in &top.flakes {
-            self.flakes.push(f.clone());
-        }
-
-        if let Some(run_baseline) = top.baseline.as_ref() {
-            if self.baseline.is_some() {
-                eprintln!("baseline may only be set on either the command line or per-deqp.");
-                std::process::exit(1);
-            }
-            self.baseline = Some(run_baseline.clone());
-        }
-
-        // Apply global fraction to the suite's internal fraction.
-        self.fraction *= top.fraction;
-        self.fraction_start += top.fraction_start - 1;
-
-        if self.timeout == 0.0 {
-            self.timeout = top.timeout;
-        }
-
-        for (var, data) in &top.env {
-            self.env.push((var.to_owned(), data.to_owned()));
+impl Default for SubRunConfig {
+    fn default() -> Self {
+        Self {
+            baseline: None,
+            skips: vec![],
+            flakes: vec![],
+            include: vec![],
+            fraction: 1,
+            fraction_start: 1,
+            timeout: 0.0,
+            env: vec![],
+            name: None,
+            prefix: None,
         }
     }
 }
@@ -344,52 +322,68 @@ impl TestConfiguration {
         run: &CommandLineRunOptions,
         expectations_name: S,
     ) -> Result<TestConfiguration> {
-        TestConfiguration::from_suite_config(run, &run.sub_config, expectations_name)
+        TestConfiguration::from_suite_config(run, &SubRunConfig::default(), expectations_name)
     }
 
     pub fn from_suite_config<S: AsRef<str>>(
         run: &CommandLineRunOptions,
-        sub_config: &SubRunConfig,
+        sub: &SubRunConfig,
         expectations_name: S,
     ) -> Result<TestConfiguration> {
+        let top = &run.sub_config;
+
+        let skips_files: Vec<_> = top.skips.iter().chain(&sub.skips).cloned().collect();
+        let skips =
+            parse_regex_set(read_lines(&skips_files)?).context("compiling skips regexes")?;
+
+        let flakes_files: Vec<_> = top.flakes.iter().chain(&sub.flakes).cloned().collect();
+        let flakes =
+            parse_regex_set(read_lines(&flakes_files)?).context("compiling flakes regexes")?;
+
         let mut includes = Vec::new();
-        if !sub_config.include.is_empty() {
-            includes
-                .push(parse_regex_set(&sub_config.include).context("compiling include filters")?);
+        if !sub.include.is_empty() {
+            includes.push(parse_regex_set(&sub.include).context("compiling include filters")?);
         }
-        if !run.sub_config.include.is_empty() {
-            includes.push(
-                parse_regex_set(&run.sub_config.include)
-                    .context("compiling top include filters")?,
-            );
+        if !top.include.is_empty() {
+            includes.push(parse_regex_set(&top.include).context("compiling top include filters")?);
         }
 
-        let expectations_name = sub_config
+        if top.baseline.is_some() && sub.baseline.is_some() {
+            eprintln!("baseline may only be set on either the command line or per-suite.");
+            std::process::exit(1);
+        }
+        let baseline = top.baseline.clone().or(sub.baseline.clone());
+
+        // Apply global fraction to the suite's internal fraction.
+        let fraction = sub.fraction.max(1) * top.fraction.max(1);
+        let fraction_start = sub.fraction_start.max(1) + top.fraction_start.max(1) - 1;
+        let timeout = sub.timeout.max(top.timeout);
+        let env = sub.env.iter().chain(&top.env).cloned().collect();
+
+        let expectations_name = sub
             .name
             .clone()
             .unwrap_or(expectations_name.as_ref().to_string());
 
         let expectation = Expectation {
             name: expectations_name,
-            baseline: sub_config.baseline.clone(),
-            skips: sub_config.skips.clone(),
-            flakes: sub_config.flakes.clone(),
+            baseline,
+            skips: skips_files,
+            flakes: flakes_files,
         };
 
         Ok(TestConfiguration {
             output_dir: run.output_dir.to_path_buf(),
-            skips: parse_regex_set(read_lines(&sub_config.skips)?)
-                .context("compiling skips regexes")?,
-            flakes: parse_regex_set(read_lines(&sub_config.flakes)?)
-                .context("compiling flakes regexes")?,
-            baseline: read_baseline(sub_config.baseline.as_ref())?,
-            fraction: sub_config.fraction,
-            fraction_start: sub_config.fraction_start,
-            timeout: Duration::from_secs_f32(sub_config.timeout),
-            env: sub_config.env.iter().cloned().collect(),
+            skips,
+            flakes,
+            baseline: read_baseline(expectation.baseline.as_ref())?,
+            fraction,
+            fraction_start,
+            timeout: Duration::from_secs_f32(timeout),
+            env,
             save_xfail_logs: run.save_xfail_logs,
             max_fails: run.max_fails,
-            prefix: sub_config.prefix.clone().unwrap_or("".to_string()),
+            prefix: sub.prefix.clone().unwrap_or("".to_string()),
             includes,
             expectation,
         })

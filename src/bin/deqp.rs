@@ -446,7 +446,7 @@ fn main() -> Result<()> {
             let config = DeqpTomlConfig {
                 deqp: run.deqp,
                 caselists: run.caselist,
-                sub_config: run.common.sub_config.clone(),
+                sub_config: SubRunConfig::default(),
                 deqp_config: run.deqp_config,
             };
             let deqp = config.deqp(&run.common, &run.deqp_global, "deqp")?;
@@ -464,51 +464,8 @@ fn main() -> Result<()> {
             suite.common.setup()?;
 
             let toml_str = std::fs::read_to_string(&suite.suite).context("Reading config TOML")?;
-            let mut suite_config =
+            let suite_config =
                 toml::from_str::<SuiteConfig>(toml_str.as_str()).context("Parsing config TOML")?;
-
-            // Apply defaults to the configs.
-            for config in &mut suite_config.deqp {
-                config
-                    .sub_config
-                    .apply_suite_top_config(&suite.common.sub_config);
-            }
-
-            for config in &mut suite_config.piglit {
-                config
-                    .sub_config
-                    .apply_suite_top_config(&suite.common.sub_config);
-            }
-
-            for config in &mut suite_config.cl_cts {
-                config
-                    .sub_config
-                    .apply_suite_top_config(&suite.common.sub_config);
-            }
-
-            for config in &mut suite_config.skqp {
-                config
-                    .sub_config
-                    .apply_suite_top_config(&suite.common.sub_config);
-            }
-
-            for config in &mut suite_config.fluster {
-                config
-                    .sub_config
-                    .apply_suite_top_config(&suite.common.sub_config);
-            }
-
-            for config in &mut suite_config.vkd3d {
-                config
-                    .sub_config
-                    .apply_suite_top_config(&suite.common.sub_config);
-            }
-
-            for config in &mut suite_config.gtest {
-                config
-                    .sub_config
-                    .apply_suite_top_config(&suite.common.sub_config);
-            }
 
             let mut deqp = Vec::new();
             for (idx, config) in suite_config.deqp.iter().enumerate() {
