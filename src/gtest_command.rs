@@ -31,9 +31,6 @@ pub struct GTestTomlConfig {
 
     #[serde(flatten)]
     pub gtest_config: GTestRunConfig,
-
-    #[serde(default)]
-    pub prefix: String,
 }
 
 impl GTestTomlConfig {

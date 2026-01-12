@@ -193,9 +193,6 @@ struct DeqpTomlConfig {
 
     #[serde(flatten)]
     pub deqp_config: DeqpRunConfig,
-
-    #[serde(default)]
-    prefix: String,
 }
 
 impl DeqpTomlConfig {
@@ -234,7 +231,7 @@ impl DeqpTomlConfig {
             deqp: self.deqp.clone(),
             args: self.deqp_config.deqp_args.clone(),
             vk_device_ids,
-            config: TestConfiguration::from_suite_config(run, &self.sub_config, &self.prefix)?,
+            config: TestConfiguration::from_suite_config(run, &self.sub_config)?,
             shader_cache_dir: deqp_global
                 .shader_cache_dir
                 .as_ref()
@@ -451,7 +448,6 @@ fn main() -> Result<()> {
                 caselists: run.caselist,
                 sub_config: run.common.sub_config.clone(),
                 deqp_config: run.deqp_config,
-                prefix: "".to_owned(),
             };
             let deqp = config.deqp(&run.common, &run.deqp_global)?;
 
@@ -535,7 +531,6 @@ fn main() -> Result<()> {
                     config: TestConfiguration::from_suite_config(
                         &suite.common,
                         &config.sub_config,
-                        &config.prefix,
                     )?,
                 });
             }
@@ -547,7 +542,6 @@ fn main() -> Result<()> {
                     config: TestConfiguration::from_suite_config(
                         &suite.common,
                         &config.sub_config,
-                        &config.prefix,
                     )?,
                 });
             }
@@ -559,7 +553,6 @@ fn main() -> Result<()> {
                     config: TestConfiguration::from_suite_config(
                         &suite.common,
                         &config.sub_config,
-                        &config.prefix,
                     )?,
                     skqp_assets: config.skqp_config.skqp_assets.to_owned(),
                 });
@@ -572,7 +565,6 @@ fn main() -> Result<()> {
                     config: TestConfiguration::from_suite_config(
                         &suite.common,
                         &config.sub_config,
-                        &config.prefix,
                     )?,
                     args: vec![],
                     results_dir: tempdir().context("Creating tempdir")?.into_path(),
@@ -586,7 +578,6 @@ fn main() -> Result<()> {
                     config: TestConfiguration::from_suite_config(
                         &suite.common,
                         &config.sub_config,
-                        &config.prefix,
                     )?,
                 });
             }
@@ -598,7 +589,6 @@ fn main() -> Result<()> {
                     config: TestConfiguration::from_suite_config(
                         &suite.common,
                         &config.sub_config,
-                        &config.prefix,
                     )?,
                     args: vec![],
                 });

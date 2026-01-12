@@ -37,9 +37,6 @@ pub struct FlusterTomlConfig {
 
     #[serde(flatten)]
     pub fluster_config: FlusterRunConfig,
-
-    #[serde(default)]
-    pub prefix: String,
 }
 
 impl FlusterTomlConfig {

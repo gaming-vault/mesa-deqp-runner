@@ -177,6 +177,10 @@ pub struct SubRunConfig {
     )]
     #[serde(default)]
     pub name: Option<String>,
+
+    /// Prefix to add to the test names in sub runs in a --suite configuration.
+    #[structopt(skip)]
+    pub prefix: Option<String>,
 }
 
 impl SubRunConfig {
@@ -334,13 +338,12 @@ pub struct TestConfiguration {
 
 impl TestConfiguration {
     pub fn from_cli(run: &CommandLineRunOptions) -> Result<TestConfiguration> {
-        TestConfiguration::from_suite_config(run, &run.sub_config, "")
+        TestConfiguration::from_suite_config(run, &run.sub_config)
     }
 
     pub fn from_suite_config(
         run: &CommandLineRunOptions,
         sub_config: &SubRunConfig,
-        prefix: &str,
     ) -> Result<TestConfiguration> {
         let mut includes = Vec::new();
         if !sub_config.include.is_empty() {
@@ -365,7 +368,7 @@ impl TestConfiguration {
             env: sub_config.env.iter().cloned().collect(),
             save_xfail_logs: run.save_xfail_logs,
             max_fails: run.max_fails,
-            prefix: prefix.to_string(),
+            prefix: sub_config.prefix.clone().unwrap_or("".to_string()),
             includes,
         })
     }

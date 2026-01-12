@@ -37,9 +37,6 @@ pub struct PiglitTomlConfig {
 
     #[serde(flatten)]
     pub piglit_config: PiglitRunConfig,
-
-    #[serde(default)]
-    pub prefix: String,
 }
 
 impl PiglitTomlConfig {

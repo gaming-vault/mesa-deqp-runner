@@ -33,9 +33,6 @@ pub struct ClCtsTomlConfig {
 
     #[serde(flatten)]
     pub cl_cts_config: ClCtsRunConfig,
-
-    #[serde(default)]
-    pub prefix: String,
 }
 
 fn parse_caselist<R: Read>(caselist: R) -> Result<Vec<crate::TestCase>> {

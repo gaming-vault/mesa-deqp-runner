@@ -39,9 +39,6 @@ pub struct Vkd3dTomlConfig {
 
     #[serde(flatten)]
     pub vkd3d_config: Vkd3dRunConfig,
-
-    #[serde(default)]
-    pub prefix: String,
 }
 
 fn vkd3d_get_test_list(vkd3d_folder: &Path) -> Result<Vec<String>> {
