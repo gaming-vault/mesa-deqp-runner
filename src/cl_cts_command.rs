@@ -84,7 +84,7 @@ impl ClCtsTomlConfig {
         let tests: Vec<TestCase> = parse_caselist(caselist)
             .with_context(|| format!("Reading caselist at {}", caselist_path.display()))?;
 
-        cl_cts.test_groups(&self.sub_config, tests)
+        cl_cts.test_groups(tests)
     }
 }
 

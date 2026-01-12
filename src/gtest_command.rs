@@ -44,12 +44,7 @@ impl GTestTomlConfig {
         let tests_per_group = 500;
         let min_tests_per_group = 0;
 
-        gtest.split_tests_to_groups(
-            tests,
-            tests_per_group,
-            min_tests_per_group,
-            &self.sub_config,
-        )
+        gtest.split_tests_to_groups(tests, tests_per_group, min_tests_per_group)
     }
 }
 

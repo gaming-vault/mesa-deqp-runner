@@ -71,12 +71,8 @@ fn main() -> Result<()> {
 
             let tests = gtest.list_tests()?;
 
-            let groups = gtest.split_tests_to_groups(
-                tests,
-                run.tests_per_group,
-                run.min_tests_per_group,
-                &run.common.sub_config,
-            )?;
+            let groups =
+                gtest.split_tests_to_groups(tests, run.tests_per_group, run.min_tests_per_group)?;
 
             println!(
                 "Running gtest on {} threads in {}-test groups",

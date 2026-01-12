@@ -86,7 +86,6 @@ fn main() -> Result<()> {
                 &mut tests,
                 run.tests_per_group,
                 run.min_tests_per_group,
-                &run.common.sub_config,
             )?;
 
             let results = parallel_test(std::io::stdout(), groups)?;

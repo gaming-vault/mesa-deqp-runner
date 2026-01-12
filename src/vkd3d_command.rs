@@ -85,7 +85,7 @@ impl Vkd3dTomlConfig {
         let tests: Vec<TestCase> =
             vkd3d_get_testcase_list(test_folder).with_context(|| "Collecting VKD3D tests")?;
 
-        vkd3d.test_groups(&self.sub_config, tests)
+        vkd3d.test_groups(tests)
     }
 }
 

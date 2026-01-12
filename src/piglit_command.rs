@@ -56,7 +56,7 @@ impl PiglitTomlConfig {
                     format!("reading piglit profile '{}'", &self.piglit_config.profile)
                 })?;
 
-        piglit.test_groups(&self.sub_config, tests)
+        piglit.test_groups(tests)
     }
 }
 

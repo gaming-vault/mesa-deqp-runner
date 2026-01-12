@@ -402,7 +402,6 @@ impl DeqpTomlConfig {
             test_names,
             tests_per_group,
             self.deqp_config.min_tests_per_group,
-            &self.sub_config,
         )?;
 
         println!(

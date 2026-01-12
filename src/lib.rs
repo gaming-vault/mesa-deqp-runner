@@ -329,6 +329,8 @@ pub struct TestConfiguration {
     pub flakes: RegexSet,
     pub baseline: RunnerResults,
     pub timeout: Duration,
+    pub fraction: usize,
+    pub fraction_start: usize,
     pub env: HashMap<String, String>,
     pub save_xfail_logs: bool,
     pub max_fails: Option<usize>,
@@ -381,6 +383,8 @@ impl TestConfiguration {
             flakes: parse_regex_set(read_lines(&sub_config.flakes)?)
                 .context("compiling flakes regexes")?,
             baseline: read_baseline(sub_config.baseline.as_ref())?,
+            fraction: sub_config.fraction,
+            fraction_start: sub_config.fraction_start,
             timeout: Duration::from_secs_f32(sub_config.timeout),
             env: sub_config.env.iter().cloned().collect(),
             save_xfail_logs: run.save_xfail_logs,
@@ -825,7 +829,6 @@ pub trait TestCommand: Send + Sync {
         mut tests: Vec<TestCase>,
         tests_per_group: usize,
         min_tests_per_group: usize,
-        sub_config: &SubRunConfig,
     ) -> Result<Vec<(&dyn TestCommand, Vec<TestCase>)>>
     where
         Self: Sized,
@@ -849,8 +852,8 @@ pub trait TestCommand: Send + Sync {
         // test namespace (and hopefully test space as well).
         let mut tests = tests
             .into_iter()
-            .skip(sub_config.fraction_start - 1)
-            .step_by(sub_config.fraction)
+            .skip(self.config().fraction_start - 1)
+            .step_by(self.config().fraction)
             .filter(|test| {
                 let name = self.prefix().to_owned() + test.name();
                 self.config().includes.iter().all(|x| x.is_match(&name))
@@ -986,15 +989,11 @@ impl std::fmt::Display for Caselist {
 
 /// trait for TestCommands that run a single test per test group.
 pub trait SingleTestCommand: TestCommand {
-    fn test_groups<'d>(
-        &'d self,
-        sub_config: &SubRunConfig,
-        tests: Vec<TestCase>,
-    ) -> Result<Vec<(&'d dyn TestCommand, Vec<TestCase>)>>
+    fn test_groups(&self, tests: Vec<TestCase>) -> Result<Vec<(&dyn TestCommand, Vec<TestCase>)>>
     where
         Self: Sized,
     {
-        let groups = self.split_tests_to_groups(tests, 1, 1, sub_config)?;
+        let groups = self.split_tests_to_groups(tests, 1, 1)?;
 
         println!(
             "Running {} {} tests on {} threads",
