@@ -822,7 +822,6 @@ pub trait TestCommand: Send + Sync {
         &self,
         mut tests: Vec<TestCase>,
         tests_per_group: usize,
-        min_tests_per_group: usize,
     ) -> Result<Vec<(&dyn TestCommand, Vec<TestCase>)>>
     where
         Self: Sized,
@@ -830,14 +829,6 @@ pub trait TestCommand: Send + Sync {
         if tests_per_group < 1 {
             bail!("tests_per_group must be >= 1.");
         }
-
-        // If you haven't requested the scaling-down behavior, make all groups
-        // the same size.
-        let min_tests_per_group = if min_tests_per_group == 0 {
-            tests_per_group
-        } else {
-            min_tests_per_group
-        };
 
         // Shuffle the test groups using a deterministic RNG so that every run gets the same shuffle.
         tests.shuffle(&mut StdRng::from_seed([0x3bu8; 32]));
@@ -863,14 +854,11 @@ pub trait TestCommand: Send + Sync {
             ),
         );
 
-        // Make test groups of tests_per_group() (512) tests, or if
-        // min_tests_per_group() is lower than that, then 1/32nd of the
-        // remaining tests down to that limit.
+        // Make test groups of tests_per_group (generally 500 or 5000) tests.
         let mut test_groups: Vec<(&dyn TestCommand, Vec<TestCase>)> = Vec::new();
         let mut remaining = tests.len();
         while remaining != 0 {
-            let min = usize::min(min_tests_per_group, remaining);
-            let group_len = usize::min(usize::max(remaining / 32, min), tests_per_group);
+            let group_len = usize::min(tests_per_group, remaining);
             remaining -= group_len;
 
             if remaining == 0 {
@@ -987,7 +975,7 @@ pub trait SingleTestCommand: TestCommand {
     where
         Self: Sized,
     {
-        let groups = self.split_tests_to_groups(tests, 1, 1)?;
+        let groups = self.split_tests_to_groups(tests, 1)?;
 
         println!(
             "Running {} {} tests on {} threads",

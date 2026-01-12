@@ -119,32 +119,6 @@ struct DeqpRunConfig {
     #[serde(default)]
     tests_per_group: Option<usize>,
 
-    // The runner  corehas clever code I inherited from the parallel-deqp-runner
-    // project to, near the end of the list of test of tests to shard out, make
-    // smaller groups of tests so that you don't end up with a long test list
-    // left in one deqp process limiting your total runtime.
-    //
-    // The problem that cleverness faces is this table of deqp startup time:
-    //
-    //             freedreno  radeon
-    // deqp-gles2  0.2s       0.08s
-    // deqp-vk     2.0s       0.6s
-    //
-    // Even if all the slowest tests I have (a few deqp-vks on radeon at 6-7s)
-    // land in the same test list near the end of the run, you're still going to
-    // end up spawning a ton of extra deqp processes trying to be clever, costing
-    // more than your tests.
-    //
-    // So, disable it by default by using our normal group size the whole time
-    // unless someone sets the option to something else.
-    #[structopt(
-        long,
-        default_value = "0",
-        help = "Minimum number of tests to scale down to in each deqp invocation (defaults to 0 to match tests_per_group)"
-    )]
-    #[serde(default)]
-    min_tests_per_group: usize,
-
     #[structopt(
         long,
         default_value = "",
@@ -398,11 +372,7 @@ impl DeqpTomlConfig {
         let tests_per_group =
             Self::resolve_tests_per_group(self.deqp_config.tests_per_group, deqp_version);
 
-        let groups = deqp.split_tests_to_groups(
-            test_names,
-            tests_per_group,
-            self.deqp_config.min_tests_per_group,
-        )?;
+        let groups = deqp.split_tests_to_groups(test_names, tests_per_group)?;
 
         println!(
             "Running dEQP on {} threads in {}-test groups",

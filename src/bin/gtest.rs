@@ -45,13 +45,6 @@ pub struct Run {
     )]
     tests_per_group: usize,
 
-    #[structopt(
-        long,
-        default_value = "0",
-        help = "Minimum number of tests to scale down to in each bin invocation (defaults to 0 to match tests_per_group)"
-    )]
-    min_tests_per_group: usize,
-
     #[structopt(help = "arguments to gtest binary")]
     gtest_args: Vec<String>,
 }
@@ -71,8 +64,7 @@ fn main() -> Result<()> {
 
             let tests = gtest.list_tests()?;
 
-            let groups =
-                gtest.split_tests_to_groups(tests, run.tests_per_group, run.min_tests_per_group)?;
+            let groups = gtest.split_tests_to_groups(tests, run.tests_per_group)?;
 
             println!(
                 "Running gtest on {} threads in {}-test groups",

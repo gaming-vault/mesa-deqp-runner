@@ -47,7 +47,7 @@ impl FlusterTomlConfig {
         let mut tests = fluster.list_tests().context("Listing fluster tests")?;
         let tests_per_group = tests.len();
 
-        fluster.group_tests_per_decoder(&mut tests, tests_per_group, 0)
+        fluster.group_tests_per_decoder(&mut tests, tests_per_group)
     }
 }
 
@@ -75,7 +75,6 @@ impl FlusterCommand {
         &self,
         test_cases: &mut [TestCase],
         tests_per_group: usize,
-        min_tests_per_group: usize,
     ) -> Result<Vec<(&dyn TestCommand, Vec<TestCase>)>> {
         let mut test_groups: Vec<(&dyn TestCommand, Vec<TestCase>)> = Vec::new();
 
@@ -87,11 +86,7 @@ impl FlusterCommand {
                 .cloned()
                 .collect();
 
-            test_groups.append(&mut self.split_tests_to_groups(
-                tests,
-                tests_per_group,
-                min_tests_per_group,
-            )?);
+            test_groups.append(&mut self.split_tests_to_groups(tests, tests_per_group)?);
         }
 
         Ok(test_groups)

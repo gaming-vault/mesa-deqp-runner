@@ -41,13 +41,6 @@ pub struct Run {
     )]
     tests_per_group: usize,
 
-    #[structopt(
-        long,
-        default_value = "0",
-        help = "Minimum number of tests to scale down to in each bin invocation (defaults to 0 to match tests_per_group)"
-    )]
-    min_tests_per_group: usize,
-
     #[structopt(long, help = "decoder to test")]
     decoders: Vec<String>,
 
@@ -82,11 +75,7 @@ fn main() -> Result<()> {
 
             let mut tests = fluster.list_tests()?;
 
-            let groups = fluster.group_tests_per_decoder(
-                &mut tests,
-                run.tests_per_group,
-                run.min_tests_per_group,
-            )?;
+            let groups = fluster.group_tests_per_decoder(&mut tests, run.tests_per_group)?;
 
             let results = parallel_test(std::io::stdout(), groups)?;
             process_results(
