@@ -509,10 +509,11 @@ fn main() -> Result<()> {
                 expectations.add_sub_run_config(&config.sub_config, &format!("fluster{idx}"));
             }
 
-            for config in &mut suite_config.vkd3d {
+            for (idx, config) in &mut suite_config.vkd3d.iter_mut().enumerate() {
                 config
                     .sub_config
                     .apply_suite_top_config(&suite.common.sub_config);
+                expectations.add_sub_run_config(&config.sub_config, &format!("vkd3d{idx}"));
             }
 
             for (idx, config) in &mut suite_config.gtest.iter_mut().enumerate() {
