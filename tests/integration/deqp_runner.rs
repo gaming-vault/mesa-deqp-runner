@@ -253,12 +253,14 @@ impl DeqpMock {
 }
 
 fn mocked_deqp_runner<S: AsRef<str>>(tests: Vec<S>) -> RunnerResults {
-    DeqpMock::new()
-        .with_cases(tests)
-        .run()
-        .unwrap()
-        .results
-        .unwrap()
+    let command_result = DeqpMock::new().with_cases(tests).run().unwrap();
+
+    if command_result.results.is_err() {
+        println!("stdout: {}", &command_result.stdout);
+        println!("stderr: {}", &command_result.stderr);
+    }
+
+    command_result.results.unwrap()
 }
 
 fn result_status<S: AsRef<str>>(results: &RunnerResults, test: S) -> RunnerStatus {
