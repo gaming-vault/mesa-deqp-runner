@@ -70,12 +70,7 @@ fn main() -> Result<()> {
                 args: run.gtest_args,
             };
 
-            let tests = gtest
-                .list_tests()?
-                .into_iter()
-                .skip(run.common.sub_config.fraction_start - 1)
-                .step_by(run.common.sub_config.fraction)
-                .collect();
+            let tests = gtest.list_tests()?;
 
             let groups = gtest.split_tests_to_groups(
                 tests,
