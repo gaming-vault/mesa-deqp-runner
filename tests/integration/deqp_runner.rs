@@ -948,14 +948,20 @@ fn missing_flakes() {
 fn includes() {
     let results = DeqpMock::new()
         .with_includes("dEQP-GLES2.test.p.*")
-        .with_cases(vec!["dEQP-GLES2.test.p.1", "dEQP-GLES2.test.f.2"])
+        .with_includes("dEQP-GLES2.test.f.1")
+        .with_cases(vec![
+            "dEQP-GLES2.test.p.1",
+            "dEQP-GLES2.test.p.2",
+            "dEQP-GLES2.test.f.1",
+            "dEQP-GLES2.test.f.2",
+        ])
         .run()
         .unwrap()
         .results
         .unwrap();
-    assert_eq!(results.result_counts.pass, 1);
-    assert_eq!(results.result_counts.fail, 0);
-    assert_eq!(results.result_counts.total, 1);
+    assert_eq!(results.result_counts.pass, 2);
+    assert_eq!(results.result_counts.fail, 1);
+    assert_eq!(results.result_counts.total, 3);
 }
 
 #[test]
@@ -1310,10 +1316,10 @@ fn suite_includes() {
     deqp.with_cases(vec![
         "dEQP-GLES2.test.p.1.a.b",
         "dEQP-GLES2.test.p.1.a.c",
-        "dEQP-GLES2.test.p.1.a.d",
-        "dEQP-GLES2.test.p.1.a.e",
+        "dEQP-GLES2.test.p.2.a.b",
+        "dEQP-GLES2.test.p.2.a.c",
     ]);
-    deqp.with_includes(".a");
+    deqp.with_includes(".1");
 
     let results = DeqpSuite::new()
         .with_deqp(deqp)
