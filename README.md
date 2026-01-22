@@ -106,6 +106,8 @@ piglit_folder = "/home/anholt/src/piglit"
 profile = "quick"
 baseline = "/home/anholt/src/mesa/src/gallium/drivers/softpipe/ci/softpipe-fails.txt"
 skips = ["/home/anholt/src/mesa/.gitlab-ci/all-skips.txt", "/home/anholt/src/mesa/src/gallium/drivers/softpipe/ci/softpipe-skips.txt"]
+# Piglit has some heavy-weight tests that you might want to run single-threaded to avoid OOM.
+baseline = "/home/anholt/src/mesa/.gitlab-ci/all-singlethread.txt"
 process_isolation = true
   [piglit.env]
   PIGLIT_PLATFORM = "gbm"

@@ -136,6 +136,13 @@ pub struct SubRunConfig {
     pub flakes: Vec<PathBuf>,
 
     #[structopt(
+        long,
+        help = "path to file of regexes of tests to run single-threaded after other tests complete (for resource management reasons)"
+    )]
+    #[serde(default)]
+    pub single_thread: Vec<PathBuf>,
+
+    #[structopt(
         short = "t",
         long = "include-tests",
         help = "regexes of tests to include (non-matching tests are skipped)"
@@ -189,6 +196,7 @@ impl Default for SubRunConfig {
             baseline: None,
             skips: vec![],
             flakes: vec![],
+            single_thread: vec![],
             include: vec![],
             fraction: 1,
             fraction_start: 1,
@@ -291,6 +299,7 @@ impl CommandLineRunOptions {
         parse_regex_set(read_lines(&self.sub_config.flakes)?).context("compiling flakes regexes")
     }
 
+
     pub fn includes_regex(&self) -> Result<RegexSet> {
         if self.sub_config.include.is_empty() {
             RegexSet::new(vec![""]).context("compiling all-tests include RE")
@@ -305,6 +314,7 @@ pub struct TestConfiguration {
     pub output_dir: PathBuf,
     pub skips: RegexSet,
     pub flakes: RegexSet,
+    pub single_thread: RegexSet,
     pub baseline: RunnerResults,
     pub timeout: Duration,
     pub fraction: usize,
@@ -339,6 +349,15 @@ impl TestConfiguration {
         let flakes_files: Vec<_> = top.flakes.iter().chain(&sub.flakes).cloned().collect();
         let flakes =
             parse_regex_set(read_lines(&flakes_files)?).context("compiling flakes regexes")?;
+
+        let single_thread_files: Vec<_> = top
+            .single_thread
+            .iter()
+            .chain(&sub.single_thread)
+            .cloned()
+            .collect();
+        let single_thread = parse_regex_set(read_lines(&single_thread_files)?)
+            .context("compiling single_thread regexes")?;
 
         let mut includes = Vec::new();
         if !sub.include.is_empty() {
@@ -376,6 +395,7 @@ impl TestConfiguration {
             output_dir: run.output_dir.to_path_buf(),
             skips,
             flakes,
+            single_thread,
             baseline: read_baseline(expectation.baseline.as_ref())?,
             fraction,
             fraction_start,
@@ -860,11 +880,12 @@ pub trait TestCommand: Send + Sync {
             .into_iter()
             .skip(self.config().fraction_start - 1)
             .step_by(self.config().fraction)
-            .filter(|test| {
+            .map(|test| {
                 let name = self.prefix().to_owned() + test.name();
-                self.config().includes.iter().all(|x| x.is_match(&name))
+                (test, name)
             })
-            .collect::<Vec<TestCase>>();
+            .filter(|(_, name)| self.config().includes.iter().all(|x| x.is_match(name)))
+            .collect::<Vec<_>>();
 
         let rayon_threads = rayon::current_num_threads();
         let tests_per_group = usize::max(
@@ -878,8 +899,8 @@ pub trait TestCommand: Send + Sync {
         let mut test_groups = TestGroups::new();
         let mut next_multi = Vec::new();
         let mut next_single = Vec::new();
-        for test in tests.into_iter() {
-            if test.single_threaded() {
+        for (test, name) in tests.into_iter() {
+            if test.single_threaded() || self.config().single_thread.is_match(&name) {
                 next_single.push(test);
                 if next_single.len() == tests_per_group {
                     test_groups
@@ -1196,13 +1217,16 @@ pub fn parallel_test(
 /// Returns the thread index, used in various [TestCommand] implementations to
 /// have separate paths per thread to avoid races between tests being run in
 /// parallel.
+///
+/// Note that single-threaded testing is outside of rayon, so we need to give a
+/// default for that case.
 pub fn runner_thread_index() -> Result<usize> {
-    rayon::current_thread_index().context("getting thread id within rayon global thread pool")
+    Ok(rayon::current_thread_index().unwrap_or(1))
 }
 
-/// Parses a deqp-runner regex set list, used for the skips/flakes lists that
-/// the user specifies.  We ignore empty lines and lines starting with "#", so
-/// you can keep notes about why tests are disabled or flaky.
+/// Parses a deqp-runner regex set list, used for the skips/flakes/single-thread
+/// lists that the user specifies.  We ignore empty lines and lines starting
+/// with "#", so you can keep notes about why tests are disabled or flaky.
 pub fn parse_regex_set<I, S>(exprs: I) -> Result<RegexSet>
 where
     S: AsRef<str>,
