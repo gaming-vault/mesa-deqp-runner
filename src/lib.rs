@@ -290,23 +290,6 @@ impl CommandLineRunOptions {
     pub fn baseline(&self) -> Result<RunnerResults> {
         read_baseline(self.sub_config.baseline.as_ref())
     }
-
-    pub fn skips_regex(&self) -> Result<RegexSet> {
-        parse_regex_set(read_lines(&self.sub_config.skips)?).context("compiling skips regexes")
-    }
-
-    pub fn flakes_regex(&self) -> Result<RegexSet> {
-        parse_regex_set(read_lines(&self.sub_config.flakes)?).context("compiling flakes regexes")
-    }
-
-
-    pub fn includes_regex(&self) -> Result<RegexSet> {
-        if self.sub_config.include.is_empty() {
-            RegexSet::new(vec![""]).context("compiling all-tests include RE")
-        } else {
-            parse_regex_set(&self.sub_config.include).context("compiling include filters")
-        }
-    }
 }
 
 // Common runtime configuration of a test suite sub-run.
