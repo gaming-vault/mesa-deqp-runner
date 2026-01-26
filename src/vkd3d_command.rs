@@ -8,7 +8,8 @@ use crate::{
     BinaryTest, CaselistResult, FailCounter, SingleBinaryTestCommand, SingleTestCommand,
     SubRunConfig, TestCase, TestCommand, TestConfiguration, TestResult, TestStatus,
 };
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
+use log::error;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -42,11 +43,24 @@ pub struct Vkd3dTomlConfig {
 }
 
 fn vkd3d_get_test_list(vkd3d_folder: &Path) -> Result<Vec<String>> {
-    let mut command = Command::new(vkd3d_folder.join("tests/d3d12"));
+    let path = vkd3d_folder.join("tests/d3d12");
+    let mut command = Command::new(&path);
     let output = command
         .current_dir(vkd3d_folder)
         .args(&["--list-tests".to_string()])
-        .output()?;
+        .output()
+        .with_context(|| format!("Running {}", path.display()))?;
+
+    if !output.status.success() {
+        error!("stdout: {}", &String::from_utf8_lossy(&output.stdout));
+        error!("stderr: {}", &String::from_utf8_lossy(&output.stderr));
+        bail!(
+            "Failed to collect vkd3d test list from {}: {:?}",
+            path.display(),
+            output.status
+        );
+    }
+
     let tests = str::from_utf8(&output.stdout)?
         .lines()
         .map(str::to_string)
