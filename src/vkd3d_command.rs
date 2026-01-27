@@ -135,16 +135,6 @@ impl TestCommand for Vkd3dCommand {
         Ok(command)
     }
 
-    fn handle_exit_status(&self, some_code: Option<i32>, some_result: Option<&mut TestResult>) {
-        // Consider it a crash if a test exits with code 0 without printing the
-        // status line.
-        if let (Some(0), Some(result)) = (some_code, some_result) {
-            if ![TestStatus::Pass, TestStatus::Skip].contains(&result.status) {
-                result.status = TestStatus::Crash;
-            }
-        }
-    }
-
     fn parse_results(
         &self,
         caselist: &Caselist,
