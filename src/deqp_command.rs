@@ -130,7 +130,7 @@ impl DeqpCommand {
             .shader_cache_dir
             .canonicalize()
             .context("cache path")?
-            .join(format!("t{}.shader_cache", runner_thread_index()?)))
+            .join(format!("deqp-t{}.shader_cache", runner_thread_index()?)))
     }
 
     fn try_extract_qpa<S: AsRef<str>, P: AsRef<Path>>(&self, test: S, qpa_path: P) -> Result<()> {

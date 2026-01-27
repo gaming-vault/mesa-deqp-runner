@@ -117,7 +117,7 @@ impl TestCommand for Vkd3dCommand {
             .shader_cache_dir
             .canonicalize()
             .context("cache path")?
-            .join(format!("t{}.shader_cache", runner_thread_index()?));
+            .join(format!("vkd3d-t{}.shader_cache", runner_thread_index()?));
         std::fs::create_dir_all(&shader_cache_path).with_context(|| {
             format!("creating shader cache dir {}", shader_cache_path.display())
         })?;
