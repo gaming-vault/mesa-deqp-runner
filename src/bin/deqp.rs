@@ -56,12 +56,6 @@ enum SubCommand {
 pub struct DeqpRunnerGlobalOptions {
     #[structopt(
         long,
-        help = "Optional path to store the deqp-vk .shader_cache files.  Must not be shared with any other deqp-runner invocations in progress."
-    )]
-    shader_cache_dir: Option<PathBuf>,
-
-    #[structopt(
-        long,
         help = "Optional path to executor/testlog-to-xml, for converting QPA files to usable XML"
     )]
     testlog_to_xml: Option<PathBuf>,
@@ -207,11 +201,6 @@ impl DeqpTomlConfig {
             args: self.deqp_config.deqp_args.clone(),
             vk_device_ids,
             config: TestConfiguration::from_suite_config(run, &self.sub_config, expectations_name)?,
-            shader_cache_dir: deqp_global
-                .shader_cache_dir
-                .as_ref()
-                .unwrap_or(&run.output_dir)
-                .clone(),
             qpa_to_xml: deqp_global.testlog_to_xml.clone(),
         })
     }

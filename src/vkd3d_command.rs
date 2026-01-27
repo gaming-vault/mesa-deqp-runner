@@ -6,7 +6,7 @@ use crate::Caselist;
 use crate::{runner_thread_index, TestGroups};
 use crate::{
     BinaryTest, CaselistResult, FailCounter, SingleBinaryTestCommand, SingleTestCommand,
-    SubRunConfig, TestCase, TestCommand, TestConfiguration, TestResult, TestStatus,
+    SubRunConfig, TestCase, TestCommand, TestConfiguration,
 };
 use anyhow::{bail, Context, Result};
 use log::error;
@@ -114,7 +114,7 @@ impl TestCommand for Vkd3dCommand {
 
         let shader_cache_path = self
             .config()
-            .output_dir
+            .shader_cache_dir
             .canonicalize()
             .context("cache path")?
             .join(format!("t{}.shader_cache", runner_thread_index()?));

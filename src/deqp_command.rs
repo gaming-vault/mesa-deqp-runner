@@ -21,8 +21,6 @@ use std::sync::Mutex;
 pub struct DeqpCommand {
     /// Path to the dEQP binary (deqp-gles2, deqp-vk, glcts).
     pub deqp: PathBuf,
-    /// Directory for the per-thread dEQP shader cache to be stored in.
-    pub shader_cache_dir: PathBuf,
     /// Command line arguments to the dEQP binary.
     pub args: Vec<String>,
     pub vk_device_ids: Vec<u8>,
@@ -128,6 +126,7 @@ impl DeqpCommand {
 
     fn cache_path(&self) -> Result<PathBuf> {
         Ok(self
+            .config()
             .shader_cache_dir
             .canonicalize()
             .context("cache path")?

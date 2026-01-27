@@ -242,6 +242,12 @@ pub struct CommandLineRunOptions {
     )]
     pub verbose: usize,
 
+    #[structopt(
+        long,
+        help = "Optional path to store the deqp-vk and vkd3d .shader_cache files.  Must not be shared with any other deqp-runner invocations in progress."
+    )]
+    shader_cache_dir: Option<PathBuf>,
+
     #[structopt(long, help = "Enable log timestamps (sec, ms, ns)")]
     pub timestamp: Option<stderrlog::Timestamp>,
     #[structopt(
@@ -290,11 +296,16 @@ impl CommandLineRunOptions {
     pub fn baseline(&self) -> Result<RunnerResults> {
         read_baseline(self.sub_config.baseline.as_ref())
     }
+
+    pub fn shader_cache_dir(&self) -> &PathBuf {
+        self.shader_cache_dir.as_ref().unwrap_or(&self.output_dir)
+    }
 }
 
 // Common runtime configuration of a test suite sub-run.
 pub struct TestConfiguration {
     pub output_dir: PathBuf,
+    pub shader_cache_dir: PathBuf,
     pub skips: RegexSet,
     pub flakes: RegexSet,
     pub single_thread: RegexSet,
@@ -376,6 +387,7 @@ impl TestConfiguration {
 
         Ok(TestConfiguration {
             output_dir: run.output_dir.to_path_buf(),
+            shader_cache_dir: run.shader_cache_dir().clone(),
             skips,
             flakes,
             single_thread,
@@ -1466,6 +1478,7 @@ pub mod tests {
 
         let run = CommandLineRunOptions {
             output_dir: PathBuf::from(output_dir.as_ref()),
+            shader_cache_dir: None,
             sub_config: SubRunConfig {
                 timeout: 2.0,
                 ..Default::default()
