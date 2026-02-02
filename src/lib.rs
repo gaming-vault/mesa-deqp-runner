@@ -76,6 +76,7 @@ use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::RecvTimeoutError;
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 use std::time::Duration;
@@ -1110,20 +1111,32 @@ fn results_collection<W: Write>(
     run_results.status_update(status_output, total_tests);
     let mut last_status_update = Instant::now();
 
-    for group_results in receiver {
-        match group_results {
-            Ok(group_results) => {
-                for result in group_results {
-                    run_results.record_result(result);
+    loop {
+        let now = Instant::now();
+        let next_status_update = last_status_update
+            .checked_add(update_interval)
+            .unwrap_or(now);
+        let timeout = next_status_update
+            .checked_duration_since(now)
+            .unwrap_or_else(|| {
+                run_results.status_update(status_output, total_tests);
+                last_status_update = now;
+                update_interval
+            });
+
+        match receiver.recv_timeout(timeout) {
+            Ok(group_results) => match group_results {
+                Ok(group_results) => {
+                    for result in group_results {
+                        run_results.record_result(result);
+                    }
                 }
-            }
-            Err(e) => {
-                println!("Error: {}", e);
-            }
-        }
-        if last_status_update.elapsed() >= update_interval {
-            run_results.status_update(status_output, total_tests);
-            last_status_update = Instant::now();
+                Err(e) => {
+                    println!("Error: {}", e);
+                }
+            },
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => break,
         }
     }
 
