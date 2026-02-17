@@ -10,7 +10,7 @@ use crate::{
 use anyhow::{Context, Result};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::BufRead;
 use std::path::PathBuf;
@@ -56,6 +56,8 @@ pub struct FlusterVectors {
 #[derive(Serialize, Deserialize, Debug)]
 pub struct FlusterVector {
     pub name: String,
+    #[serde(default)]
+    pub source_checksum: Option<String>,
 }
 
 impl TestStatus {}
@@ -151,6 +153,8 @@ impl FlusterCommand {
         let mut tests = vec![];
         let codecs = Self::map_codecs_decoders(&self.run_config.bin, &self.args)?;
         for decoder in &self.run_config.decoders {
+            let mut seen_checksums = HashSet::new();
+            let mut seen_names: HashMap<String, (Option<String>, PathBuf)> = HashMap::new();
             let codec = Self::codec_from_decoder(decoder, &codecs)
                 .context(format!("Cannot get codec from decoder {}", decoder))?
                 .to_lowercase();
@@ -166,14 +170,36 @@ impl FlusterCommand {
                     .join(&codec)
             };
 
-            for vectors in test_suites.read_dir()? {
-                let path = vectors?.path();
+            let mut suite_files: Vec<_> = test_suites.read_dir()?.collect::<Result<Vec<_>, _>>()?;
+            suite_files.sort_by_key(|e| e.path());
+
+            for entry in suite_files {
+                let path = entry.path();
                 let vectors_file =
                     fs::File::open(&path).context(format!("opening {}", path.to_string_lossy()))?;
                 let vectors: FlusterVectors = serde_yaml::from_reader(vectors_file)
                     .context(format!("reading test vector: {}", path.to_string_lossy()))?;
 
                 for v in &vectors.test_vectors {
+                    if let Some(ref checksum) = v.source_checksum {
+                        if !seen_checksums.insert(checksum.clone()) {
+                            continue;
+                        }
+                    }
+                    if let Some((first_checksum, first_path)) = seen_names.get(&v.name) {
+                        if first_checksum != &v.source_checksum {
+                            anyhow::bail!(
+                                "{}: test vector '{}' appears with different source_checksum ({} vs {}), first seen in {}, skipping duplicate. Please report this to fluster maintainers.",
+                                path.display(),
+                                v.name,
+                                first_checksum.as_deref().unwrap_or("none"),
+                                v.source_checksum.as_deref().unwrap_or("none"),
+                                first_path.display()
+                            );
+                        }
+                        continue;
+                    }
+                    seen_names.insert(v.name.clone(), (v.source_checksum.clone(), path.clone()));
                     tests.push(TestCase::Named(format!("{}@{}", decoder, v.name)));
                 }
             }

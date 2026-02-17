@@ -21,8 +21,10 @@ pub fn temp_fluster(tests: &[String]) -> Result<tempfile::TempDir> {
     let vectors = FlusterVectors {
         test_vectors: tests
             .iter()
-            .map(|t| FlusterVector {
+            .enumerate()
+            .map(|(i, t)| FlusterVector {
                 name: t.to_string(),
+                source_checksum: Some(format!("{i:032x}")),
             })
             .collect(),
     };
