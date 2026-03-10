@@ -1317,7 +1317,11 @@ pub fn process_results(
     expectations: &[Expectation],
 ) -> Result<()> {
     results.write_results(&mut File::create(output_dir.join("results.csv"))?)?;
-    results.write_failures(&mut File::create(output_dir.join("failures.csv"))?)?;
+    results.write_failures(&mut File::create(output_dir.join("failures.csv"))?, false)?;
+    results.write_failures(
+        &mut File::create(output_dir.join("failures-all.csv"))?,
+        true,
+    )?;
 
     results.print_summary(if summary_limit == 0 {
         usize::MAX

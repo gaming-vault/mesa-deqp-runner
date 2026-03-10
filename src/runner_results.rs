@@ -404,10 +404,13 @@ impl RunnerResults {
         Ok(())
     }
 
-    pub fn write_failures(&self, writer: &mut impl Write) -> Result<()> {
+    /// Writes failing tests to a CSV writer. When `all` is true, includes
+    /// expected failures from the baseline alongside unexpected ones, which is
+    /// useful for generating an updated baseline file.
+    pub fn write_failures(&self, writer: &mut impl Write, all: bool) -> Result<()> {
         let mut writer = BufWriter::new(writer);
         for result in self.sorted_results() {
-            if !result.status.is_success() {
+            if !result.status.is_success() || (all && result.status == RunnerStatus::ExpectedFail) {
                 writeln!(writer, "{},{}", result.test, result.status)?;
             }
         }

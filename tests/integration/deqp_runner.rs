@@ -884,7 +884,8 @@ fn missing() {
         .any(|x| x.ends_with(".log")));
 }
 
-// Tests round-tripping some results through csv formatting.
+// Tests round-tripping results through csv formatting, including write_failures
+// with all=false (only unexpected) and all=true (including expected failures).
 #[test]
 fn results_serialization() {
     let mut tests = Vec::new();
@@ -901,24 +902,66 @@ fn results_serialization() {
         tests.push(format!("dEQP-GLES2.test.m.{}", i));
     }
     tests.push("dEQP-GLES2.test.c.foo".to_string());
-    let results = mocked_deqp_runner(tests);
 
+    // Baseline marks f.0..f.9 as known failures so they become ExpectedFail
+    let mut baseline = String::new();
+    for i in 0..10 {
+        baseline.push_str(&format!("dEQP-GLES2.test.f.{},Fail\n", i));
+    }
+
+    let results = DeqpMock::new()
+        .with_baseline(&baseline)
+        .with_cases(tests)
+        .run()
+        .unwrap()
+        .results
+        .unwrap();
+
+    assert_eq!(results.result_counts.pass, 50);
+    assert_eq!(results.result_counts.expected_fail, 10);
+    assert_eq!(results.result_counts.fail, 20);
+
+    // write_results round-trips all statuses
     let mut results_file = Cursor::new(Vec::new());
     results.write_results(&mut results_file).unwrap();
     results_file.set_position(0);
     let read_results = RunnerResults::from_csv(&mut results_file).unwrap();
     assert_eq!(results.result_counts, read_results.result_counts);
 
-    let mut results_file = Cursor::new(Vec::new());
-    results.write_failures(&mut results_file).unwrap();
-    results_file.set_position(0);
-    let read_results = RunnerResults::from_csv(&mut results_file).unwrap();
-    assert_eq!(0, read_results.result_counts.pass);
-    assert_eq!(0, read_results.result_counts.skip);
-    assert_eq!(results.result_counts.fail, read_results.result_counts.fail);
+    // write_failures with all=false excludes expected failures
+    let mut failures_file = Cursor::new(Vec::new());
+    results.write_failures(&mut failures_file, false).unwrap();
+    failures_file.set_position(0);
+    let failures = RunnerResults::from_csv(&mut failures_file).unwrap();
+    assert_eq!(0, failures.result_counts.pass);
+    assert_eq!(0, failures.result_counts.skip);
+    assert_eq!(0, failures.result_counts.expected_fail);
+    assert_eq!(results.result_counts.fail, failures.result_counts.fail);
+    assert_eq!(results.result_counts.crash, failures.result_counts.crash);
+
+    // write_failures with all=true includes expected failures from the baseline
+    let mut all_failures_file = Cursor::new(Vec::new());
+    results
+        .write_failures(&mut all_failures_file, true)
+        .unwrap();
+    all_failures_file.set_position(0);
+    let all_failures = RunnerResults::from_csv(&mut all_failures_file).unwrap();
+    assert_eq!(0, all_failures.result_counts.pass);
+    assert_eq!(0, all_failures.result_counts.skip);
+    assert_eq!(
+        results.result_counts.expected_fail,
+        all_failures.result_counts.expected_fail
+    );
+    assert_eq!(results.result_counts.fail, all_failures.result_counts.fail);
     assert_eq!(
         results.result_counts.crash,
-        read_results.result_counts.crash
+        all_failures.result_counts.crash
+    );
+
+    // Confirm that all=true includes more results than all=false
+    assert_ne!(
+        failures.result_counts.expected_fail,
+        all_failures.result_counts.expected_fail
     );
 }
 
