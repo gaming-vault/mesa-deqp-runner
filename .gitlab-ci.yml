@@ -56,7 +56,7 @@ deb:
   stage: build
   image: "rust:1.72.0-buster"
   script:
-    - &cargo-install-deb cargo install cargo-deb --version 1.44.1
+    - &cargo-install-deb cargo install --locked cargo-deb --version 1.44.1
     - cargo deb
   artifacts:
     paths:
