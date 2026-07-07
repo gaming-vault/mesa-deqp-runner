@@ -95,6 +95,13 @@ impl RunnerStatus {
         }
     }
 
+    pub fn is_regression(&self) -> bool {
+        match self {
+            RunnerStatus::UnexpectedImprovement(_) => false,
+            _ => !self.is_success(),
+        }
+    }
+
     pub fn include_in_max_fails(&self) -> bool {
         match self {
             RunnerStatus::Pass
@@ -383,6 +390,12 @@ impl RunnerResults {
 
     pub fn is_success(&self) -> bool {
         self.tests.iter().all(|result| result.0.status.is_success())
+    }
+
+    pub fn is_regression(&self) -> bool {
+        self.tests
+            .iter()
+            .any(|result| result.0.status.is_regression())
     }
 
     /// Returns a list of references to the results, sorted by test name.
@@ -758,6 +771,24 @@ dEQP-GLES2.info.version,Pass"
         add_result(&mut results, "Crash", RunnerStatus::Crash);
 
         assert!(!results.is_success());
+    }
+
+    #[test]
+    fn results_is_regression() {
+        let mut results = RunnerResults::new();
+
+        add_result(&mut results, "pass", RunnerStatus::Pass);
+        add_result(
+            &mut results,
+            "crash-to-fail",
+            RunnerStatus::UnexpectedImprovement(TestStatus::Fail),
+        );
+
+        assert!(!results.is_regression());
+
+        add_result(&mut results, "crash", RunnerStatus::Crash);
+
+        assert!(results.is_regression());
     }
 }
 
