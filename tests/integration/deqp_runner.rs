@@ -1050,7 +1050,7 @@ fn fail_to_skip() {
         .with_baseline("dEQP-GLES2.test.s.1,Fail")
         .run()
         .unwrap();
-    assert_eq!(Some(1), result.status.code());
+    assert_eq!(Some(2), result.status.code());
     assert!(
         result
             .stdout
@@ -1223,7 +1223,7 @@ fn suite_prefix_test() {
         .unwrap();
     println!("{}", results.stdout);
     println!("{}", results.stderr);
-    assert_eq!(Some(1), results.status.code());
+    assert_eq!(Some(2), results.status.code());
     assert!(results
         .stdout
         .contains("Pass: 2, UnexpectedImprovement: 1, Skip: 1"));

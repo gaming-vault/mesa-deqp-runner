@@ -1335,6 +1335,10 @@ pub fn process_results(
     )?;
 
     if !results.is_success() {
+        if !results.is_regression() {
+            std::process::exit(2);
+        }
+
         std::process::exit(1);
     }
 
