@@ -102,10 +102,11 @@ impl TestCommand for ClCtsCommand {
 
     fn prepare(&self, caselist: &Caselist) -> Result<Command> {
         let test = self.current_test(caselist);
+        let testpath = self.conformance_dir.join(Path::new(&test.binary));
 
-        let mut command = Command::new(self.conformance_dir.join(Path::new(&test.binary)));
+        let mut command = Command::new(&testpath);
         command
-            .current_dir(&self.conformance_dir)
+            .current_dir(testpath.parent().unwrap())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .stdin(Stdio::null())
