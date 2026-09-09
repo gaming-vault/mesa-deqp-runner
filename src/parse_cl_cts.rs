@@ -45,7 +45,8 @@ impl ResultParser for ClCtsResultParser {
             static ref MULTI_STATUS_RE: Regex =
                 Regex::new(r#"^([A-Z]*) ([0-9]*) of ([0-9]*) tests.$"#).unwrap();
             static ref STATUS_RE: Regex = Regex::new(r#"^([A-Z]*) test.$"#).unwrap();
-            static ref SUB_STATUS_RE: Regex = Regex::new(r"^(\w+) (passed|FAILED)$").unwrap();
+            static ref SUB_STATUS_RE: Regex =
+                Regex::new(r"^(?:.*\.)?(\w+) (passed|FAILED)$").unwrap();
         }
 
         // Should be able to use alterntion ('|') to collapse these two
@@ -665,6 +666,31 @@ PASSED 3 of 3 tests.
                     subtest("local_linear_id", TestStatus::Pass),
                     subtest("get_enqueued_local_size", TestStatus::Pass),
                     subtest("enqueued_local_size", TestStatus::Pass),
+                ]
+            ),
+        );
+    }
+
+    #[test]
+    // basic's vload/vstore tests log their failure without a newline.
+    fn parse_verdict_after_unterminated_message() {
+        let output = r#"
+Initializing random seed to 0.
+Device latest conformance version passed: v0000-01-01-00
+vload_local...
+Failure; skipping further sizes for this type.vload_local FAILED
+vstore_private...
+vstore_private passed
+FAILED 1 of 2 tests.
+"#;
+
+        assert_eq!(
+            parse_cl_results(&mut output.as_bytes()).results,
+            result(
+                TestStatus::Fail,
+                vec![
+                    subtest("vload_local", TestStatus::Fail),
+                    subtest("vstore_private", TestStatus::Pass),
                 ]
             ),
         );
