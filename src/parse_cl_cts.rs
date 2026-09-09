@@ -23,12 +23,14 @@ impl TestStatus {
 
 pub struct ClCtsResultParser {
     test_name: String,
+    last_subtest: Option<(String, TestStatus)>,
 }
 
 impl ClCtsResultParser {
     pub fn new(name: &str) -> ClCtsResultParser {
         ClCtsResultParser {
             test_name: name.to_string(),
+            last_subtest: None,
         }
     }
 }
@@ -71,7 +73,12 @@ impl ResultParser for ClCtsResultParser {
                 if test.as_str() == "test" {
                     return Ok(None);
                 }
-                return Ok(Some(ParserState::SubTest(test.as_str().to_owned(), status)));
+                let subtest = (test.as_str().to_owned(), status);
+                if self.last_subtest.as_ref() == Some(&subtest) {
+                    return Ok(None);
+                }
+                self.last_subtest = Some(subtest.clone());
+                return Ok(Some(ParserState::SubTest(subtest.0, subtest.1)));
             }
         }
 
@@ -618,6 +625,48 @@ PASSED 91 of 91 tests.
         assert_eq!(
             parse_cl_results(&mut output.as_bytes()).results,
             result(TestStatus::Crash, vec!()),
+        );
+    }
+    #[test]
+    // basic's linear-id tests print their own label, twice.
+    fn parse_repeated_progress_label() {
+        let output = r#"
+Initializing random seed to 0.
+Requesting Default device based on command line for platform index 0 and device index 0
+Compute Device Name = FD530, Compute Device Vendor = Mesa, Compute Device Version = OpenCL 3.0, CL C Version = OpenCL C 1.2
+Device latest conformance version passed: v0000-01-01-00
+Supports single precision denormals: NO
+sizeof( void*) = 8  (host)
+sizeof( void*) = 4  (device)
+global_linear_id...
+get_global_linear_id passed
+get_global_linear_id passed
+global_linear_id passed
+local_linear_id...
+get_local_linear_id passed
+get_local_linear_id passed
+local_linear_id passed
+enqueued_local_size...
+Non-uniform work group sizes are not supported, enqueuing with uniform workgroups
+get_enqueued_local_size passed
+get_enqueued_local_size passed
+enqueued_local_size passed
+PASSED 3 of 3 tests.
+"#;
+
+        assert_eq!(
+            parse_cl_results(&mut output.as_bytes()).results,
+            result(
+                TestStatus::Pass,
+                vec![
+                    subtest("get_global_linear_id", TestStatus::Pass),
+                    subtest("global_linear_id", TestStatus::Pass),
+                    subtest("get_local_linear_id", TestStatus::Pass),
+                    subtest("local_linear_id", TestStatus::Pass),
+                    subtest("get_enqueued_local_size", TestStatus::Pass),
+                    subtest("enqueued_local_size", TestStatus::Pass),
+                ]
+            ),
         );
     }
 }
