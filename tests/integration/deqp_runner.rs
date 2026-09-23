@@ -884,8 +884,8 @@ fn missing() {
         .any(|x| x.ends_with(".log")));
 }
 
-// Tests round-tripping results through csv formatting, including write_failures
-// with all=false (only unexpected) and all=true (including expected failures).
+// Tests round-tripping results through csv formatting, and that failures-all.csv
+// reports expected failures with their actual status.
 #[test]
 fn results_serialization() {
     let mut tests = Vec::new();
@@ -909,13 +909,12 @@ fn results_serialization() {
         baseline.push_str(&format!("dEQP-GLES2.test.f.{},Fail\n", i));
     }
 
-    let results = DeqpMock::new()
+    let run = DeqpMock::new()
         .with_baseline(&baseline)
         .with_cases(tests)
         .run()
-        .unwrap()
-        .results
         .unwrap();
+    let results = run.results.unwrap();
 
     assert_eq!(results.result_counts.pass, 50);
     assert_eq!(results.result_counts.expected_fail, 10);
@@ -939,30 +938,25 @@ fn results_serialization() {
     assert_eq!(results.result_counts.fail, failures.result_counts.fail);
     assert_eq!(results.result_counts.crash, failures.result_counts.crash);
 
-    // write_failures with all=true includes expected failures from the baseline
-    let mut all_failures_file = Cursor::new(Vec::new());
-    results
-        .write_failures(&mut all_failures_file, true)
-        .unwrap();
-    all_failures_file.set_position(0);
-    let all_failures = RunnerResults::from_csv(&mut all_failures_file).unwrap();
-    assert_eq!(0, all_failures.result_counts.pass);
-    assert_eq!(0, all_failures.result_counts.skip);
+    // failures-all.csv lists expected failures with the status the test reported
+    let failures_all = run.failures_all.unwrap();
+    assert_eq!(0, failures_all.result_counts.pass);
+    assert_eq!(0, failures_all.result_counts.skip);
+    assert_eq!(0, failures_all.result_counts.expected_fail);
     assert_eq!(
-        results.result_counts.expected_fail,
-        all_failures.result_counts.expected_fail
+        results.result_counts.fail + results.result_counts.expected_fail,
+        failures_all.result_counts.fail
     );
-    assert_eq!(results.result_counts.fail, all_failures.result_counts.fail);
     assert_eq!(
         results.result_counts.crash,
-        all_failures.result_counts.crash
+        failures_all.result_counts.crash
     );
-
-    // Confirm that all=true includes more results than all=false
-    assert_ne!(
-        failures.result_counts.expected_fail,
-        all_failures.result_counts.expected_fail
-    );
+    for i in 0..10 {
+        assert_eq!(
+            RunnerStatus::Fail,
+            result_status(&failures_all, format!("dEQP-GLES2.test.f.{}", i))
+        );
+    }
 }
 
 #[test]

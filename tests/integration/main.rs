@@ -20,6 +20,7 @@ struct RunnerCommandResult {
     output_dir_contents: Vec<String>,
 
     results: Result<RunnerResults>,
+    failures_all: Result<RunnerResults>,
     expectations: Result<Expectations>,
 }
 
@@ -48,6 +49,11 @@ impl RunnerCommandResult {
             .with_context(|| format!("opening {:?}", &results_path))
             .and_then(|mut f| RunnerResults::from_csv(&mut f).context("reading results.csv"));
 
+        let failures_all_path = output_dir_path.to_owned().join("failures-all.csv");
+        let failures_all = std::fs::File::open(&failures_all_path)
+            .with_context(|| format!("opening {:?}", &failures_all_path))
+            .and_then(|mut f| RunnerResults::from_csv(&mut f).context("reading failures-all.csv"));
+
         let expectations_json_path = output_dir_path.to_owned().join("expectations.json");
         let expectations = std::fs::File::open(&expectations_json_path)
             .with_context(|| format!("opening {:?}", &expectations_json_path))
@@ -71,6 +77,7 @@ impl RunnerCommandResult {
             stderr: String::from_utf8(output.stderr.clone()).context("UTF-8 of stderr")?,
             output_dir_contents,
             results,
+            failures_all,
             expectations,
         })
     }

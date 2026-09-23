@@ -672,6 +672,7 @@ pub trait TestCommand: Send + Sync {
                 runner_results.push(RunnerResult {
                     test: subtest.name.to_owned(),
                     status: self.translate_result(subtest, caselist),
+                    raw_status: RunnerStatus::from_deqp(subtest.status),
                     duration: subtest.duration.as_secs_f32(),
                     subtest: true,
                 });
@@ -687,6 +688,7 @@ pub trait TestCommand: Send + Sync {
             runner_results.push(RunnerResult {
                 test: result.name.to_owned(),
                 status,
+                raw_status: RunnerStatus::from_deqp(result.status),
                 duration: result.duration.as_secs_f32(),
                 subtest: false,
             });
@@ -789,6 +791,7 @@ pub trait TestCommand: Send + Sync {
                 caselist_results.push(RunnerResult {
                     test: name,
                     status: RunnerStatus::Skip,
+                    raw_status: RunnerStatus::Skip,
                     duration: Default::default(),
                     subtest: false,
                 });
@@ -843,6 +846,7 @@ pub trait TestCommand: Send + Sync {
                         caselist_results.push(RunnerResult {
                             test: self.prefix().to_owned() + test.name(),
                             status: RunnerStatus::Missing,
+                            raw_status: RunnerStatus::Missing,
                             duration: Default::default(),
                             subtest: false,
                         });

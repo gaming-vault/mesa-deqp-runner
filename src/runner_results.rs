@@ -206,6 +206,8 @@ impl fmt::Display for RunnerStatus {
 pub struct RunnerResult {
     pub test: String,
     pub status: RunnerStatus,
+    /// Status reported by the test, before baseline and flake translation.
+    pub raw_status: RunnerStatus,
     pub duration: f32,
     pub subtest: bool,
 }
@@ -417,14 +419,24 @@ impl RunnerResults {
         Ok(())
     }
 
-    /// Writes failing tests to a CSV writer. When `all` is true, includes
-    /// expected failures from the baseline alongside unexpected ones, which is
-    /// useful for generating an updated baseline file.
+    /// Writes failing tests to a CSV writer. When `all` is true, the output is a
+    /// baseline for the current run: expected failures and unexpected
+    /// improvements are written with the status the test actually reported.
     pub fn write_failures(&self, writer: &mut impl Write, all: bool) -> Result<()> {
         let mut writer = BufWriter::new(writer);
         for result in self.sorted_results() {
-            if !result.status.is_success() || (all && result.status == RunnerStatus::ExpectedFail) {
-                writeln!(writer, "{},{}", result.test, result.status)?;
+            let status = if all {
+                result.raw_status
+            } else {
+                result.status
+            };
+            if !status.is_success()
+                && !matches!(
+                    result.status,
+                    RunnerStatus::Flake | RunnerStatus::KnownFlake
+                )
+            {
+                writeln!(writer, "{},{}", result.test, status)?;
             }
         }
         Ok(())
@@ -480,9 +492,11 @@ impl RunnerResults {
             }
 
             if let Some(cap) = CSV_RE.captures(&line) {
+                let status = cap[2].parse()?;
                 let result = RunnerResult {
                     test: cap[1].to_string(),
-                    status: cap[2].parse()?,
+                    status,
+                    raw_status: status,
                     duration: 0.0,
                     subtest: false,
                 };
@@ -698,6 +712,7 @@ piglit@crashy@test,Crash"
             Some(RunnerResult {
                 test: "dEQP-GLES2.info.version".to_string(),
                 status: RunnerStatus::Fail,
+                raw_status: RunnerStatus::Fail,
                 duration: 0.0,
                 subtest: false,
             })
@@ -708,6 +723,7 @@ piglit@crashy@test,Crash"
             Some(RunnerResult {
                 test: "piglit@crashy@test".to_string(),
                 status: RunnerStatus::Crash,
+                raw_status: RunnerStatus::Crash,
                 duration: 0.0,
                 subtest: false,
             })
@@ -754,6 +770,7 @@ dEQP-GLES2.info.version,Pass"
         results.record_result(RunnerResult {
             test: test.to_string(),
             status,
+            raw_status: status,
             duration: 0.0,
             subtest: false,
         });
@@ -789,6 +806,92 @@ dEQP-GLES2.info.version,Pass"
         add_result(&mut results, "crash", RunnerStatus::Crash);
 
         assert!(results.is_regression());
+    }
+
+    #[test]
+    fn write_failures_all_uses_raw_status() -> Result<()> {
+        let mut results = RunnerResults::new();
+        let mut add = |test: &str, raw: TestStatus, baseline: Option<RunnerStatus>| {
+            let raw_status = RunnerStatus::from_deqp(raw);
+            results.record_result(RunnerResult {
+                test: test.to_string(),
+                status: raw_status.with_baseline(baseline),
+                raw_status,
+                duration: 0.0,
+                subtest: false,
+            });
+        };
+
+        add("a-pass", TestStatus::Pass, None);
+        add("b-xfail-fail", TestStatus::Fail, Some(RunnerStatus::Fail));
+        add(
+            "c-xfail-crash",
+            TestStatus::Crash,
+            Some(RunnerStatus::Crash),
+        );
+        add(
+            "d-xfail-crash-from-results",
+            TestStatus::Crash,
+            Some(RunnerStatus::ExpectedFail),
+        );
+        add(
+            "e-xfail-timeout",
+            TestStatus::Timeout,
+            Some(RunnerStatus::Timeout),
+        );
+        add("f-xfail-warn", TestStatus::Warn, Some(RunnerStatus::Warn));
+        add(
+            "g-crash-to-fail",
+            TestStatus::Fail,
+            Some(RunnerStatus::Crash),
+        );
+        add("h-fail-to-pass", TestStatus::Pass, Some(RunnerStatus::Fail));
+        add("i-fail-to-skip", TestStatus::Skip, Some(RunnerStatus::Fail));
+        add("j-new-fail", TestStatus::Fail, None);
+        add("k-new-crash", TestStatus::Crash, None);
+        for (test, status) in [
+            ("l-flake", RunnerStatus::Flake),
+            ("l-known-flake", RunnerStatus::KnownFlake),
+        ] {
+            results.record_result(RunnerResult {
+                test: test.to_string(),
+                status,
+                raw_status: RunnerStatus::Fail,
+                duration: 0.0,
+                subtest: false,
+            });
+        }
+        add_result(&mut results, "m-missing", RunnerStatus::Missing);
+
+        let mut all = Vec::new();
+        results.write_failures(&mut all, true)?;
+        assert_eq!(
+            String::from_utf8(all)?,
+            "b-xfail-fail,Fail
+c-xfail-crash,Crash
+d-xfail-crash-from-results,Crash
+e-xfail-timeout,Timeout
+g-crash-to-fail,Fail
+j-new-fail,Fail
+k-new-crash,Crash
+m-missing,Missing
+"
+        );
+
+        let mut unexpected = Vec::new();
+        results.write_failures(&mut unexpected, false)?;
+        assert_eq!(
+            String::from_utf8(unexpected)?,
+            "g-crash-to-fail,UnexpectedImprovement(Fail)
+h-fail-to-pass,UnexpectedImprovement(Pass)
+i-fail-to-skip,UnexpectedImprovement(Skip)
+j-new-fail,Fail
+k-new-crash,Crash
+m-missing,Missing
+"
+        );
+
+        Ok(())
     }
 }
 
