@@ -1,6 +1,7 @@
 use super::*;
 use ::deqp_runner::fluster_command::FlusterVector;
 use ::deqp_runner::fluster_command::FlusterVectors;
+use ::deqp_runner::{RunnerStatus, TestStatus};
 use anyhow::{Context, Result};
 use std::process::{Command, Stdio};
 
@@ -139,6 +140,43 @@ fn basic_cases() {
     assert_eq!(results.result_counts.pass, 10);
     assert_eq!(results.result_counts.skip, 11);
     assert_eq!(results.result_counts.expected_fail, 12);
+}
+
+#[test]
+fn not_supported() {
+    let decoder = "my-decoder-SW";
+    let tests = vec!["fluster+not_supported".to_string()];
+
+    let result = FlusterMock::new().with_decoder(decoder).run(tests).unwrap();
+
+    assert_eq!(result.stderr, "");
+    assert_eq!(result.status.code(), Some(0));
+    assert!(result.stdout.contains("Skip: 1"));
+    assert_eq!(result.results.unwrap().result_counts.skip, 1);
+}
+
+/// A vector that used to fail and is now "Not Supported" is not a regression.
+#[test]
+fn not_supported_was_failing() {
+    let decoder = "my-decoder-SW";
+    let tests = vec!["fluster+not_supported".to_string()];
+
+    let result = FlusterMock::new()
+        .with_baseline(format!("{decoder}@fluster+not_supported,Fail\n"))
+        .with_decoder(decoder)
+        .run(tests)
+        .unwrap();
+
+    assert_eq!(result.status.code(), Some(2));
+    let results = result.results.unwrap();
+    assert_eq!(results.result_counts.unexpected_improvement, 1);
+    assert_eq!(
+        results
+            .get(&format!("{decoder}@fluster+not_supported"))
+            .unwrap()
+            .status,
+        RunnerStatus::UnexpectedImprovement(TestStatus::Skip)
+    );
 }
 
 #[test]

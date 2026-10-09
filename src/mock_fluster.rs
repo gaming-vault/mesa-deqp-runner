@@ -48,6 +48,7 @@ pub struct MockFluster {
 enum FlusterResult {
     Pass,
     Skip,
+    NotSupported,
     Fail,
     Error,
 }
@@ -60,6 +61,7 @@ impl Display for FlusterResult {
             match self {
                 FlusterResult::Pass => "Success",
                 FlusterResult::Skip => "Not Run",
+                FlusterResult::NotSupported => "Not Supported",
                 FlusterResult::Fail => "Fail",
                 FlusterResult::Error => "Error",
             }
@@ -97,6 +99,8 @@ pub fn mock_fluster(mock: &MockFluster) -> Result<()> {
                     fluster_result(decoder, test, FlusterResult::Fail);
                 } else if test.ends_with("+skip") {
                     fluster_result(decoder, test, FlusterResult::Skip);
+                } else if test.ends_with("+not_supported") {
+                    fluster_result(decoder, test, FlusterResult::NotSupported);
                 } else if test.ends_with("+error") {
                     fluster_result(decoder, test, FlusterResult::Error);
                 } else if test.ends_with("+flake") {
