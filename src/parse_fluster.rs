@@ -9,6 +9,7 @@ impl TestStatus {
             "Success" => Ok(TestStatus::Pass),
             "Fail" => Ok(TestStatus::Fail),
             "Not Run" => Ok(TestStatus::Skip),
+            "Not Supported" => Ok(TestStatus::Skip),
             "Error" => Ok(TestStatus::Crash),
             "Timeout" => Ok(TestStatus::Timeout),
             _ => anyhow::bail!("unknown fluster status '{}'", input),
