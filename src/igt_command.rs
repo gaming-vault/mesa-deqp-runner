@@ -7,7 +7,7 @@ use crate::parse_igt::{
 use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::{
     Caselist, FailCounter, SingleBinaryTestCommand, SingleTestCommand, SubRunConfig,
-    TestConfiguration, TestGroups,
+    TestConfiguration, TestGroupConfig, TestGroups,
 };
 use crate::{CaselistResult, TestResult, TestStatus};
 use crate::{TestCase, TestCommand};
@@ -87,7 +87,7 @@ impl IgtTomlConfig {
         let tests: Vec<TestCase> = igt_get_test_list(&self.caselists, test_folder)
             .with_context(|| "Collecting IGT tests")?;
 
-        igt.split_tests_to_groups(tests, 1)
+        igt.split_tests_to_groups(tests, &TestGroupConfig::single_test())
     }
 }
 

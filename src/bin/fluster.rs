@@ -1,6 +1,8 @@
 use anyhow::{Context, Result};
 use deqp_runner::fluster_command::{FlusterCommand, FlusterRunConfig};
-use deqp_runner::{parallel_test, process_results, CommandLineRunOptions, TestConfiguration};
+use deqp_runner::{
+    parallel_test, process_results, CommandLineRunOptions, TestConfiguration, TestGroupConfig,
+};
 use std::path::PathBuf;
 use structopt::StructOpt;
 use tempfile::tempdir;
@@ -34,12 +36,8 @@ pub struct Run {
     #[structopt(flatten)]
     common: CommandLineRunOptions,
 
-    #[structopt(
-        long,
-        default_value = "500",
-        help = "Starting number of tests to include in each bin invocation (mitigates startup overhead)"
-    )]
-    tests_per_group: usize,
+    #[structopt(flatten)]
+    group_config: TestGroupConfig,
 
     #[structopt(long, help = "decoder to test")]
     decoders: Vec<String>,
@@ -75,7 +73,7 @@ fn main() -> Result<()> {
 
             let mut tests = fluster.list_tests()?;
 
-            let groups = fluster.group_tests_per_decoder(&mut tests, run.tests_per_group)?;
+            let groups = fluster.group_tests_per_decoder(&mut tests, &run.group_config)?;
 
             let results = parallel_test(std::io::stdout(), groups)?;
             process_results(

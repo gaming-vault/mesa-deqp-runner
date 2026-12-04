@@ -13,7 +13,7 @@ use deqp_runner::skqp_command::{SkqpCommand, SkqpTomlConfig};
 use deqp_runner::vkd3d_command::{Vkd3dCommand, Vkd3dTomlConfig};
 use deqp_runner::{
     parallel_test, process_results, read_lines, CommandLineRunOptions, RunnerResults, SubRunConfig,
-    TestCase, TestCommand, TestGroups,
+    TestCase, TestCommand, TestGroupConfig, TestGroups,
 };
 use deqp_runner::{JunitGeneratorOptions, TestConfiguration};
 use log::*;
@@ -106,12 +106,9 @@ pub struct Suite {
 // CLI/toml options for a dEQP run
 #[derive(Debug, Deserialize, StructOpt)]
 struct DeqpRunConfig {
-    #[structopt(
-        long,
-        help = "Starting number of tests to include in each deqp invocation (mitigates deqp startup overhead)"
-    )]
-    #[serde(default)]
-    tests_per_group: Option<usize>,
+    #[structopt(flatten)]
+    #[serde(flatten)]
+    group_config: TestGroupConfig,
 
     #[structopt(
         long,
@@ -205,22 +202,20 @@ impl DeqpTomlConfig {
         })
     }
 
-    fn resolve_tests_per_group(user_provided: Option<usize>, deqp_version: &str) -> usize {
-        user_provided.unwrap_or_else(|| {
-            // dEQP-VK's test enumeration is inefficient, which forces us to use larger
-            // test groups to run efficiently. We choose 5000 for dEQP-VK to mitigate
-            // enumeration overhead; otherwise we prefer smaller groups to better balance
-            // cores and give users faster early feedback when a run starts.
-            if deqp_version == "dEQP-VK" {
-                5000
-            } else {
-                500
-            }
-        })
+    fn default_tests_per_group(deqp_version: &str) -> usize {
+        // dEQP-VK's test enumeration is inefficient, which forces us to use larger
+        // test groups to run efficiently. We choose 5000 for dEQP-VK to mitigate
+        // enumeration overhead; otherwise we prefer smaller groups to better balance
+        // cores and give users faster early feedback when a run starts.
+        if deqp_version == "dEQP-VK" {
+            5000
+        } else {
+            TestGroupConfig::DEFAULT_TESTS_PER_GROUP
+        }
     }
 
     fn test_groups<'d>(&self, deqp: &'d DeqpCommand) -> Result<TestGroups<'d>> {
-        if let Some(tests_per_group) = self.deqp_config.tests_per_group {
+        if let Some(tests_per_group) = self.deqp_config.group_config.tests_per_group {
             if tests_per_group < 1 {
                 eprintln!("tests_per_group must be >= 1.");
                 std::process::exit(1);
@@ -353,10 +348,12 @@ impl DeqpTomlConfig {
         }
 
         // Apply fallback for tests_per_group if user didn't provide it
-        let tests_per_group =
-            Self::resolve_tests_per_group(self.deqp_config.tests_per_group, deqp_version);
+        let group_config = self
+            .deqp_config
+            .group_config
+            .with_default_tests_per_group(Self::default_tests_per_group(deqp_version));
 
-        let groups = deqp.split_tests_to_groups(test_names, tests_per_group)?;
+        let groups = deqp.split_tests_to_groups(test_names, &group_config)?;
 
         Ok(groups)
     }

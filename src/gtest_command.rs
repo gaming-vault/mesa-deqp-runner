@@ -6,7 +6,7 @@ use crate::{
     runner_thread_index, CaselistResult, FailCounter, SubRunConfig, TestCase, TestCommand,
     TestConfiguration, TestStatus,
 };
-use crate::{Caselist, TestGroups};
+use crate::{Caselist, TestGroupConfig, TestGroups};
 use anyhow::{Context, Result};
 use regex::Regex;
 use serde::Deserialize;
@@ -31,16 +31,16 @@ pub struct GTestTomlConfig {
 
     #[serde(flatten)]
     pub gtest_config: GTestRunConfig,
+
+    #[serde(flatten)]
+    pub group_config: TestGroupConfig,
 }
 
 impl GTestTomlConfig {
     pub fn test_groups<'d>(&self, gtest: &'d GTestCommand) -> Result<TestGroups<'d>> {
         let tests = gtest.list_tests().context("Listing gtest tests")?;
 
-        // Use default tests_per_group similar to gtest.rs rather than tests.len()
-        let tests_per_group = 500;
-
-        gtest.split_tests_to_groups(tests, tests_per_group)
+        gtest.split_tests_to_groups(tests, &self.group_config)
     }
 }
 

@@ -112,6 +112,50 @@ fn escape_dots_if_no_regex(input: &str) -> String {
     }
 }
 
+/// CLI/toml options for how tests get split into the caselists handed to each
+/// test binary invocation, for test types that run multiple tests per
+/// invocation.
+#[derive(Clone, Debug, Default, Deserialize, StructOpt)]
+pub struct TestGroupConfig {
+    #[structopt(
+        long,
+        help = "Starting number of tests to include in each test binary invocation (mitigates startup overhead)"
+    )]
+    #[serde(default)]
+    pub tests_per_group: Option<usize>,
+
+    #[structopt(
+        long,
+        help = "Fill each test binary invocation's caselist with tests drawn from across the whole test list, instead of a contiguous range of the sorted test list (slower, but exercises driver state transitions more)"
+    )]
+    #[serde(default)]
+    pub no_contiguous_caselists: bool,
+}
+
+impl TestGroupConfig {
+    /// Default tests_per_group when neither the user nor the test type picked one.
+    pub const DEFAULT_TESTS_PER_GROUP: usize = 500;
+
+    /// Config for running each test in its own invocation.
+    pub fn single_test() -> TestGroupConfig {
+        TestGroupConfig {
+            tests_per_group: Some(1),
+            // With one test per group, sorting would only change the order
+            // tests get run in, and shuffled order load-balances better.
+            no_contiguous_caselists: true,
+        }
+    }
+
+    /// Returns a copy with tests_per_group set to `default` if the user didn't
+    /// specify it.
+    pub fn with_default_tests_per_group(&self, default: usize) -> TestGroupConfig {
+        TestGroupConfig {
+            tests_per_group: Some(self.tests_per_group.unwrap_or(default)),
+            ..self.clone()
+        }
+    }
+}
+
 // Cross test-type CLI/toml options
 #[derive(Clone, Debug, Deserialize, StructOpt)]
 pub struct SubRunConfig {
@@ -862,11 +906,14 @@ pub trait TestCommand: Send + Sync {
     fn split_tests_to_groups<'d>(
         &'d self,
         mut tests: Vec<TestCase>,
-        tests_per_group: usize,
+        group_config: &TestGroupConfig,
     ) -> Result<TestGroups<'d>>
     where
         Self: Sized,
     {
+        let tests_per_group = group_config
+            .tests_per_group
+            .unwrap_or(TestGroupConfig::DEFAULT_TESTS_PER_GROUP);
         if tests_per_group < 1 {
             bail!("tests_per_group must be >= 1.");
         }
@@ -876,7 +923,7 @@ pub trait TestCommand: Send + Sync {
 
         // Apply fraction after shuffling so the fraction is more uniform across
         // test namespace (and hopefully test space as well).
-        let tests = tests
+        let mut tests = tests
             .into_iter()
             .skip(self.config().fraction_start - 1)
             .step_by(self.config().fraction)
@@ -886,6 +933,21 @@ pub trait TestCommand: Send + Sync {
             })
             .filter(|(_, name)| self.config().includes.iter().all(|x| x.is_match(name)))
             .collect::<Vec<_>>();
+
+        if !group_config.no_contiguous_caselists {
+            // dEQP-VK has very high overhead enumerating tests, and in
+            // setup/teardown of the test groups as it iterates through them,
+            // and the shuffled caselists mean that each deqp invocation ends up
+            // having to hit most of the test groups.  If we hand it a caselist
+            // with a subset of the test groups in it, that avoids a whole bunch
+            // of the enumeration overhead, saving up to 10-20% of runtime.
+            //
+            // The downside to doing so is that it tortures drivers less -- part
+            // of the benefit of each caselist having scattershot coverage of
+            // the dEQP test name space is that it pressures drivers on their
+            // entering and exiting of various modes they might have.
+            tests.sort_by(|x, y| x.1.cmp(&y.1));
+        }
 
         let rayon_threads = rayon::current_num_threads();
         let tests_per_group = usize::max(
@@ -1058,7 +1120,7 @@ pub trait SingleTestCommand: TestCommand {
     where
         Self: Sized,
     {
-        let groups = self.split_tests_to_groups(tests, 1)?;
+        let groups = self.split_tests_to_groups(tests, &TestGroupConfig::single_test())?;
 
         Ok(groups)
     }
@@ -1546,12 +1608,75 @@ pub mod tests {
                 .into(),
             );
         }
-        let test_groups = cmd.split_tests_to_groups(tests, 1).unwrap();
+        let test_groups = cmd
+            .split_tests_to_groups(tests, &TestGroupConfig::single_test())
+            .unwrap();
 
         let results = parallel_test(std::io::stdout(), test_groups);
         let results = results.unwrap();
 
         // No asserting on the result pass counts, since we may have timeouts.
         assert_eq!(results.result_counts.total, 25);
+    }
+
+    fn split_named_tests(group_config: &TestGroupConfig) -> Vec<Vec<String>> {
+        let output_dir = tempfile::tempdir().context("Creating tempdir").unwrap();
+        let run = CommandLineRunOptions {
+            output_dir: PathBuf::from(output_dir.as_ref()),
+            shader_cache_dir: None,
+            sub_config: Default::default(),
+            jobs: 0,
+            summary_limit: 0,
+            verbose: 0,
+            timestamp: None,
+            save_xfail_logs: false,
+            max_fails: None,
+        };
+        let cmd = MockParallelSingleTestCommand {
+            config: TestConfiguration::from_cli(&run, "split").unwrap(),
+            multi_running: AtomicUsize::new(0),
+            single_running: AtomicUsize::new(0),
+        };
+
+        let tests = (0..1000)
+            .map(|i| TestCase::Named(format!("test.{i:04}")))
+            .collect();
+        let groups = cmd.split_tests_to_groups(tests, group_config).unwrap();
+        assert!(groups.single.is_empty());
+        groups
+            .multi
+            .into_iter()
+            .map(|(_, tests)| tests.iter().map(|t| t.name().to_string()).collect())
+            .collect()
+    }
+
+    #[test]
+    fn split_tests_contiguous_caselists() {
+        let groups = split_named_tests(&TestGroupConfig {
+            tests_per_group: Some(10),
+            no_contiguous_caselists: false,
+        });
+
+        // Concatenating the groups gives the whole sorted test list, so each
+        // group is a contiguous range of it.
+        let all: Vec<String> = groups.concat();
+        let mut sorted = all.clone();
+        sorted.sort();
+        assert_eq!(all, sorted);
+        assert_eq!(all.len(), 1000);
+    }
+
+    #[test]
+    fn split_tests_no_contiguous_caselists() {
+        let groups = split_named_tests(&TestGroupConfig {
+            tests_per_group: Some(10),
+            no_contiguous_caselists: true,
+        });
+
+        let all: Vec<String> = groups.concat();
+        let mut sorted = all.clone();
+        sorted.sort();
+        assert_ne!(all, sorted);
+        assert_eq!(all.len(), 1000);
     }
 }

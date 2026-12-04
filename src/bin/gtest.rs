@@ -3,6 +3,7 @@ use deqp_runner::gtest_command::{GTestCommand, GTestRunConfig};
 use deqp_runner::mock_gtest::MockGTest;
 use deqp_runner::{
     parallel_test, process_results, CommandLineRunOptions, TestCommand, TestConfiguration,
+    TestGroupConfig,
 };
 use std::path::PathBuf;
 use structopt::StructOpt;
@@ -38,12 +39,8 @@ pub struct Run {
     #[structopt(flatten)]
     common: CommandLineRunOptions,
 
-    #[structopt(
-        long,
-        default_value = "500",
-        help = "Starting number of tests to include in each bin invocation (mitigates startup overhead)"
-    )]
-    tests_per_group: usize,
+    #[structopt(flatten)]
+    group_config: TestGroupConfig,
 
     #[structopt(help = "arguments to gtest binary")]
     gtest_args: Vec<String>,
@@ -64,7 +61,7 @@ fn main() -> Result<()> {
 
             let tests = gtest.list_tests()?;
 
-            let groups = gtest.split_tests_to_groups(tests, run.tests_per_group)?;
+            let groups = gtest.split_tests_to_groups(tests, &run.group_config)?;
 
             let results = parallel_test(std::io::stdout(), groups)?;
             process_results(

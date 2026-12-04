@@ -5,7 +5,8 @@ use crate::parse_fluster::FlusterResultParser;
 use crate::timeout::{TimeoutChildStdout, Timer};
 use crate::{runner_results::*, Caselist, TestGroups};
 use crate::{
-    CaselistResult, FailCounter, SubRunConfig, TestCase, TestCommand, TestConfiguration, TestStatus,
+    CaselistResult, FailCounter, SubRunConfig, TestCase, TestCommand, TestConfiguration,
+    TestGroupConfig, TestStatus,
 };
 use anyhow::{Context, Result};
 use regex::Regex;
@@ -37,14 +38,17 @@ pub struct FlusterTomlConfig {
 
     #[serde(flatten)]
     pub fluster_config: FlusterRunConfig,
+
+    #[serde(flatten)]
+    pub group_config: TestGroupConfig,
 }
 
 impl FlusterTomlConfig {
     pub fn test_groups<'d>(&self, fluster: &'d FlusterCommand) -> Result<TestGroups<'d>> {
         let mut tests = fluster.list_tests().context("Listing fluster tests")?;
-        let tests_per_group = tests.len();
+        let group_config = self.group_config.with_default_tests_per_group(tests.len());
 
-        fluster.group_tests_per_decoder(&mut tests, tests_per_group)
+        fluster.group_tests_per_decoder(&mut tests, &group_config)
     }
 }
 
@@ -73,7 +77,7 @@ impl FlusterCommand {
     pub fn group_tests_per_decoder<'d>(
         &'d self,
         test_cases: &mut [TestCase],
-        tests_per_group: usize,
+        group_config: &TestGroupConfig,
     ) -> Result<TestGroups<'d>> {
         let mut test_groups = TestGroups::new();
 
@@ -85,7 +89,7 @@ impl FlusterCommand {
                 .cloned()
                 .collect();
 
-            test_groups.append(self.split_tests_to_groups(tests, tests_per_group)?);
+            test_groups.append(self.split_tests_to_groups(tests, group_config)?);
         }
 
         Ok(test_groups)
